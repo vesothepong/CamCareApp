@@ -105,6 +105,12 @@ namespace CamCare.Infrastructure
             services.AddSingleton<ISecureRandom, SecureRandom>();
             services.AddSingleton(new AuthSettings(TimeSpan.FromMinutes(15), TimeSpan.FromDays(30)));
             services.AddHealthChecks();
+            // Payments: the same development simulator the real API uses until a Bakong token is set.
+            services.AddSingleton<IPaymentRepository>(new MemPayments(market));
+            services.AddSingleton<CamCare.Infrastructure.Payments.SimulatedKhqrGateway>();
+            services.AddSingleton<IKhqrGateway>(sp => sp.GetRequiredService<CamCare.Infrastructure.Payments.SimulatedKhqrGateway>());
+            services.AddSingleton<IPaymentSimulator>(sp => sp.GetRequiredService<CamCare.Infrastructure.Payments.SimulatedKhqrGateway>());
+            services.AddSingleton(new KhqrMerchant("camcare@devb", "CamCare", "Phnom Penh"));
             services.AddSingleton<IStartupFilter, TestRoutes>();
             return services;
         }
@@ -163,7 +169,7 @@ namespace CamCare.Infrastructure
                 .Select(c => new CategoryRecord(c.Id, c.NameEn, c.NameKm, c.DefaultBookingType, c.SortOrder)).ToList());
     }
 
-    /// <summary>Test-only routes under /test: verify a provider, move the clock, mark a booking paid.</summary>
+    /// <summary>Test-only routes under /test: verify a provider, move the clock, run the time limits, read the last code.</summary>
     internal sealed class TestRoutes : IStartupFilter
     {
         public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
@@ -188,9 +194,6 @@ namespace CamCare.Infrastructure
                         break;
                     case "advance": // /test/advance/{minutes}
                         clock.Advance(TimeSpan.FromMinutes(int.Parse(seg[2])));
-                        break;
-                    case "paid": // /test/paid/{bookingId}
-                        market.Bookings.Single(b => b.Id == Guid.Parse(seg[2])).MarkPaid(true, clock.UtcNow);
                         break;
                     case "timeouts": // runs the job the background worker runs every minute
                         var changed = await ctx.RequestServices.GetRequiredService<CamCare.Application.Features.Bookings.ProcessTimeoutsHandler>().HandleAsync(ctx.RequestAborted);

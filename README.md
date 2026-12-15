@@ -1,4 +1,4 @@
-# CamCare backend (Phases 5 to 7)
+# CamCare backend (Phases 5 to 8)
 
 ASP.NET Core on .NET 10 (LTS), Clean Architecture, PostgreSQL 16.
 
@@ -98,13 +98,27 @@ ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS=http://127.0.0.1:5099 Api__Re
 python3 e2e.py
 ```
 
+## Payments with KHQR (Phase 8)
+
+A booking that waits for payment can be paid with any Cambodian banking app through Bakong KHQR.
+
+1. The customer asks for a code: `POST /api/v1/bookings/{id}/payments/khqr`. The answer holds `qr` (the text to draw as a QR image), the amount, the booking code and `expiresAt`. Asking twice gives the same code.
+2. The customer pays in their banking app.
+3. The app asks `GET /api/v1/payments/{paymentId}` every few seconds. Each call checks with Bakong; when the transfer is found, the payment becomes `succeeded` and the booking `paid`.
+
+Rules: a code is for the exact booking total and lasts 10 minutes. Codes stop 2 minutes before the booking's 15-minute payment hold ends, so a late transfer cannot reach an expired booking. A transfer of a different amount never pays the booking. The database allows one succeeded payment per booking, and a payment's amount and code can never change (migration 005).
+
+**Development:** nothing real is paid. After step 1, pretend the transfer arrived with `POST /api/v1/dev/payments/{paymentId}/simulate-paid` (Development only; the try-out does this in step 11). Set `BAKONG_ACCOUNT_ID` in `.env` to print your own account into the codes; otherwise a placeholder is used.
+
+**Not yet (Phase 8.3):** the real Bakong check, a background checker for payments nobody is looking at, and the ledger entries for commission and provider earnings. Outside Development the API refuses to start until the Bakong client is added.
+
 ## What has been verified, and what has not
 
 The build environment had no access to NuGet.
 
-- **Compiled and tested:** Domain, Application, the security helpers and SelfCheck: 149 checks pass (Phase 7 adds category admin, services, schedules, availability, the whole booking lifecycle with both price paths, quotation versions, commission and time limits).
-- **Run over real HTTP**, with in-memory stand-ins for the database and JWT: the API layer. Phase 7 has 45 end-to-end checks (`tests/ApiHarness/e2e.py`), Phase 6 had 45 for sign-in.
-- **The database** (schema plus migrations 002, 003 and 004) passes 72 rule tests, 17 search tests and 5 customer-profile tests on PostgreSQL 16. The two hand-written SQL queries in `Repositories.cs` (commission and search) were run against it too.
+- **Compiled and tested:** Domain, Application, the security helpers and SelfCheck: 179 checks pass (Phase 8 adds KHQR codes and the payment flow; Phase 7 adds category admin, services, schedules, availability, the whole booking lifecycle with both price paths, quotation versions, commission and time limits).
+- **Run over real HTTP**, with in-memory stand-ins for the database and JWT: the API layer. Phases 7 and 8 have 54 end-to-end checks (`tests/ApiHarness/e2e.py`), Phase 6 had 45 for sign-in.
+- **The database** (schema plus migrations 002 to 005) passes 72 rule tests, 17 search tests, 5 customer-profile tests and 16 payment tests on PostgreSQL 16. The two hand-written SQL queries in `Repositories.cs` (commission and search) were run against it too.
 - **Written but not compiled here:** `CamCare.Infrastructure` (EF Core mappings and repositories, the JWT issuer, authenticator encryption, the admin seeder, the timeout job), `JwtAuthExtensions.cs` and `OpenApiExtensions.cs`. Build on your Mac first: if anything fails, it will be here. Their warnings-as-errors setting is off.
 - **Fixed during the setup review (15 Dec):** `.env.example`, `.editorconfig` and `.gitignore` were missing (the Docker build stopped at `COPY .editorconfig`); added `.dockerignore`. New customers had no `customer_profiles` row, so their first booking failed (migration 004 creates it, with tests). Times in Phnom Penh time (+07:00) reached the database driver, which accepts only UTC: free times and quotations would have failed (now converted, and the test stand-ins refuse non-UTC times like the driver does). Enums are now also registered with the EF Core provider (needed by Npgsql 9 and later).
 - **Fixed after the first real sign-up (15 Dec):** signing up with a phone number failed with "A related record does not exist." `audit_logs.actor_id` references `users(id)`, but nothing told EF Core about that link, so when a brand-new user and their own "you signed up" audit row were saved together, EF sometimes wrote the audit row first and Postgres rejected it — the user row it pointed at did not exist yet. `AuditRowConfiguration` and `RefreshTokenConfiguration` (the first session token has the same link) now declare it, so EF always saves the user first. No database reset needed for this one, just rebuild the API image.

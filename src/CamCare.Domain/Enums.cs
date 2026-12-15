@@ -37,3 +37,7 @@ public enum BookingStatus
     Disputed,
     Refunded,
 }
+
+public enum PaymentStatus { Pending, Succeeded, Failed, Refunded, PartiallyRefunded }
+
+public enum PaymentMethod { Khqr, Card }

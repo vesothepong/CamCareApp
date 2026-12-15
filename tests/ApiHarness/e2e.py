@@ -135,8 +135,30 @@ check("accepting version 2: payment_pending, 75.00, job time from the quotation"
 s, v = call("GET", f"/api/v1/bookings/{qid}", token=prov)
 check("the category's 10% override applies: commission 7.50", v["commissionAmount"] == 7.5)
 
+# Paying with KHQR (Phase 8)
+s, b = call("POST", f"/api/v1/bookings/{qid}/payments/khqr", token=prov)
+check("a provider cannot start a payment (403: customers only)", s == 403)
+s, b = call("POST", f"/api/v1/bookings/{qid}/payments/khqr", token=stranger)
+check("a stranger cannot pay someone else's booking (404)", s == 404)
+s, pay = call("POST", f"/api/v1/bookings/{qid}/payments/khqr", token=cust)
+check("the customer gets a KHQR code for 75.00 with the booking code",
+      s == 200 and pay["status"] == "pending" and pay["amount"] == 75 and pay["qr"].startswith("000201010212")
+      and pay["bookingCode"].startswith("CC-") and len(pay["md5"]) == 32)
+s, again = call("POST", f"/api/v1/bookings/{qid}/payments/khqr", token=cust)
+check("asking twice returns the same code", s == 200 and again["id"] == pay["id"])
+s, p2 = call("GET", f"/api/v1/payments/{pay['id']}", token=cust)
+check("before paying, the payment is pending", s == 200 and p2["status"] == "pending" and p2["bookingStatus"] == "payment_pending")
+s, _ = call("GET", f"/api/v1/payments/{pay['id']}", token=stranger)
+check("a stranger cannot see the payment (404)", s == 404)
+s, _ = call("POST", f"/api/v1/dev/payments/{pay['id']}/simulate-paid", token=cust)
+check("development: simulate the bank transfer (204)", s == 204)
+s, p2 = call("GET", f"/api/v1/payments/{pay['id']}", token=cust)
+check("the next check finds the transfer: payment succeeded, booking paid, code hidden",
+      s == 200 and p2["status"] == "succeeded" and p2["bookingStatus"] == "paid" and p2["qr"] is None and p2["paidAt"] is not None)
+s, b = call("POST", f"/api/v1/bookings/{qid}/payments/khqr", token=cust)
+check("a paid booking gets no new code (409 payment.not_due)", s == 409 and b.get("code") == "payment.not_due")
+
 # Paid path to completion
-call("POST", f"/test/paid/{qid}")
 s, b = call("POST", f"/api/v1/bookings/{qid}/cancel", {"reason": "Changed plans"}, cust)
 check("a paid booking cannot be cancelled here (422 booking.cancel_after_payment)", s == 422 and b.get("code") == "booking.cancel_after_payment")
 s, b = call("POST", f"/api/v1/bookings/{qid}/start", token=prov)

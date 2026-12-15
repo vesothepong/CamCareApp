@@ -102,6 +102,7 @@ v1.MapMarketplaceEndpoints();
 v1.MapBookingLifecycleEndpoints();
 v1.MapAuthEndpoints();
 v1.MapProviderAndAdminEndpoints();
+v1.MapPaymentEndpoints(app.Environment);
 
 app.Run();
 

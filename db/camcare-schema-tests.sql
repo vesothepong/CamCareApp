@@ -128,14 +128,15 @@ SELECT pg_temp.expect_error('T21 the booking cannot be paid before a payment suc
   $b$UPDATE bookings SET status = 'paid' WHERE id = 'b1b1b1b1-b1b1-b1b1-b1b1-b1b1b1b1b1b1';$b$);
 SELECT pg_temp.expect_error('T22 a payment that differs from the booking total is rejected',
   $b$INSERT INTO payments (booking_id, gateway, idempotency_key, method, amount)
-     VALUES ('b1b1b1b1-b1b1-b1b1-b1b1-b1b1b1b1b1b1', 'aba_payway', 'key-wrong', 'khqr', 80.00);$b$);
+     VALUES ('b1b1b1b1-b1b1-b1b1-b1b1-b1b1b1b1b1b1', 'aba_payway', 'key-wrong', 'card', 80.00);$b$);
 SELECT pg_temp.expect_ok('T23 a payment that matches the total is accepted and the booking becomes paid',
-  $b$INSERT INTO payments (id, booking_id, gateway, gateway_ref, idempotency_key, method, amount, status, paid_at)
-       VALUES ('e1e1e1e1-e1e1-e1e1-e1e1-e1e1e1e1e1e1', 'b1b1b1b1-b1b1-b1b1-b1b1-b1b1b1b1b1b1', 'aba_payway', 'ref-1', 'key-1', 'khqr', 85.00, 'succeeded', now());
+  $b$INSERT INTO payments (id, booking_id, gateway, idempotency_key, method, amount)
+       VALUES ('e1e1e1e1-e1e1-e1e1-e1e1-e1e1e1e1e1e1', 'b1b1b1b1-b1b1-b1b1-b1b1-b1b1b1b1b1b1', 'aba_payway', 'key-1', 'card', 85.00);
+     UPDATE payments SET status = 'succeeded', paid_at = now(), gateway_ref = 'ref-1' WHERE id = 'e1e1e1e1-e1e1-e1e1-e1e1-e1e1e1e1e1e1';
      UPDATE bookings SET status = 'paid' WHERE id = 'b1b1b1b1-b1b1-b1b1-b1b1-b1b1b1b1b1b1';$b$);
 SELECT pg_temp.expect_error('T24 the same idempotency key cannot create a second payment',
   $b$INSERT INTO payments (booking_id, gateway, idempotency_key, method, amount)
-     VALUES ('b1b1b1b1-b1b1-b1b1-b1b1-b1b1b1b1b1b1', 'aba_payway', 'key-1', 'khqr', 85.00);$b$);
+     VALUES ('b1b1b1b1-b1b1-b1b1-b1b1-b1b1b1b1b1b1', 'aba_payway', 'key-1', 'card', 85.00);$b$);
 SELECT pg_temp.expect_ok('T25 a webhook event is recorded once',
   $b$INSERT INTO payment_events (payment_id, gateway_event_id, payload) VALUES ('e1e1e1e1-e1e1-e1e1-e1e1-e1e1e1e1e1e1', 'evt-1', '{}');$b$);
 SELECT pg_temp.expect_error('T26 a repeated webhook event is rejected',

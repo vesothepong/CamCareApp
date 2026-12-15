@@ -17,8 +17,8 @@ internal sealed class DatabaseVersionCheck(NpgsqlDataSource dataSource) : IHoste
         bool current;
         try
         {
-            // ensure_customer_profile comes from the newest migration, 004.
-            await using var command = dataSource.CreateCommand("SELECT to_regproc('ensure_customer_profile') IS NOT NULL");
+            // payment_before_update comes from the newest migration, 005.
+            await using var command = dataSource.CreateCommand("SELECT to_regproc('payment_before_update') IS NOT NULL");
             current = await command.ExecuteScalarAsync(cancellationToken) is true;
         }
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.InvalidPassword)
@@ -28,7 +28,7 @@ internal sealed class DatabaseVersionCheck(NpgsqlDataSource dataSource) : IHoste
 
         if (!current)
         {
-            throw new InvalidOperationException("The database is from an older version of CamCare (migration 004 is missing). " + Reset);
+            throw new InvalidOperationException("The database is from an older version of CamCare (migration 005 is missing). " + Reset);
         }
     }
 

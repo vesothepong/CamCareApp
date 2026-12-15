@@ -4,6 +4,7 @@ using CamCare.Application.Features.Bookings;
 using CamCare.Application.Features.Categories;
 using CamCare.Application.Features.Marketplace;
 using CamCare.Application.Features.Providers;
+using CamCare.Application.Payments;
 
 namespace CamCare.Api.Infrastructure;
 
@@ -22,6 +23,7 @@ public static class ApplicationRegistration
         services.AddScoped<ProviderServicesHandler>();
         services.AddScoped<ScheduleHandler>();
         services.AddScoped<DiscoveryHandler>();
+        services.AddScoped<PaymentHandler>();
 
         services.AddScoped<RequestOtpHandler>();
         services.AddScoped<VerifyOtpHandler>();

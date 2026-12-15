@@ -4,11 +4,13 @@ using CamCare.Application.Abstractions;
 using CamCare.Application.Common;
 using CamCare.Application.Features.Bookings;
 using CamCare.Application.Features.Marketplace;
+using CamCare.Application.Payments;
 using CamCare.Domain;
 using CamCare.Domain.Auth;
 using CamCare.Domain.Bookings;
 using CamCare.Domain.Catalog;
 using CamCare.Domain.Common;
+using CamCare.Domain.Payments;
 using CamCare.Domain.Providers;
 using CamCare.Domain.Quotations;
 using CamCare.Domain.Scheduling;
@@ -151,11 +153,49 @@ internal static class MarketplaceChecks
             timeouts.HandleAsync(ct).Result == 1 && m.Bookings.Single(b => b.Id == bookingId).Status == BookingStatus.Expired);
         check("the expired hold frees the time again", () => Slots(clean.Id, tuesday).Any(s => s.Start == nine.Start));
 
-        // ---- The paid path ----
+        // ---- The paid path: KHQR (Phase 8) ----
         var second = Request(Customer(customer)).HandleAsync(Book(clean.Id, nine), ct).Result.Value!;
         Life(Provider(provider)).AcceptAsync(second.Id, ct).Wait();
-        m.Bookings.Single(b => b.Id == second.Id).MarkPaid(true, clock.UtcNow); // Phase 8 does this from the payment webhook
-        m.SaveChangesAsync(ct).Wait();
+        var gateway = new FakeKhqrGateway();
+        var payments = new MemPayments(m);
+        PaymentHandler Pay(ICurrentUser u) => new(u, m, payments, gateway, new KhqrMerchant("camcare@devb", "CamCare", "Phnom Penh"), m, m, clock);
+        var due = m.Bookings.Single(b => b.Id == second.Id);
+
+        check("the provider cannot start a payment", () => Pay(Provider(provider)).StartKhqrAsync(second.Id, ct).Result.Failure?.Code == "payment.customer_only");
+        check("a stranger cannot see the booking to pay", () => Pay(Customer(stranger)).StartKhqrAsync(second.Id, ct).Result.Failure?.Kind == ErrorKind.NotFound);
+        var firstCode = Pay(Customer(customer)).StartKhqrAsync(second.Id, ct).Result.Value!;
+        check("the KHQR code carries the booking total, the booking code and a valid CRC", () =>
+        {
+            var fields = Khqr.Parse(firstCode.Qr!);
+            return Khqr.HasValidCrc(firstCode.Qr!) && fields["54"] == Khqr.FormatAmount(due.Total!.Value, "USD")
+                && Khqr.Parse(fields["62"])["01"] == due.Code && due.Code.StartsWith("CC-", StringComparison.Ordinal)
+                && firstCode.Amount == due.Total && firstCode.Status == PaymentStatus.Pending;
+        });
+        check("the code expires after 10 minutes", () => firstCode.ExpiresAt == clock.UtcNow.AddMinutes(10));
+        check("asking again gives the same code, not a second one", () =>
+            Pay(Customer(customer)).StartKhqrAsync(second.Id, ct).Result.Value!.Id == firstCode.Id && payments.Count == 1);
+        check("before the transfer the payment stays pending", () =>
+            Pay(Customer(customer)).GetAsync(firstCode.Id, ct).Result.Value!.Status == PaymentStatus.Pending);
+        check("the provider can see the payment of their booking", () =>
+            Pay(Provider(provider)).GetAsync(firstCode.Id, ct).Result.Value!.Qr is not null);
+        check("a stranger cannot see the payment", () => Pay(Customer(stranger)).GetAsync(firstCode.Id, ct).Result.Failure?.Kind == ErrorKind.NotFound);
+
+        clock.Advance(TimeSpan.FromMinutes(11));
+        check("an unpaid code closes when it expires", () => Pay(Customer(customer)).GetAsync(firstCode.Id, ct).Result.Value!.Status == PaymentStatus.Failed);
+        var secondCode = Pay(Customer(customer)).StartKhqrAsync(second.Id, ct).Result.Value!;
+        check("a new code stops 2 minutes before the 15-minute hold ends", () =>
+            secondCode.Id != firstCode.Id && secondCode.ExpiresAt == due.StatusChangedAt.AddMinutes(13) && secondCode.Md5 != firstCode.Md5);
+
+        gateway.Report(secondCode.Md5!, due.Total!.Value - 1m, "USD");
+        check("a transfer of the wrong amount does not pay the booking", () =>
+            throws(() => _ = Pay(Customer(customer)).GetAsync(secondCode.Id, ct).GetAwaiter().GetResult(), "payment.mismatch") && due.Status == BookingStatus.PaymentPending);
+        gateway.Report(secondCode.Md5!, due.Total!.Value, "USD");
+        var paid = Pay(Customer(customer)).GetAsync(secondCode.Id, ct).Result.Value!;
+        check("the transfer marks the payment succeeded and the booking paid", () =>
+            paid.Status == PaymentStatus.Succeeded && paid.BookingStatus == BookingStatus.Paid && paid.PaidAt == clock.UtcNow && due.Status == BookingStatus.Paid);
+        check("a paid payment no longer shows the code", () => paid.Qr is null);
+        check("a paid booking gets no new code", () => Pay(Customer(customer)).StartKhqrAsync(second.Id, ct).Result.Failure?.Code == "payment.not_due");
+        check("the booking code was saved after the payment, as the database requires", () => m.SaveChangesAsync(ct).IsCompletedSuccessfully);
         check("a paid booking cannot be cancelled by the customer here", () =>
             throws(() => _ = Life(Customer(customer)).CancelAsync(second.Id, "Changed plans", ct).GetAwaiter().GetResult(), "booking.cancel_after_payment"));
         check("the job cannot start the day before", () =>
@@ -250,6 +290,8 @@ internal sealed class MemMarket : ICatalogRepository, IScheduleRepository, IBook
     public List<ServiceArea> Areas { get; } = [];
     public List<Booking> Bookings { get; } = [];
     public List<Quotation> Quotations { get; } = [];
+    public List<Payment> Payments { get; } = [];
+    private int _nextCode = 1000;
     public HashSet<(Guid Provider, Guid Category)> Approved { get; } = [];
 
     public void AddProvider(Guid id, string name, bool verified, Guid admin, DateTimeOffset now, params Guid[] categories)
@@ -307,7 +349,13 @@ internal sealed class MemMarket : ICatalogRepository, IScheduleRepository, IBook
     }
 
     // Bookings
-    public Task AddAsync(Booking booking, CancellationToken ct) { Bookings.Add(booking); return Task.CompletedTask; }
+    public Task AddAsync(Booking booking, CancellationToken ct)
+    {
+        // Like the database default: CC-1000 and up.
+        typeof(Booking).GetProperty(nameof(Booking.Code))!.SetValue(booking, "CC-" + _nextCode++);
+        Bookings.Add(booking);
+        return Task.CompletedTask;
+    }
     public Task<Booking?> FindAsync(Guid id, CancellationToken ct) => Task.FromResult(Bookings.FirstOrDefault(b => b.Id == id));
     public Task<(IReadOnlyList<Booking> Items, int Total)> ListAsync(BookingListQuery q, CancellationToken ct)
     {
@@ -339,6 +387,7 @@ internal sealed class MemMarket : ICatalogRepository, IScheduleRepository, IBook
     public Task RecordAsync(Guid? actorId, string action, string entityType, Guid? entityId, CancellationToken ct) => Task.CompletedTask;
     /// <summary>Like Npgsql: a timestamptz value with a non-zero offset is refused when saved.</summary>
     private readonly Dictionary<Guid, BookingStatus> _savedStatus = [];
+    private HashSet<Guid> _savedPaidBookings = [];
 
     public Task CheckpointAsync(CancellationToken ct) => SaveChangesAsync(ct);
 
@@ -352,12 +401,20 @@ internal sealed class MemMarket : ICatalogRepository, IScheduleRepository, IBook
                 throw new DomainException("data.rule", $"illegal booking status change {saved} -> {booking.Status} (database rule, emulated)");
             }
 
+            // Like the trigger: a booking becomes paid only if a succeeded payment was already saved (EF may write rows in any order).
+            if (booking.Status == BookingStatus.Paid && saved != BookingStatus.Paid && !_savedPaidBookings.Contains(booking.Id))
+            {
+                throw new DomainException("data.rule", "a booking cannot be paid without a saved succeeded payment (database rule, emulated)");
+            }
+
             _savedStatus[booking.Id] = booking.Status;
         }
 
         var times = Bookings.SelectMany(b => new DateTimeOffset?[] { b.ScheduledStart, b.ScheduledEnd, b.CreatedAt, b.UpdatedAt, b.StatusChangedAt })
             .Concat(Quotations.SelectMany(q => q.Versions).SelectMany(v => new DateTimeOffset?[] { v.ValidUntil, v.ProposedStart, v.ProposedEnd, v.CreatedAt }))
-            .Concat(TimeOff.SelectMany(t => new DateTimeOffset?[] { t.StartsAt, t.EndsAt }));
+            .Concat(TimeOff.SelectMany(t => new DateTimeOffset?[] { t.StartsAt, t.EndsAt }))
+            .Concat(Payments.SelectMany(p => new DateTimeOffset?[] { p.CreatedAt, p.ExpiresAt, p.PaidAt }));
+        _savedPaidBookings = Payments.Where(p => p.Status == PaymentStatus.Succeeded).Select(p => p.BookingId).ToHashSet();
         return times.All(t => t is null || t.Value.Offset == TimeSpan.Zero) ? Task.CompletedTask : throw Npgsql();
     }
 
@@ -365,4 +422,29 @@ internal sealed class MemMarket : ICatalogRepository, IScheduleRepository, IBook
 
     private static InvalidOperationException Npgsql() =>
         new("Cannot write DateTimeOffset with a non-zero offset to PostgreSQL type 'timestamp with time zone' (Npgsql rule, emulated).");
+}
+
+internal sealed class FakeKhqrGateway : IKhqrGateway
+{
+    private readonly Dictionary<string, GatewayCheck> _reports = new(StringComparer.Ordinal);
+
+    public void Report(string md5, decimal amount, string currency) => _reports[md5] = new GatewayCheck(true, "hash-" + md5[..8], amount, currency);
+
+    public Task<GatewayCheck> CheckAsync(string md5, CancellationToken cancellationToken) =>
+        Task.FromResult(_reports.TryGetValue(md5, out var r) ? r : new GatewayCheck(false, null, null, null));
+}
+
+internal sealed class MemPayments(MemMarket market) : IPaymentRepository
+{
+    public int Count => market.Payments.Count;
+
+    public Task AddAsync(Payment payment, CancellationToken cancellationToken) { market.Payments.Add(payment); return Task.CompletedTask; }
+
+    public Task<Payment?> FindAsync(Guid id, CancellationToken cancellationToken) => Task.FromResult(market.Payments.FirstOrDefault(p => p.Id == id));
+
+    public Task<Payment?> FindPendingForBookingAsync(Guid bookingId, CancellationToken cancellationToken) =>
+        Task.FromResult(market.Payments.Where(p => p.BookingId == bookingId && p.Status == PaymentStatus.Pending).OrderByDescending(p => p.CreatedAt).FirstOrDefault());
+
+    public Task<IReadOnlyList<Payment>> ListPendingAsync(int limit, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<Payment>>(market.Payments.Where(p => p.Status == PaymentStatus.Pending).OrderBy(p => p.CreatedAt).Take(limit).ToList());
 }

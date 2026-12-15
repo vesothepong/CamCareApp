@@ -10,6 +10,7 @@ using CamCare.Application.Auth;
 using CamCare.Domain;
 using CamCare.Infrastructure.Auth;
 using CamCare.Infrastructure.Jobs;
+using CamCare.Infrastructure.Payments;
 using CamCare.Infrastructure.Persistence;
 using CamCare.Infrastructure.Security;
 
@@ -36,6 +37,8 @@ public static class DependencyInjection
         dataSourceBuilder.MapEnum<PriceModel>("price_model");
         dataSourceBuilder.MapEnum<QuotationStatus>("quotation_status");
         dataSourceBuilder.MapEnum<LineKind>("line_kind");
+        dataSourceBuilder.MapEnum<PaymentStatus>("payment_status");
+        dataSourceBuilder.MapEnum<PaymentMethod>("payment_method");
         services.AddSingleton(dataSourceBuilder.Build());
 
         services.AddScoped<SessionUserInterceptor>();
@@ -50,7 +53,9 @@ public static class DependencyInjection
                 .MapEnum<UserRole>("user_role")
                 .MapEnum<PriceModel>("price_model")
                 .MapEnum<QuotationStatus>("quotation_status")
-                .MapEnum<LineKind>("line_kind"))
+                .MapEnum<LineKind>("line_kind")
+                .MapEnum<PaymentStatus>("payment_status")
+                .MapEnum<PaymentMethod>("payment_method"))
             .AddInterceptors(provider.GetRequiredService<SessionUserInterceptor>()));
 
         services.AddScoped<IBookingRepository, BookingRepository>();
@@ -67,6 +72,35 @@ public static class DependencyInjection
         services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
         services.AddScoped<IProviderApplicationRepository, ProviderApplicationRepository>();
         services.AddScoped<IAuditLog, AuditLog>();
+        services.AddScoped<IPaymentRepository, PaymentRepository>();
+
+        // ----- Payments (KHQR) -----
+        // The merchant details printed into every code. Development uses a placeholder account, since nothing real is paid there.
+        var khqr = configuration.GetSection("Payments:Khqr");
+        var accountId = khqr["BakongAccountId"];
+        if (string.IsNullOrWhiteSpace(accountId))
+        {
+            accountId = environment.IsDevelopment()
+                ? "camcare@devb"
+                : throw new InvalidOperationException("Payments:Khqr:BakongAccountId is not set. Set BAKONG_ACCOUNT_ID (for example yourname@aclb) in the environment.");
+        }
+
+        services.AddSingleton(new KhqrMerchant(
+            accountId,
+            khqr["MerchantName"] is { Length: > 0 } name ? name : "CamCare",
+            khqr["MerchantCity"] is { Length: > 0 } city ? city : "Phnom Penh"));
+
+        if (environment.IsDevelopment())
+        {
+            // Until step 8.3 adds the real Bakong client, development confirms payments with the simulator.
+            services.AddSingleton<SimulatedKhqrGateway>();
+            services.AddSingleton<IKhqrGateway>(sp => sp.GetRequiredService<SimulatedKhqrGateway>());
+            services.AddSingleton<IPaymentSimulator>(sp => sp.GetRequiredService<SimulatedKhqrGateway>());
+        }
+        else
+        {
+            throw new InvalidOperationException("No Bakong gateway is configured. KHQR payments outside Development need the Bakong client (Phase 8.3).");
+        }
 
         // ----- Security -----
         services.AddOptions<JwtOptions>()

@@ -3,6 +3,7 @@ using CamCare.Domain;
 using CamCare.Domain.Auth;
 using CamCare.Domain.Bookings;
 using CamCare.Domain.Catalog;
+using CamCare.Domain.Payments;
 using CamCare.Domain.Common;
 using CamCare.Domain.Providers;
 using CamCare.Domain.Quotations;
@@ -38,6 +39,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 
     public DbSet<Quotation> Quotations => Set<Quotation>();
 
+    public DbSet<Payment> Payments => Set<Payment>();
+
     internal DbSet<AuditRow> AuditRows => Set<AuditRow>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -52,6 +55,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         modelBuilder.HasPostgresEnum<PriceModel>("price_model");
         modelBuilder.HasPostgresEnum<QuotationStatus>("quotation_status");
         modelBuilder.HasPostgresEnum<LineKind>("line_kind");
+        modelBuilder.HasPostgresEnum<PaymentStatus>("payment_status");
+        modelBuilder.HasPostgresEnum<PaymentMethod>("payment_method");
 
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
 

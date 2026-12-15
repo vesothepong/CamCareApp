@@ -162,7 +162,7 @@ try
     ui.Line($"   Before accepting the provider sees the district ({seen["addressDistrict"]}) but not the street: {(seen["addressLine"] is null ? "hidden" : "visible")}.");
     var accepted = await api.Send(HttpMethod.Post, $"api/v1/bookings/{bookingId}/accept", provider.Token, null);
     ui.Ok($"Accepted. Status: {accepted["status"]}. Total ${Usd(accepted["total"])}, platform commission ${Usd(accepted["commissionAmount"])}, provider earns ${Usd(accepted["providerEarnings"])}.");
-    ui.Line("   The time is now held for 15 minutes while the customer pays. Payment arrives in Phase 8.");
+    ui.Line("   The time is now held for 15 minutes while the customer pays. The customer pays in step 11.");
 
     // ---------- 10. Quote-based job ----------
     ui.Step("10. A quote-based job: request, inspection, quotation, revision, acceptance");
@@ -213,13 +213,34 @@ try
     var agreed = await api.Send(HttpMethod.Post, $"api/v1/bookings/{acId2}/quotation/{v2["id"]}/decision", customer.Token, new { decision = "accept" });
     ui.Ok($"The customer accepts. Status: {agreed["status"]}, total ${Usd(agreed["total"])}, job on {jobStart:dddd d MMMM} at 09:00.");
 
+    // ---------- 11. Paying with KHQR ----------
+    ui.Step("11. The customer pays both bookings with KHQR");
+    foreach (var (id, label) in new[] { (bookingId, "cleaning"), (acId2, "AC job") })
+    {
+        var pay = await api.Send(HttpMethod.Post, $"api/v1/bookings/{id}/payments/khqr", customer.Token, null);
+        var qr = pay["qr"]!.GetValue<string>();
+        ui.Ok($"KHQR code for the {label} ({pay["bookingCode"]}): ${Usd(pay["amount"])}, valid until {pay["expiresAt"]!.GetValue<DateTimeOffset>().ToOffset(TimeSpan.FromHours(7)):HH:mm}.");
+        ui.Line($"      {(qr.Length > 60 ? qr[..60] + "..." : qr)}");
+
+        // A real customer scans the code in a banking app. In development the API can pretend the transfer arrived.
+        var simulated = await api.Raw(HttpMethod.Post, $"api/v1/dev/payments/{pay["id"]}/simulate-paid", customer.Token, null);
+        if (simulated.Status != HttpStatusCode.NoContent)
+        {
+            ui.Line("      The backend is not simulating payments (a real Bakong gateway is set), so this step stops here.");
+            break;
+        }
+
+        var done = await api.Get($"api/v1/payments/{pay["id"]}", customer.Token);
+        ui.Ok($"Transfer received (simulated). Payment: {done["status"]}, booking: {done["bookingStatus"]}.");
+    }
+
     // ---------- Done ----------
     ui.Title("Everything works end to end");
     ui.Line("Accounts on your local backend:");
     ui.Line($"   Admin     {adminEmail}  (password from .env, code from your authenticator app)");
     ui.Line($"   Provider  {options.ProviderPhone}  (one-time code in the 'docker compose' window)");
     ui.Line($"   Customer  {options.CustomerPhone}");
-    ui.Line("Both bookings now wait for payment, which Phase 8 adds. Run this again any time: it reuses the same accounts.");
+    ui.Line("Both bookings are paid. The next steps of a job (start, finish, confirm) come with the provider app. Run this again any time: it reuses the same accounts.");
     return 0;
 }
 catch (ApiException ex)

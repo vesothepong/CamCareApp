@@ -13,6 +13,7 @@ services:
       - ./db/migrations/002_auth.sql:/docker-entrypoint-initdb.d/002-auth.sql:ro
       - ./db/migrations/003_marketplace.sql:/docker-entrypoint-initdb.d/003-marketplace.sql:ro
       - ./db/migrations/004_customer_profiles.sql:/docker-entrypoint-initdb.d/004-customer-profiles.sql:ro
+      - ./db/migrations/005_khqr_payments.sql:/docker-entrypoint-initdb.d/005-khqr-payments.sql:ro
       - dbdata:/var/lib/postgresql/data
     ports:
       - "5432:5432"
@@ -36,6 +37,7 @@ services:
       Seed__AdminEmail: ${SEED_ADMIN_EMAIL:-}
       Seed__AdminPassword: ${SEED_ADMIN_PASSWORD:-}
       Api__AllowedOrigins__0: http://localhost:5173
+      Payments__Khqr__BakongAccountId: ${BAKONG_ACCOUNT_ID:-}
     volumes:
       - apikeys:/keys
     ports:
