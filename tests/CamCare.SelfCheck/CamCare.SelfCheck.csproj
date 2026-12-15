@@ -8,5 +8,7 @@
     <Compile Include="..\..\src\CamCare.Infrastructure\Security\*.cs" LinkBase="Security" />
     <!-- The Bakong client uses only the .NET library too, so it is tested here against fake Bakong answers. -->
     <Compile Include="..\..\src\CamCare.Infrastructure\Payments\BakongKhqrGateway.cs" LinkBase="Payments" />
+    <!-- File storage (R2 signing and the local fallback) also uses only the .NET library. -->
+    <Compile Include="..\..\src\CamCare.Infrastructure\Storage\*.cs" LinkBase="Storage" />
   </ItemGroup>
 </Project>

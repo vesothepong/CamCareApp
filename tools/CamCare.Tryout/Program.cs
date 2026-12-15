@@ -250,6 +250,33 @@ try
     ui.Ok($"The provider read it and replied. The chat now has {thread.AsArray().Count} messages; the customer's first one is {(first["readAt"] is null ? "unread" : "marked read")}.");
     ui.Line("   Open apps get new messages instantly over SignalR at /hubs/chat.");
 
+    // A small photo with a GPS location in it, like a phone would send.
+    using (var form = new MultipartFormDataContent())
+    {
+        var photoContent = new ByteArrayContent(TestPhoto.WithGps());
+        photoContent.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
+        form.Add(photoContent, "photo", "fan.jpg");
+        form.Add(new StringContent("This is the fan."), "caption");
+        using var upload = new HttpRequestMessage(HttpMethod.Post, $"api/v1/conversations/{chatId}/photos") { Content = form };
+        upload.Headers.Authorization = new AuthenticationHeaderValue("Bearer", customer.Token);
+        using var sent = await http.SendAsync(upload);
+        var sentBody = JsonNode.Parse(await sent.Content.ReadAsStringAsync());
+        if (!sent.IsSuccessStatusCode)
+        {
+            throw new ApiException($"POST /api/v1/conversations/{chatId}/photos answered {(int)sent.StatusCode}: {sentBody?["detail"] ?? sentBody?["title"]}");
+        }
+
+        var link = sentBody!["photoUrl"]!.GetValue<string>();
+        var stored = await http.GetByteArrayAsync(new Uri(link));
+        var where = link.Contains("r2.cloudflarestorage.com", StringComparison.Ordinal) ? "Cloudflare R2" : "the local folder (no R2 set)";
+        var clean = stored.AsSpan().IndexOf("GPS"u8) < 0;
+        ui.Ok($"The customer sends a photo. Stored in {where}; its private link works; GPS location {(clean ? "removed" : "STILL PRESENT")}.");
+        if (!clean)
+        {
+            throw new ApiException("The stored photo still contains its GPS data.");
+        }
+    }
+
     // ---------- Done ----------
     ui.Title("Everything works end to end");
     ui.Line("Accounts on your local backend:");
@@ -613,5 +640,27 @@ internal sealed class Console2
     {
         Console.Write($"{prompt}: ");
         return Console.ReadLine() ?? string.Empty;
+    }
+}
+
+
+/// <summary>A tiny JPEG with an EXIF block that holds a GPS note, to check the server removes it.</summary>
+internal static class TestPhoto
+{
+    public static byte[] WithGps()
+    {
+        static byte[] Segment(byte marker, byte[] payload) =>
+            [0xFF, marker, (byte)((payload.Length + 2) >> 8), (byte)(payload.Length + 2), .. payload];
+        byte[] tiff = [.. "II*\0"u8, 0x08, 0, 0, 0, 0x01, 0, 0x12, 0x01, 0x03, 0, 0x01, 0, 0, 0, 0x01, 0, 0, 0, 0, 0, 0, 0, .. "GPS 11.5564N 104.9282E"u8];
+        return
+        [
+            0xFF, 0xD8,
+            .. Segment(0xE0, [.. "JFIF\0"u8, 1, 1, 0, 0, 1, 0, 1, 0, 0]),
+            .. Segment(0xE1, [.. "Exif\0\0"u8, .. tiff]),
+            .. Segment(0xDB, [0x00, .. Enumerable.Repeat((byte)1, 64)]),
+            .. Segment(0xC0, [0x08, 0x00, 0x01, 0x00, 0x01, 0x01, 0x01, 0x11, 0x00]),
+            .. Segment(0xDA, [0x01, 0x01, 0x00, 0x00, 0x3F, 0x00]),
+            0x12, 0x34, 0x56, 0x78, 0xFF, 0xD9,
+        ];
     }
 }

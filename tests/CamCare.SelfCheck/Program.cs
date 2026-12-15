@@ -248,6 +248,7 @@ Check("categories fall back to English when the Khmer name is empty", () =>
 MarketplaceChecks.Run(Check, Throws, now);
 AuthChecks.Run(Check);
 PaymentChecks.Run(Check, Throws, now);
+StorageChecks.Run(Check);
 
 Console.WriteLine();
 Console.WriteLine($"{passed} passed, {failed} failed");

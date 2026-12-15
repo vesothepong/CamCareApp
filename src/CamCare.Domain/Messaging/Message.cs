@@ -17,12 +17,13 @@ public sealed class Message : Entity
     public DateTimeOffset SentAt { get; private set; }
     public DateTimeOffset? ReadAt { get; private set; }
 
-    internal static Message Create(Guid conversationId, Guid senderId, MessageKind kind, string body, DateTimeOffset now) => new()
+    internal static Message Create(Guid conversationId, Guid senderId, MessageKind kind, string? body, DateTimeOffset now, Guid? attachmentId = null) => new()
     {
         ConversationId = conversationId,
         SenderId = senderId,
         Kind = kind,
         Body = body,
+        AttachmentId = attachmentId,
         SentAt = now,
     };
 

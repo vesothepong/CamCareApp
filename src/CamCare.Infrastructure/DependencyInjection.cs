@@ -13,6 +13,7 @@ using CamCare.Infrastructure.Jobs;
 using CamCare.Infrastructure.Payments;
 using CamCare.Infrastructure.Persistence;
 using CamCare.Infrastructure.Security;
+using CamCare.Infrastructure.Storage;
 
 namespace CamCare.Infrastructure;
 
@@ -82,6 +83,7 @@ public static class DependencyInjection
         services.AddScoped<IAuditLog, AuditLog>();
         services.AddScoped<IPaymentRepository, PaymentRepository>();
         services.AddScoped<IChatRepository, ChatRepository>();
+        services.AddScoped<IAttachmentRepository, AttachmentRepository>();
 
         // ----- Payments (KHQR) -----
         // The merchant details printed into every code. Development uses a placeholder account, since nothing real is paid there.
@@ -165,6 +167,38 @@ public static class DependencyInjection
             services.AddHostedService<BookingTimeoutWorker>();
         }
 
+        // ----- File storage (chat photos) -----
+        // With R2 (or any S3-compatible) settings, files go to that private bucket. Without them, Development keeps files
+        // in a capped local folder, and any other environment refuses to start.
+        var s3 = configuration.GetSection("Storage:S3");
+        if (!string.IsNullOrWhiteSpace(s3["Endpoint"]))
+        {
+            var settings = new S3Settings(
+                new Uri(s3["Endpoint"]!),
+                Require(s3["Bucket"], "Storage:S3:Bucket (R2_BUCKET)"),
+                Require(s3["AccessKeyId"], "Storage:S3:AccessKeyId (R2_ACCESS_KEY_ID)"),
+                Require(s3["SecretAccessKey"], "Storage:S3:SecretAccessKey (R2_SECRET_ACCESS_KEY)"),
+                s3["Region"] is { Length: > 0 } region ? region : "auto");
+            services.AddSingleton<IFileStorage>(new S3CompatibleStorage(new HttpClient { Timeout = TimeSpan.FromSeconds(30) }, settings, () => DateTimeOffset.UtcNow));
+        }
+        else if (environment.IsDevelopment())
+        {
+            var local = configuration.GetSection("Storage:Local");
+            var root = local["Path"] is { Length: > 0 } path ? path : Path.Combine(AppContext.BaseDirectory, "files");
+            var capMegabytes = local.GetValue("CapMegabytes", 200);
+            var publicBase = new Uri((local["PublicBaseUrl"] is { Length: > 0 } url ? url : "http://localhost:8080").TrimEnd('/') + "/");
+
+            // The link-signing key is derived from the OTP key, so it stays the same across restarts without another secret.
+            var linkKey = System.Security.Cryptography.HMACSHA256.HashData(Convert.FromBase64String(otpKey!), "camcare-local-files"u8);
+            var storage = new LocalFileStorage(root, capMegabytes * 1024L * 1024L, publicBase, linkKey, () => DateTimeOffset.UtcNow);
+            services.AddSingleton<IFileStorage>(storage);
+            services.AddSingleton<ISignedFileReader>(storage);
+        }
+        else
+        {
+            throw new InvalidOperationException("File storage is not configured. Set R2_ENDPOINT, R2_BUCKET, R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY.");
+        }
+
         // Confirms pending KHQR payments every 10 seconds. Set Jobs:PaymentChecks to false on extra servers if you want only one to run it.
         if (configuration.GetValue("Jobs:PaymentChecks", true))
         {
@@ -173,4 +207,7 @@ public static class DependencyInjection
         services.AddHealthChecks().AddDbContextCheck<AppDbContext>("database");
         return services;
     }
+
+    private static string Require(string? value, string name) =>
+        string.IsNullOrWhiteSpace(value) ? throw new InvalidOperationException($"{name} is not set.") : value;
 }

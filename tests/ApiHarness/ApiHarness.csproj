@@ -11,7 +11,8 @@
     <Compile Include="..\..\src\CamCare.Api\**\*.cs" Exclude="..\..\src\CamCare.Api\Infrastructure\JwtAuthExtensions.cs;..\..\src\CamCare.Api\Infrastructure\OpenApiExtensions.cs;..\..\src\CamCare.Api\obj\**;..\..\src\CamCare.Api\bin\**" LinkBase="Api" />
     <Compile Include="..\..\src\CamCare.Infrastructure\Security\*.cs" LinkBase="Security" />
     <Compile Include="..\..\src\CamCare.Infrastructure\Payments\SimulatedKhqrGateway.cs" LinkBase="Payments" />
-    <Compile Include="..\CamCare.SelfCheck\AuthChecks.cs;..\CamCare.SelfCheck\MarketplaceChecks.cs;..\CamCare.SelfCheck\ChatChecks.cs" LinkBase="Fakes" />
+    <Compile Include="..\..\src\CamCare.Infrastructure\Storage\LocalFileStorage.cs" LinkBase="Storage" />
+    <Compile Include="..\CamCare.SelfCheck\AuthChecks.cs;..\CamCare.SelfCheck\MarketplaceChecks.cs;..\CamCare.SelfCheck\ChatChecks.cs;..\CamCare.SelfCheck\TestImages.cs" LinkBase="Fakes" />
     <Content Include="..\..\src\CamCare.Api\appsettings*.json" CopyToOutputDirectory="PreserveNewest" LinkBase="" />
   </ItemGroup>
 </Project>

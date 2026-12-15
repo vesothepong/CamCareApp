@@ -133,14 +133,41 @@ Customers and providers talk in the app. Only the two people in a chat can see i
 
 **Live delivery:** apps connect to the SignalR hub at `/hubs/chat`, passing the access token as `?access_token=...` (WebSockets cannot send headers; the token is accepted in the URL only on this path). The hub sends `message` (a new message, to both people) and `read` (read receipts, to the sender). Messages are always sent through the REST route, so they are checked and saved before anyone sees them. An app that was closed catches up from the chat list.
 
-**Not yet (Phase 8.5):** photos in the chat, and quotations shown as cards in the booking chat.
+### Photos in the chat (Phase 8.5)
+
+`POST /api/v1/conversations/{id}/photos` as `multipart/form-data` with a `photo` field (JPEG or PNG, at most 5 MB; the app should resize first) and an optional `caption` (up to 500 characters). The server:
+
+1. checks the file really is a JPEG or PNG by its bytes (a renamed file is refused);
+2. removes the metadata phones add (GPS location, camera details, dates, comments), keeping only the JPEG orientation so photos are not shown sideways;
+3. stores it privately under a random name and posts a `photo` message.
+
+Messages carry a `photoUrl`: a private link that expires after 15 minutes. Listing the messages again gives fresh links. Nothing is public.
+
+**Where photos are stored:** in a private Cloudflare R2 bucket when the R2 settings are in `.env`. Without them (development), in a local Docker volume capped at 200 MB; `docker compose down -v` empties it. Any other environment refuses to start without R2.
+
+**Setting up Cloudflare R2** (free up to 10 GB a month; Cloudflare asks for a card when you turn R2 on). The dashboard may word these slightly differently:
+1. In the Cloudflare dashboard, open **R2** and turn it on (free plan).
+2. **Create a bucket** named `camcare-photos`. Location: Automatic, with the hint **Asia-Pacific**. Leave public access **off**.
+3. Open **Manage API tokens**, then **Create API token**: permission **Object Read & Write**, applied to the `camcare-photos` bucket only. Copy the **Access Key ID** and **Secret Access Key** (the secret is shown once) and the **S3 endpoint**, which looks like `https://<account-id>.r2.cloudflarestorage.com`.
+4. Put them in `.env`:
+   ```
+   R2_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com
+   R2_BUCKET=camcare-photos
+   R2_ACCESS_KEY_ID=...
+   R2_SECRET_ACCESS_KEY=...
+   ```
+5. Restart with `docker compose up --build`. In the try-out, step 12 now says "Stored in Cloudflare R2".
+
+Keep these keys secret like every value in `.env`. If a key leaks, delete that token in Cloudflare and make a new one.
+
+**Not yet:** quotations shown as cards in the booking chat.
 
 ## What has been verified, and what has not
 
 The build environment had no access to NuGet.
 
-- **Compiled and tested:** Domain, Application, the security helpers and SelfCheck: 220 checks pass (Phase 8 adds chat, KHQR codes, the payment flow, the Bakong client against fake Bakong answers, the background checker and the ledger; Phase 7 adds category admin, services, schedules, availability, the whole booking lifecycle with both price paths, quotation versions, commission and time limits).
-- **Run over real HTTP**, with in-memory stand-ins for the database and JWT: the API layer. Phases 7 and 8 have 68 end-to-end checks, including a message delivered live over SignalR (`tests/ApiHarness/e2e.py`), Phase 6 had 45 for sign-in.
+- **Compiled and tested:** Domain, Application, the security helpers and SelfCheck: 251 checks pass (Phase 8 adds chat, photo cleaning, R2 request signing checked against Amazon's published examples, KHQR codes, the payment flow, the Bakong client against fake Bakong answers, the background checker and the ledger; Phase 7 adds category admin, services, schedules, availability, the whole booking lifecycle with both price paths, quotation versions, commission and time limits).
+- **Run over real HTTP**, with in-memory stand-ins for the database and JWT: the API layer. Phases 7 and 8 have 74 end-to-end checks, including a message delivered live over SignalR and a photo upload served through a signed link (`tests/ApiHarness/e2e.py`), Phase 6 had 45 for sign-in.
 - **The database** (schema plus migrations 002 to 005) passes 72 rule tests, 17 search tests, 5 customer-profile tests and 16 payment tests on PostgreSQL 16. The two hand-written SQL queries in `Repositories.cs` (commission and search) were run against it too.
 - **Written but not compiled here:** `CamCare.Infrastructure` (EF Core mappings and repositories, the JWT issuer, authenticator encryption, the admin seeder, the timeout job), `JwtAuthExtensions.cs` and `OpenApiExtensions.cs`. Build on your Mac first: if anything fails, it will be here. Their warnings-as-errors setting is off.
 - **Fixed during the setup review (15 Dec):** `.env.example`, `.editorconfig` and `.gitignore` were missing (the Docker build stopped at `COPY .editorconfig`); added `.dockerignore`. New customers had no `customer_profiles` row, so their first booking failed (migration 004 creates it, with tests). Times in Phnom Penh time (+07:00) reached the database driver, which accepts only UTC: free times and quotations would have failed (now converted, and the test stand-ins refuse non-UTC times like the driver does). Enums are now also registered with the EF Core provider (needed by Npgsql 9 and later).

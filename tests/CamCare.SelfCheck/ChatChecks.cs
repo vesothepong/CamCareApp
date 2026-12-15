@@ -17,7 +17,9 @@ internal static class ChatChecks
         var pushed = new FakeChatNotifier();
         ICurrentUser Customer(Guid id) => new TestUser(id, [Roles.Customer], [AuthMethods.Otp]);
         ICurrentUser Provider(Guid id) => new TestUser(id, [Roles.Provider], [AuthMethods.Otp]);
-        ChatHandler Chat(ICurrentUser u) => new(u, chats, m, m, pushed, m, clock);
+        var files = new MemStorage();
+        var attachments = new MemAttachments();
+        ChatHandler Chat(ICurrentUser u) => new(u, chats, m, m, pushed, attachments, files, m, clock);
 
         // ---- Domain ----
         var sample = Conversation.Enquiry(customer, provider, clock.UtcNow);
@@ -70,10 +72,37 @@ internal static class ChatChecks
         check("asking for more than 100 messages at once is refused", () =>
             Chat(Customer(customer)).GetMessagesAsync(opened.Id, null, 101, ct).Result.Failure?.Kind == ErrorKind.Validation);
 
+        // ---- Photos (Phase 8.5) ----
+        var photo = Chat(Customer(customer)).SendPhotoAsync(opened.Id, TestImages.JpegWithGps(orientation: 6), "  The leak is here  ", ct).Result.Value!;
+        check("the customer sends a photo with a caption", () =>
+            photo.Kind == MessageKind.Photo && photo.Body == "The leak is here" && photo.PhotoUrl!.StartsWith("https://files.test/chat/", StringComparison.Ordinal));
+        check("the stored photo has no GPS location", () =>
+        {
+            var stored = files.Files.Single().Value;
+            return stored.Type == "image/jpeg" && stored.Bytes.AsSpan().IndexOf("GPS-SECRET"u8) < 0;
+        });
+        check("the photo's record holds the size of the cleaned file and a random name", () =>
+            attachments.All.Single() is { MimeType: "image/jpeg" } a && a.SizeBytes == files.Files.Single().Value.Bytes.Length && a.FileKey.StartsWith("chat/", StringComparison.Ordinal) && a.UploaderId == customer);
+        check("the photo is pushed live with its link", () => pushed.Messages.Last().Message is MessageView { Kind: MessageKind.Photo, PhotoUrl: not null });
+        check("reading the chat later gives a fresh photo link", () =>
+            Chat(Provider(provider)).GetMessagesAsync(opened.Id, null, 30, ct).Result.Value!.First(x => x.Kind == MessageKind.Photo).PhotoUrl is { } url && url.Contains("expires=", StringComparison.Ordinal));
+        check("a file that is not an image is refused and nothing is stored", () =>
+            Refused(() => Chat(Customer(customer)).SendPhotoAsync(opened.Id, "not an image"u8.ToArray(), null, ct).GetAwaiter().GetResult(), "photo.type") && files.Files.Count == 1);
+        check("a stranger cannot send a photo into the chat (404)", () =>
+            Chat(Customer(stranger)).SendPhotoAsync(opened.Id, TestImages.JpegWithGps(1), null, ct).Result.Failure?.Kind == ErrorKind.NotFound && files.Files.Count == 1);
+        files.Full = true;
+        check("when storage is full the upload is refused clearly (409 storage.full)", () =>
+            Chat(Customer(customer)).SendPhotoAsync(opened.Id, TestImages.JpegWithGps(1), null, ct).Result.Failure?.Code == "storage.full");
+        files.Full = false;
+        check("a caption over 500 characters is refused, and the stored file is removed again", () =>
+            Refused(() => Chat(Customer(customer)).SendPhotoAsync(opened.Id, TestImages.JpegWithGps(1), new string('a', 501), ct).GetAwaiter().GetResult(), "chat.caption")
+            && files.Files.Count == 1);
+
         // ---- A booking that ended without a job ----
         var ended = Chat(Customer(customer)).OpenForBookingAsync(endedBooking, ct).Result.Value!;
         check("the chat of an expired booking can be read but not written", () =>
-            !ended.CanWrite && Chat(Customer(customer)).SendAsync(ended.Id, "Hello?", ct).Result.Failure?.Code == "chat.closed");
+            !ended.CanWrite && Chat(Customer(customer)).SendAsync(ended.Id, "Hello?", ct).Result.Failure?.Code == "chat.closed"
+            && Chat(Customer(customer)).SendPhotoAsync(ended.Id, TestImages.JpegWithGps(1), null, ct).Result.Failure?.Code == "chat.closed");
 
         // ---- Enquiry before booking ----
         check("a provider cannot start an enquiry", () =>
@@ -90,6 +119,12 @@ internal static class ChatChecks
             var page = Chat(Customer(customer)).ListAsync(1, 20, ct).Result.Value!;
             return page.Total == 3 && page.Items[0].Id == enquiry.Id && page.Items[0].OtherPartyName == "Sokha Cool Air";
         });
+    }
+
+    private static bool Refused(Func<object> action, string code)
+    {
+        try { action(); return false; }
+        catch (DomainException ex) { return ex.Code == code; }
     }
 
     private static bool Throws(Action action, string code)
@@ -183,4 +218,40 @@ internal sealed class MemChats(MemMarket market) : IChatRepository
         .OrderByDescending(r => r.LastMessageAt ?? r.CreatedAt).Skip((page - 1) * pageSize).Take(pageSize).ToList();
         return Task.FromResult<(IReadOnlyList<ConversationSummary>, int)>((rows, mine.Count));
     }
+}
+
+internal sealed class MemStorage : IFileStorage
+{
+    public Dictionary<string, (byte[] Bytes, string Type)> Files { get; } = [];
+
+    public bool Full { get; set; }
+
+    public Task PutAsync(string key, byte[] content, string contentType, CancellationToken cancellationToken)
+    {
+        if (Full)
+        {
+            throw new StorageFullException("Local photo storage is full.");
+        }
+
+        Files[key] = (content, contentType);
+        return Task.CompletedTask;
+    }
+
+    public Uri GetReadUrl(string key, TimeSpan validFor) => new($"https://files.test/{key}?expires={(int)validFor.TotalSeconds}");
+
+    public Task DeleteAsync(string key, CancellationToken cancellationToken)
+    {
+        Files.Remove(key);
+        return Task.CompletedTask;
+    }
+}
+
+internal sealed class MemAttachments : IAttachmentRepository
+{
+    public List<Attachment> All { get; } = [];
+
+    public Task AddAsync(Attachment attachment, CancellationToken cancellationToken) { All.Add(attachment); return Task.CompletedTask; }
+
+    public Task<IReadOnlyList<Attachment>> FindManyAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<Attachment>>(All.Where(a => ids.Contains(a.Id)).ToList());
 }

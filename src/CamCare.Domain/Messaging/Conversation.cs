@@ -59,6 +59,30 @@ public sealed class Conversation : Entity
         return Message.Create(Id, senderId, MessageKind.Text, text, now);
     }
 
+    public const int MaxCaptionLength = 500;
+
+    /// <summary>Sends a photo, with an optional caption. The photo was checked and cleaned before it was stored.</summary>
+    public Message WritePhoto(Guid senderId, Attachment photo, string? caption, DateTimeOffset now)
+    {
+        if (!IsParticipant(senderId))
+        {
+            throw new DomainException("chat.not_participant", "Only the customer and the provider can write in this chat.");
+        }
+
+        if (photo.UploaderId != senderId)
+        {
+            throw new DomainException("photo.not_yours", "You can only send your own photos.");
+        }
+
+        var text = string.IsNullOrWhiteSpace(caption) ? null : caption.Trim();
+        if (text is { Length: > MaxCaptionLength })
+        {
+            throw new DomainException("chat.caption", $"A caption can have up to {MaxCaptionLength} characters.");
+        }
+
+        return Message.Create(Id, senderId, MessageKind.Photo, text, now, photo.Id);
+    }
+
     /// <summary>A booking chat closes for new messages when the booking ended without a job; reading stays possible.</summary>
     public static bool BookingAllowsChat(BookingStatus status) =>
         status is not (BookingStatus.Cancelled or BookingStatus.Declined or BookingStatus.Expired or BookingStatus.Rejected);

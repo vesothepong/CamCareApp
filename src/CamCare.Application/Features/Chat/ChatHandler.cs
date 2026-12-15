@@ -9,10 +9,8 @@ namespace CamCare.Application.Features.Chat;
 
 public sealed record ConversationView(Guid Id, Guid? BookingId, Guid CustomerId, Guid ProviderId, bool CanWrite, DateTimeOffset CreatedAt);
 
-public sealed record MessageView(Guid Id, Guid ConversationId, Guid SenderId, MessageKind Kind, string? Body, DateTimeOffset SentAt, DateTimeOffset? ReadAt)
-{
-    public static MessageView From(Message m) => new(m.Id, m.ConversationId, m.SenderId, m.Kind, m.Body, m.SentAt, m.ReadAt);
-}
+/// <summary>A message as the apps see it. For a photo, <see cref="PhotoUrl"/> is a private link that expires after 15 minutes; ask for the messages again for a fresh one.</summary>
+public sealed record MessageView(Guid Id, Guid ConversationId, Guid SenderId, MessageKind Kind, string? Body, string? PhotoUrl, DateTimeOffset SentAt, DateTimeOffset? ReadAt);
 
 public sealed record ReadReceipt(Guid ConversationId, Guid ReaderId, IReadOnlyList<Guid> MessageIds, DateTimeOffset ReadAt);
 
@@ -28,9 +26,13 @@ public sealed class ChatHandler(
     IBookingRepository bookings,
     IProviderDirectory directory,
     IChatNotifier notifier,
+    IAttachmentRepository attachments,
+    IFileStorage storage,
     IUnitOfWork unitOfWork,
     IClock clock)
 {
+    public static readonly TimeSpan PhotoLinkLifetime = TimeSpan.FromMinutes(15);
+
     public const int MaxPageSize = 50;
     public const int MaxMessages = 100;
 
@@ -128,7 +130,7 @@ public sealed class ChatHandler(
         }
 
         var messages = await chats.ListMessagesAsync(conversationId, before?.ToUniversalTime(), limit, cancellationToken);
-        return Result.Ok<IReadOnlyList<MessageView>>(messages.Select(MessageView.From).ToList());
+        return Result.Ok(await ViewsAsync(messages, cancellationToken));
     }
 
     public async Task<Result<MessageView>> SendAsync(Guid conversationId, string body, CancellationToken cancellationToken)
@@ -139,18 +141,65 @@ public sealed class ChatHandler(
             return Guard.Fail<MessageView>(failure);
         }
 
-        if (conversation!.BookingId is { } bookingId
-            && await bookings.FindAsync(bookingId, cancellationToken) is { } booking
-            && !Conversation.BookingAllowsChat(booking.Status))
+        if (await ChatClosedAsync(conversation!, cancellationToken))
         {
             return Result.Fail<MessageView>(ErrorKind.Conflict, "chat.closed", "This booking has ended, so its chat is read-only.");
         }
 
-        var message = conversation.Write(userId, body, clock.UtcNow);
+        var message = conversation!.Write(userId, body, clock.UtcNow);
         await chats.AddMessageAsync(message, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
-        var view = MessageView.From(message);
+        var view = (await ViewsAsync([message], cancellationToken))[0];
+        await notifier.MessageSentAsync([conversation.CustomerId, conversation.ProviderId], view, cancellationToken);
+        return Result.Ok(view);
+    }
+
+    /// <summary>
+    /// Sends a photo. It is checked (a real JPEG or PNG, at most 5 MB), cleaned of its location and other metadata,
+    /// stored privately, then posted as a message. If saving the message fails, the stored file is removed again.
+    /// </summary>
+    public async Task<Result<MessageView>> SendPhotoAsync(Guid conversationId, byte[] content, string? caption, CancellationToken cancellationToken)
+    {
+        var (failure, conversation, userId) = await LoadAsync(conversationId, cancellationToken);
+        if (failure is not null)
+        {
+            return Guard.Fail<MessageView>(failure);
+        }
+
+        if (await ChatClosedAsync(conversation!, cancellationToken))
+        {
+            return Result.Fail<MessageView>(ErrorKind.Conflict, "chat.closed", "This booking has ended, so its chat is read-only.");
+        }
+
+        var photo = PhotoCleaner.Clean(content);
+        var now = clock.UtcNow;
+        var attachment = Attachment.ChatPhoto(userId, conversation!.Id, photo.MimeType, photo.Bytes.Length, now);
+        var message = conversation.WritePhoto(userId, attachment, caption, now);
+
+        try
+        {
+            await storage.PutAsync(attachment.FileKey, photo.Bytes, photo.MimeType, cancellationToken);
+        }
+        catch (StorageFullException ex)
+        {
+            return Result.Fail<MessageView>(ErrorKind.Conflict, "storage.full", ex.Message);
+        }
+
+        try
+        {
+            await attachments.AddAsync(attachment, cancellationToken);
+            await chats.AddMessageAsync(message, cancellationToken);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+        catch
+        {
+            await storage.DeleteAsync(attachment.FileKey, CancellationToken.None);
+            throw;
+        }
+
+        var view = new MessageView(message.Id, message.ConversationId, message.SenderId, message.Kind, message.Body,
+            storage.GetReadUrl(attachment.FileKey, PhotoLinkLifetime).ToString(), message.SentAt, message.ReadAt);
         await notifier.MessageSentAsync([conversation.CustomerId, conversation.ProviderId], view, cancellationToken);
         return Result.Ok(view);
     }
@@ -190,6 +239,25 @@ public sealed class ChatHandler(
         return conversation is null || !conversation.IsParticipant(userId)
             ? (new Failure(ErrorKind.NotFound, "conversation.not_found", "That chat does not exist."), null, userId)
             : (null, conversation, userId);
+    }
+
+    private async Task<bool> ChatClosedAsync(Conversation conversation, CancellationToken cancellationToken) =>
+        conversation.BookingId is { } bookingId
+        && await bookings.FindAsync(bookingId, cancellationToken) is { } booking
+        && !Conversation.BookingAllowsChat(booking.Status);
+
+    /// <summary>Views of messages; photo messages get a fresh private link.</summary>
+    private async Task<IReadOnlyList<MessageView>> ViewsAsync(IReadOnlyList<Message> messages, CancellationToken cancellationToken)
+    {
+        var ids = messages.Where(m => m.AttachmentId is not null).Select(m => m.AttachmentId!.Value).Distinct().ToList();
+        var keys = ids.Count == 0
+            ? new Dictionary<Guid, string>()
+            : (await attachments.FindManyAsync(ids, cancellationToken)).ToDictionary(a => a.Id, a => a.FileKey);
+
+        return messages.Select(m => new MessageView(
+            m.Id, m.ConversationId, m.SenderId, m.Kind, m.Body,
+            m.AttachmentId is { } a && keys.TryGetValue(a, out var key) ? storage.GetReadUrl(key, PhotoLinkLifetime).ToString() : null,
+            m.SentAt, m.ReadAt)).ToList();
     }
 
     private async Task<bool> TryCreateAsync(Conversation conversation, CancellationToken cancellationToken)

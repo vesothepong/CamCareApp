@@ -112,6 +112,11 @@ namespace CamCare.Infrastructure
             services.AddSingleton<IPaymentSimulator>(sp => sp.GetRequiredService<CamCare.Infrastructure.Payments.SimulatedKhqrGateway>());
             services.AddSingleton(new KhqrMerchant("camcare@devb", "CamCare", "Phnom Penh"));
             services.AddSingleton<IChatRepository>(new MemChats(market));
+            services.AddSingleton<IAttachmentRepository>(new MemAttachments());
+            var files = new CamCare.Infrastructure.Storage.LocalFileStorage(Path.Combine(Path.GetTempPath(), "camcare-harness-files"), 50L * 1024 * 1024,
+                new Uri("http://127.0.0.1:5099/"), new byte[32], () => DateTimeOffset.UtcNow);
+            services.AddSingleton<IFileStorage>(files);
+            services.AddSingleton<ISignedFileReader>(files);
             services.AddSingleton<IStartupFilter, TestRoutes>();
             return services;
         }

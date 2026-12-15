@@ -1,6 +1,8 @@
 using CamCare.Api.Infrastructure;
+using CamCare.Application.Abstractions;
 using CamCare.Application.Features.Chat;
 using CamCare.Domain.Auth;
+using Microsoft.AspNetCore.Mvc;
 
 namespace CamCare.Api.Endpoints;
 
@@ -31,8 +33,33 @@ public static class ChatEndpoints
         chats.MapPost("/{id:guid}/messages", async (Guid id, MessageBody body, ChatHandler handler, CancellationToken ct) =>
             (await handler.SendAsync(id, body.Body ?? string.Empty, ct)).ToOk()).WithName("SendMessage");
 
+        // A photo as multipart/form-data: "photo" (JPEG or PNG, at most 5 MB) and an optional "caption".
+        chats.MapPost("/{id:guid}/photos", async (Guid id, IFormFile? photo, [FromForm] string? caption, ChatHandler handler, CancellationToken ct) =>
+        {
+            if (photo is null || photo.Length == 0)
+            {
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["photo"] = ["Attach a photo as the form field 'photo'."] });
+            }
+
+            if (photo.Length > PhotoCleaner.MaxBytes)
+            {
+                return Results.Problem(statusCode: StatusCodes.Status413PayloadTooLarge, title: "A photo can be at most 5 MB.", extensions: new Dictionary<string, object?> { ["code"] = "photo.too_large" });
+            }
+
+            using var buffer = new MemoryStream((int)photo.Length);
+            await photo.CopyToAsync(buffer, ct);
+            return (await handler.SendPhotoAsync(id, buffer.ToArray(), caption, ct)).ToOk();
+        }).DisableAntiforgery().WithName("SendPhoto");
+
         chats.MapPost("/{id:guid}/read", async (Guid id, ChatHandler handler, CancellationToken ct) =>
             (await handler.MarkReadAsync(id, ct)).ToOk()).WithName("MarkChatRead");
+
+        // Development only (no R2): serves files from the local folder through signed links that expire.
+        v1.MapGet("/files/{**key}", (string key, string? expires, string? sig, IServiceProvider services) =>
+            services.GetService<ISignedFileReader>()?.Open(key, expires, sig) is { } file
+                ? Results.File(file.Path, file.ContentType)
+                : Results.NotFound())
+            .AllowAnonymous().ExcludeFromDescription();
 
         return v1;
     }

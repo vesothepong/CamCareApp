@@ -39,11 +39,19 @@ services:
       Api__AllowedOrigins__0: http://localhost:5173
       Payments__Khqr__BakongAccountId: ${BAKONG_ACCOUNT_ID:-}
       Payments__Bakong__Token: ${BAKONG_TOKEN:-}
+      # Chat photos: Cloudflare R2 when these are set, otherwise a capped local folder (the apifiles volume).
+      Storage__S3__Endpoint: ${R2_ENDPOINT:-}
+      Storage__S3__Bucket: ${R2_BUCKET:-}
+      Storage__S3__AccessKeyId: ${R2_ACCESS_KEY_ID:-}
+      Storage__S3__SecretAccessKey: ${R2_SECRET_ACCESS_KEY:-}
+      Storage__Local__Path: /files
     volumes:
       - apikeys:/keys
+      - apifiles:/files
     ports:
       - "8080:8080"
 
 volumes:
   dbdata:
   apikeys:
+  apifiles:

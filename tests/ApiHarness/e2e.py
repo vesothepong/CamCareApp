@@ -213,6 +213,37 @@ s, page = call("GET", "/api/v1/conversations", token=prov)
 check("nothing unread afterwards", next(r for r in page["items"] if r["id"] == cid)["unread"] == 0)
 s, msgs = call("GET", f"/api/v1/conversations/{cid}/messages?limit=10", token=cust)
 check("the customer sees their message marked read", s == 200 and len(msgs) == 1 and msgs[0]["readAt"] is not None)
+# Photos (Phase 8.5): a phone JPEG with a GPS block, sent as multipart/form-data
+def jpeg_with_gps():
+    def seg(m, p): return bytes([0xFF, m, (len(p)+2) >> 8, (len(p)+2) & 255]) + p
+    tiff = b"II*\x00\x08\x00\x00\x00\x01\x00" + b"\x12\x01\x03\x00\x01\x00\x00\x00\x06\x00\x00\x00" + b"\x00\x00\x00\x00" + b"GPS-SECRET 11.55N 104.92E"
+    return (b"\xFF\xD8" + seg(0xE0, b"JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00") + seg(0xE1, b"Exif\x00\x00" + tiff)
+            + seg(0xDB, b"\x00" + b"\x01" * 64) + seg(0xC0, b"\x08\x00\x01\x00\x01\x01\x01\x11\x00")
+            + seg(0xDA, b"\x01\x01\x00\x00\x3F\x00") + b"\x12\x34\x56\x78\xFF\xD9")
+def upload(path, data, caption, token, filename="leak.jpg"):
+    boundary = "----camcare" + uuid.uuid4().hex
+    body = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"photo\"; filename=\"{filename}\"\r\nContent-Type: image/jpeg\r\n\r\n").encode() + data
+    body += f"\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"caption\"\r\n\r\n{caption}\r\n--{boundary}--\r\n".encode()
+    req = urllib.request.Request(BASE + path, data=body, method="POST")
+    req.add_header("Content-Type", f"multipart/form-data; boundary={boundary}"); req.add_header("Authorization", "Bearer " + token)
+    try:
+        with urllib.request.urlopen(req) as r: return r.status, json.loads(r.read())
+    except urllib.error.HTTPError as e: return e.code, json.loads(e.read() or b"{}")
+s, ph = upload(f"/api/v1/conversations/{cid}/photos", jpeg_with_gps(), "The leak is here", cust)
+check("the customer sends a photo (multipart upload)", s == 200 and ph["kind"] == "photo" and ph["body"] == "The leak is here" and bool(ph["photoUrl"]))
+with urllib.request.urlopen(ph["photoUrl"]) as r: served = r.read(); served_type = r.headers.get("Content-Type")
+check("the photo link serves the cleaned JPEG, without its GPS block", served_type == "image/jpeg" and served.startswith(b"\xFF\xD8") and b"GPS-SECRET" not in served)
+try:
+    urllib.request.urlopen(ph["photoUrl"].replace("sig=", "sig=0")); tampered = 200
+except urllib.error.HTTPError as e: tampered = e.code
+check("a tampered photo link is refused (404)", tampered == 404)
+s, b = upload(f"/api/v1/conversations/{cid}/photos", b"<?php echo 1; ?>", "", cust, filename="evil.jpg")
+check("a file that only pretends to be a JPEG is refused (422 photo.type)", s == 422 and b.get("code") == "photo.type")
+s, b = upload(f"/api/v1/conversations/{cid}/photos", jpeg_with_gps(), "", stranger)
+check("a stranger cannot send a photo into the chat (404)", s == 404)
+s, msgs = call("GET", f"/api/v1/conversations/{cid}/messages?limit=10", token=prov)
+check("the provider sees the photo message with a fresh link", s == 200 and msgs[0]["kind"] == "photo" and "sig=" in msgs[0]["photoUrl"])
+
 s, enq = call("POST", f"/api/v1/providers/{P}/conversation", token=cust)
 check("a customer opens an enquiry with a verified provider", s == 200 and enq["bookingId"] is None)
 s, _ = call("POST", f"/api/v1/providers/{Q}/conversation", token=cust)

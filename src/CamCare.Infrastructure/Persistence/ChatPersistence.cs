@@ -40,7 +40,34 @@ internal sealed class MessageConfiguration : IEntityTypeConfiguration<Message>
         // Declared so EF always writes a new conversation before its first message.
         builder.HasOne<Conversation>().WithMany().HasForeignKey(x => x.ConversationId).OnDelete(DeleteBehavior.NoAction);
         builder.HasOne<User>().WithMany().HasForeignKey(x => x.SenderId).OnDelete(DeleteBehavior.NoAction);
+
+        // Declared so EF writes a photo's attachment row before the message that points to it.
+        builder.HasOne<Attachment>().WithMany().HasForeignKey(x => x.AttachmentId).OnDelete(DeleteBehavior.NoAction);
     }
+}
+
+internal sealed class AttachmentConfiguration : IEntityTypeConfiguration<Attachment>
+{
+    public void Configure(EntityTypeBuilder<Attachment> builder)
+    {
+        builder.ToTable("attachments");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Id).HasColumnName("id");
+        builder.Property(x => x.UploaderId).HasColumnName("uploader_id");
+        builder.Property(x => x.FileKey).HasColumnName("file_key").HasMaxLength(255);
+        builder.Property(x => x.MimeType).HasColumnName("mime_type").HasMaxLength(100);
+        builder.Property(x => x.SizeBytes).HasColumnName("size_bytes");
+        builder.Property(x => x.CreatedAt).HasColumnName("created_at");
+        builder.HasOne<User>().WithMany().HasForeignKey(x => x.UploaderId).OnDelete(DeleteBehavior.NoAction);
+    }
+}
+
+internal sealed class AttachmentRepository(AppDbContext db) : IAttachmentRepository
+{
+    public async Task AddAsync(Attachment attachment, CancellationToken cancellationToken) => await db.Set<Attachment>().AddAsync(attachment, cancellationToken);
+
+    public async Task<IReadOnlyList<Attachment>> FindManyAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
+        await db.Set<Attachment>().AsNoTracking().Where(a => ids.Contains(a.Id)).ToListAsync(cancellationToken);
 }
 
 internal sealed class ChatRepository(AppDbContext db) : IChatRepository
