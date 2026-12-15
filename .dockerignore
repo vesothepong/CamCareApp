@@ -1,0 +1,9 @@
+# Keep local build output and secrets out of the Docker build.
+**/bin/
+**/obj/
+**/.vs/
+**/.vscode/
+**/.DS_Store
+.env
+tests/
+tools/

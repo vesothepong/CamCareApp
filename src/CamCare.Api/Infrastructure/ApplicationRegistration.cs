@@ -1,0 +1,41 @@
+using CamCare.Application.Auth;
+using CamCare.Application.Features.Auth;
+using CamCare.Application.Features.Bookings;
+using CamCare.Application.Features.Categories;
+using CamCare.Application.Features.Marketplace;
+using CamCare.Application.Features.Providers;
+
+namespace CamCare.Api.Infrastructure;
+
+/// <summary>Registers the use-case handlers. The composition root lives here so the Application project needs no packages.</summary>
+public static class ApplicationRegistration
+{
+    public static IServiceCollection AddApplicationHandlers(this IServiceCollection services)
+    {
+        services.AddScoped<SessionService>();
+
+        services.AddScoped<ListCategoriesHandler>();
+        services.AddScoped<RequestBookingHandler>();
+        services.AddScoped<BookingLifecycleHandler>();
+        services.AddScoped<ProcessTimeoutsHandler>();
+        services.AddScoped<CategoryAdminHandler>();
+        services.AddScoped<ProviderServicesHandler>();
+        services.AddScoped<ScheduleHandler>();
+        services.AddScoped<DiscoveryHandler>();
+
+        services.AddScoped<RequestOtpHandler>();
+        services.AddScoped<VerifyOtpHandler>();
+        services.AddScoped<PasswordLoginHandler>();
+        services.AddScoped<RefreshHandler>();
+        services.AddScoped<LogoutHandler>();
+        services.AddScoped<LogoutAllHandler>();
+        services.AddScoped<MeHandler>();
+        services.AddScoped<BeginTotpEnrollmentHandler>();
+        services.AddScoped<ConfirmTotpHandler>();
+
+        services.AddScoped<SubmitProviderApplicationHandler>();
+        services.AddScoped<DecideProviderApplicationHandler>();
+        services.AddScoped<ListPendingApplicationsHandler>();
+        return services;
+    }
+}

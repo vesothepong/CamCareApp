@@ -1,0 +1,92 @@
+using CamCare.Domain;
+using CamCare.Domain.Bookings;
+using CamCare.Domain.Catalog;
+using CamCare.Domain.Common;
+using CamCare.Domain.Providers;
+using CamCare.Domain.Quotations;
+using CamCare.Domain.Scheduling;
+
+namespace CamCare.Application.Abstractions;
+
+public interface ICatalogRepository
+{
+    Task<Category?> FindCategoryAsync(Guid id, CancellationToken cancellationToken);
+
+    Task<bool> CategoryNameExistsAsync(string nameEn, Guid? exceptId, CancellationToken cancellationToken);
+
+    Task AddCategoryAsync(Category category, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<Category>> ListCategoriesAsync(bool includeRetired, CancellationToken cancellationToken);
+
+    Task<ProviderService?> FindServiceAsync(Guid id, CancellationToken cancellationToken);
+
+    Task AddServiceAsync(ProviderService service, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<ProviderService>> ListServicesAsync(Guid providerId, bool activeOnly, CancellationToken cancellationToken);
+
+    /// <summary>True if an admin approved the provider for this category during verification.</summary>
+    Task<bool> IsApprovedForCategoryAsync(Guid providerId, Guid categoryId, CancellationToken cancellationToken);
+}
+
+public interface IScheduleRepository
+{
+    Task<IReadOnlyList<WorkingHours>> ListHoursAsync(Guid providerId, CancellationToken cancellationToken);
+
+    /// <summary>Replaces the whole weekly plan in one step.</summary>
+    Task ReplaceHoursAsync(Guid providerId, IReadOnlyList<WorkingHours> hours, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<TimeOff>> ListTimeOffAsync(Guid providerId, DateTimeOffset rangeStart, DateTimeOffset rangeEnd, CancellationToken cancellationToken);
+
+    Task<TimeOff?> FindTimeOffAsync(Guid id, CancellationToken cancellationToken);
+
+    Task AddTimeOffAsync(TimeOff timeOff, CancellationToken cancellationToken);
+
+    void RemoveTimeOff(TimeOff timeOff);
+
+    Task<IReadOnlyList<ServiceArea>> ListAreasAsync(Guid providerId, CancellationToken cancellationToken);
+
+    Task ReplaceAreasAsync(Guid providerId, IReadOnlyList<ServiceArea> areas, CancellationToken cancellationToken);
+}
+
+public sealed record BookingListQuery(Guid UserId, bool AsProvider, BookingStatus? Status, int Page, int PageSize);
+
+public interface IBookingRepository
+{
+    Task AddAsync(Booking booking, CancellationToken cancellationToken);
+
+    Task<Booking?> FindAsync(Guid id, CancellationToken cancellationToken);
+
+    Task<(IReadOnlyList<Booking> Items, int Total)> ListAsync(BookingListQuery query, CancellationToken cancellationToken);
+
+    /// <summary>Time a provider is already committed to: bookings that hold a slot and overlap the range.</summary>
+    Task<IReadOnlyList<TimeRange>> ListHoldingRangesAsync(Guid providerId, DateTimeOffset rangeStart, DateTimeOffset rangeEnd, CancellationToken cancellationToken);
+
+    /// <summary>Bookings whose time limit may have passed: unanswered requests, unpaid holds, unconfirmed jobs.</summary>
+    Task<IReadOnlyList<Booking>> ListDueForTimeoutAsync(DateTimeOffset now, int limit, CancellationToken cancellationToken);
+}
+
+public interface IQuotationRepository
+{
+    Task<Quotation?> FindByBookingAsync(Guid bookingId, CancellationToken cancellationToken);
+
+    Task AddAsync(Quotation quotation, CancellationToken cancellationToken);
+}
+
+public interface ICommissionRates
+{
+    /// <summary>The rate in force now: provider rule, then category rule or override, then the global rule (see CommissionPolicy).</summary>
+    Task<decimal> GetRateAsync(Guid providerId, Guid categoryId, DateTimeOffset now, CancellationToken cancellationToken);
+}
+
+public enum ProviderSort { Rating, Price, Response }
+
+public sealed record ProviderSearchQuery(Guid? CategoryId, string? District, decimal? MinRating, decimal? MaxPrice, ProviderSort Sort, int Page, int PageSize);
+
+public sealed record ProviderSearchItem(Guid ProviderId, string BusinessName, decimal RatingAvg, int RatingCount, decimal? FromPrice, string? Currency, int ServiceCount, int? AvgResponseMinutes);
+
+public sealed record ProviderSearchPage(IReadOnlyList<ProviderSearchItem> Items, long Total, int Page, int PageSize);
+
+public interface IProviderSearch
+{
+    Task<ProviderSearchPage> SearchAsync(ProviderSearchQuery query, CancellationToken cancellationToken);
+}

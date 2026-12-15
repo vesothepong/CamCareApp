@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Walks through the whole app against a running backend: admin, provider, customer, bookings, quotations.
+       Uses only the .NET library, so it needs no package downloads. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <!-- A small console tool: instance helpers and inline arrays are fine here. -->
+    <NoWarn>$(NoWarn);CA1822;CA1861</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Only for the authenticator-code helper (Totp, Base32). -->
+    <ProjectReference Include="..\..\src\CamCare.Application\CamCare.Application.csproj" />
+  </ItemGroup>
+</Project>

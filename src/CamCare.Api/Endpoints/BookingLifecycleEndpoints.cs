@@ -1,0 +1,88 @@
+using CamCare.Api.Infrastructure;
+using CamCare.Application.Features.Bookings;
+using CamCare.Domain;
+using CamCare.Domain.Auth;
+
+namespace CamCare.Api.Endpoints;
+
+public sealed record ReasonBody(string Reason);
+
+public sealed record SlotBody(DateTimeOffset Start, DateTimeOffset End);
+
+public sealed record QuotationBody(List<QuotationLineInput> Lines, DateTimeOffset ValidUntil, string? Note, DateTimeOffset ProposedStart, DateTimeOffset ProposedEnd);
+
+public sealed record DecisionOnQuotationBody(QuotationDecision Decision);
+
+public sealed record BookingPage(IReadOnlyList<CamCare.Application.Features.Marketplace.BookingView> Items, int Total, int Page, int PageSize);
+
+/// <summary>
+/// Everything after a booking is requested. Every route checks inside the handler that the caller takes part in the booking;
+/// someone who does not gets 404, so booking ids reveal nothing.
+/// </summary>
+public static class BookingLifecycleEndpoints
+{
+    public static RouteGroupBuilder MapBookingLifecycleEndpoints(this RouteGroupBuilder v1)
+    {
+        var bookings = v1.MapGroup("/bookings").WithTags("Bookings");
+
+        // ?as=provider lists the bookings a provider received; the default lists the caller's own requests.
+        bookings.MapGet("", async (string? @as, string? status, int? page, int? pageSize, BookingLifecycleHandler handler, CancellationToken ct) =>
+        {
+            BookingStatus? filter = null;
+            if (!string.IsNullOrWhiteSpace(status))
+            {
+                if (!Enum.TryParse<BookingStatus>(status.Replace("_", string.Empty, StringComparison.Ordinal), ignoreCase: true, out var parsed))
+                {
+                    return Results.ValidationProblem(new Dictionary<string, string[]> { ["status"] = ["Unknown status."] });
+                }
+
+                filter = parsed;
+            }
+
+            var asProvider = string.Equals(@as, "provider", StringComparison.OrdinalIgnoreCase);
+            var result = await handler.ListAsync(asProvider, filter, page ?? 1, pageSize ?? 20, ct);
+            return result.IsSuccess
+                ? Results.Ok(new BookingPage(result.Value.Items, result.Value.Total, page ?? 1, pageSize ?? 20))
+                : result.Failure!.ToProblem();
+        }).WithName("ListMyBookings");
+
+        bookings.MapGet("/{id:guid}", async (Guid id, BookingLifecycleHandler handler, CancellationToken ct) =>
+            (await handler.GetAsync(id, ct)).ToOk()).WithName("GetBooking");
+
+        bookings.MapGet("/{id:guid}/quotation", async (Guid id, BookingLifecycleHandler handler, CancellationToken ct) =>
+            (await handler.GetQuotationAsync(id, ct)).ToOk()).WithName("GetQuotation");
+
+        // ---------- Provider steps ----------
+        bookings.MapPost("/{id:guid}/accept", async (Guid id, BookingLifecycleHandler handler, CancellationToken ct) =>
+            (await handler.AcceptAsync(id, ct)).ToOk()).RequireAuthorization(Policies.Provider).WithName("AcceptBooking");
+
+        bookings.MapPost("/{id:guid}/decline", async (Guid id, ReasonBody body, BookingLifecycleHandler handler, CancellationToken ct) =>
+            (await handler.DeclineAsync(id, body.Reason ?? string.Empty, ct)).ToOk()).RequireAuthorization(Policies.Provider).WithName("DeclineBooking");
+
+        bookings.MapPost("/{id:guid}/inspection", async (Guid id, SlotBody body, BookingLifecycleHandler handler, CancellationToken ct) =>
+            (await handler.ScheduleInspectionAsync(id, body.Start, body.End, ct)).ToOk()).RequireAuthorization(Policies.Provider).WithName("ScheduleInspection");
+
+        bookings.MapPost("/{id:guid}/quotation", async (Guid id, QuotationBody body, BookingLifecycleHandler handler, CancellationToken ct) =>
+            (await handler.SendQuotationAsync(id, new SendQuotationCommand(body.Lines ?? [], body.ValidUntil, body.Note, body.ProposedStart, body.ProposedEnd), ct)).ToOk())
+            .RequireAuthorization(Policies.Provider).WithName("SendQuotation");
+
+        bookings.MapPost("/{id:guid}/start", async (Guid id, BookingLifecycleHandler handler, CancellationToken ct) =>
+            (await handler.StartAsync(id, ct)).ToOk()).RequireAuthorization(Policies.Provider).WithName("StartJob");
+
+        bookings.MapPost("/{id:guid}/done", async (Guid id, BookingLifecycleHandler handler, CancellationToken ct) =>
+            (await handler.MarkDoneAsync(id, ct)).ToOk()).RequireAuthorization(Policies.Provider).WithName("MarkJobDone");
+
+        // ---------- Customer steps ----------
+        bookings.MapPost("/{id:guid}/quotation/{versionId:guid}/decision", async (Guid id, Guid versionId, DecisionOnQuotationBody body, BookingLifecycleHandler handler, CancellationToken ct) =>
+            (await handler.DecideQuotationAsync(id, versionId, body.Decision, ct)).ToOk()).RequireAuthorization(Policies.Customer).WithName("DecideQuotation");
+
+        bookings.MapPost("/{id:guid}/confirm", async (Guid id, BookingLifecycleHandler handler, CancellationToken ct) =>
+            (await handler.ConfirmAsync(id, ct)).ToOk()).RequireAuthorization(Policies.Customer).WithName("ConfirmJob");
+
+        // ---------- Either side, until payment ----------
+        bookings.MapPost("/{id:guid}/cancel", async (Guid id, ReasonBody body, BookingLifecycleHandler handler, CancellationToken ct) =>
+            (await handler.CancelAsync(id, body.Reason ?? string.Empty, ct)).ToOk()).WithName("CancelBooking");
+
+        return v1;
+    }
+}

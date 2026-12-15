@@ -1,0 +1,109 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using CamCare.Api.Endpoints;
+using CamCare.Api.Infrastructure;
+using CamCare.Application.Abstractions;
+using CamCare.Infrastructure;
+
+var builder = WebApplication.CreateBuilder(args);
+
+// Structured JSON logs, one line per event, ready for a log collector.
+builder.Logging.ClearProviders();
+builder.Logging.AddJsonConsole(options => options.IncludeScopes = true);
+
+builder.Services.AddOptions<ApiOptions>()
+    .Bind(builder.Configuration.GetSection(ApiOptions.Section))
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
+var api = builder.Configuration.GetSection(ApiOptions.Section).Get<ApiOptions>() ?? new ApiOptions();
+
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton<IClock, SystemClock>();
+builder.Services.AddScoped<ICurrentUser, HttpCurrentUser>();
+builder.Services.AddApplicationHandlers();
+builder.Services.AddInfrastructure(builder.Configuration, builder.Environment);
+builder.Services.AddJwtAuthentication(builder.Configuration);
+builder.Services.AddCamCareAuthorization();
+
+// Enums travel as readable text such as "payment_pending", the same words as in the database.
+builder.Services.ConfigureHttpJsonOptions(options =>
+    options.SerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower)));
+
+builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
+
+builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
+    policy.WithOrigins(api.AllowedOrigins).AllowAnyHeader().AllowAnyMethod()));
+
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    // Sign-in routes are limited more tightly than the rest of the API.
+    options.AddPolicy("auth", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = api.AuthRequestsPerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+
+    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = api.RequestsPerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+});
+
+// Behind a reverse proxy the real client address arrives in a header. Configure KnownProxies for your host.
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto);
+
+builder.Services.AddOpenApiDocs();
+
+var app = builder.Build();
+
+app.UseForwardedHeaders();
+
+// The correlation id and security headers come first, so error answers and error logs carry them too.
+app.UseMiddleware<CorrelationIdMiddleware>();
+app.Use(async (context, next) =>
+{
+    context.Response.OnStarting(() =>
+    {
+        var headers = context.Response.Headers;
+        headers["X-Content-Type-Options"] = "nosniff";
+        headers["X-Frame-Options"] = "DENY";
+        headers["Referrer-Policy"] = "no-referrer";
+        return Task.CompletedTask;
+    });
+    await next();
+});
+
+app.UseExceptionHandler();
+app.UseStatusCodePages();
+
+// TLS ends at the reverse proxy (Phase 12), which redirects HTTP to HTTPS. The API only adds the HSTS header.
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHsts();
+}
+
+app.UseCors();
+app.UseRateLimiter();
+app.UseAuthentication();
+app.UseAuthorization();
+app.UseOpenApiDocs();
+
+app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();
+app.MapHealthChecks("/health/ready").AllowAnonymous();
+
+var v1 = app.MapGroup("/api/v1");
+v1.MapCategoryEndpoints();
+v1.MapBookingEndpoints();
+v1.MapMarketplaceEndpoints();
+v1.MapBookingLifecycleEndpoints();
+v1.MapAuthEndpoints();
+v1.MapProviderAndAdminEndpoints();
+
+app.Run();
+
+// Lets integration tests start the application.
+public partial class Program;

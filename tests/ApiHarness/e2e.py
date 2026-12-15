@@ -1,0 +1,168 @@
+import json, sys, uuid, urllib.request, urllib.error
+from datetime import datetime, timedelta, timezone, date
+
+BASE = "http://127.0.0.1:5099"
+results = []
+
+def call(method, path, body=None, token=None):
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(BASE + path, data=data, method=method)
+    if data is not None: req.add_header("Content-Type", "application/json")
+    if token: req.add_header("Authorization", "Bearer " + token)
+    try:
+        with urllib.request.urlopen(req) as r:
+            raw = r.read(); return r.status, (json.loads(raw) if raw else None)
+    except urllib.error.HTTPError as e:
+        raw = e.read()
+        try: return e.code, json.loads(raw)
+        except Exception: return e.code, raw.decode()
+
+def check(name, cond):
+    results.append(cond); print(("PASS  " if cond else "FAIL  ") + name)
+
+def tok(uid, roles, methods="otp"): return f"test.{uid}.{roles}.{methods}"
+
+admin = tok(uuid.uuid4(), "admin", "pwd+mfa"); admin_nomfa = tok(uuid.uuid4(), "admin", "pwd")
+P, Q, C, C2, X = (str(uuid.uuid4()) for _ in range(5))
+prov, provQ = tok(P, "provider"), tok(Q, "provider")
+cust, cust2, stranger = tok(C, "customer"), tok(C2, "customer"), tok(X, "customer")
+
+# Categories
+s, _ = call("POST", "/api/v1/admin/categories", {"nameEn": "Pest control", "defaultBookingType": "quote_based", "sortOrder": 1, "commissionOverride": 10, "requiredDocuments": ["national_id"]}, admin_nomfa)
+check("admin without a second factor cannot create a category (403)", s == 403)
+s, ac = call("POST", "/api/v1/admin/categories", {"nameEn": "Pest control", "nameKm": "[km]", "defaultBookingType": "quote_based", "sortOrder": 1, "commissionOverride": 10, "requiredDocuments": ["national_id"]}, admin)
+check("admin with a second factor creates Pest control (201)", s == 201 and ac["commissionOverride"] == 10)
+s, cl = call("POST", "/api/v1/admin/categories", {"nameEn": "Window cleaning", "defaultBookingType": "fixed_price", "sortOrder": 6, "requiredDocuments": ["national_id"]}, admin)
+s2, dup = call("POST", "/api/v1/admin/categories", {"nameEn": "window CLEANING", "defaultBookingType": "fixed_price", "sortOrder": 7, "requiredDocuments": ["national_id"]}, admin)
+check("a duplicate category name gets 409", s2 == 409 and dup.get("code") == "category.duplicate")
+s, cats = call("GET", "/api/v1/categories?lang=km")
+check("anyone can list categories: 4 seeded + 2 new, Khmer name when present", s == 200 and len(cats) == 6 and "[km]" in [c["name"] for c in cats] and "Window cleaning" in [c["name"] for c in cats])
+
+call("POST", f"/test/provider/{P}/true/{ac['id']},{cl['id']}")
+call("POST", f"/test/provider/{Q}/false/{ac['id']}")
+
+# Services
+svc = {"categoryId": cl["id"], "titleEn": "Standard clean", "bookingType": "fixed_price", "basePrice": 25, "currency": "USD", "durationMinutes": 60}
+s, b = call("POST", "/api/v1/provider/services", {**svc, "categoryId": ac["id"]}, provQ)
+check("an unverified provider cannot list a service (403 provider.not_verified)", s == 403 and b.get("code") == "provider.not_verified")
+s, _ = call("POST", "/api/v1/provider/services", svc, cust)
+check("a customer token cannot use provider routes (403)", s == 403)
+s, b = call("POST", "/api/v1/provider/services", {**svc, "durationMinutes": 50}, prov)
+check("a duration off the 15-minute steps is a business-rule error (422 service.duration)", s == 422 and b.get("code") == "service.duration")
+s, clean = call("POST", "/api/v1/provider/services", svc, prov)
+check("a verified provider lists a fixed-price service (201)", s == 201 and clean["basePrice"] == 25)
+s, acs = call("POST", "/api/v1/provider/services", {"categoryId": ac["id"], "titleEn": "AC check and quote", "bookingType": "quote_based", "currency": "USD", "durationMinutes": 60}, prov)
+check("and a quote-based service (201)", s == 201)
+
+# Schedule
+days = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday"]
+s, sch = call("PUT", "/api/v1/provider/schedule/hours", {"blocks": [{"weekday": d, "start": "08:00:00", "end": "17:00:00"} for d in days]}, prov)
+check("the provider sets Monday to Saturday, 08:00 to 17:00", s == 200 and len(sch["workingHours"]) == 6)
+s, b = call("PUT", "/api/v1/provider/schedule/hours", {"blocks": [{"weekday": "monday", "start": "08:00:00", "end": "12:00:00"}, {"weekday": "monday", "start": "11:00:00", "end": "13:00:00"}]}, prov)
+check("overlapping hours are refused (422 hours.overlap)", s == 422 and b.get("code") == "hours.overlap")
+s, sch = call("PUT", "/api/v1/provider/schedule/districts", {"districts": ["Daun Penh", "Chamkar Mon"]}, prov)
+check("the provider sets two districts", s == 200 and len(sch["districts"]) == 2)
+
+# Pick a working day at least 2 days ahead (Phnom Penh time)
+_, n = call("GET", "/test/now")
+now = datetime.fromisoformat(n["now"])
+pp = timezone(timedelta(hours=7))
+d = (now.astimezone(pp) + timedelta(days=2)).date()
+while d.weekday() == 6: d += timedelta(days=1)
+def at(h, m=0): return datetime(d.year, d.month, d.day, h, m, tzinfo=pp)
+def iso(t): return t.isoformat()
+
+s, slots = call("GET", f"/api/v1/services/{clean['id']}/availability?date={d.isoformat()}")
+check(f"a full day has 17 one-hour start times ({d})", s == 200 and len(slots) == 17)
+
+book = {"serviceId": clean["id"], "addressLine": "[Street 1]", "addressDistrict": "Daun Penh", "problemDescription": "Two rooms"}
+s, b = call("POST", "/api/v1/bookings", {**book, "preferredStart": iso(at(8, 15)), "preferredEnd": iso(at(9, 15))}, cust)
+check("a time off the 30-minute grid gets 409 booking.slot_unavailable", s == 409 and b.get("code") == "booking.slot_unavailable")
+s, bk = call("POST", "/api/v1/bookings", {**book, "preferredStart": iso(at(9)), "preferredEnd": iso(at(10))}, cust)
+check("the customer requests 09:00 (201, requested)", s == 201 and bk["status"] == "requested")
+bid = bk["id"]
+
+s, v = call("GET", f"/api/v1/bookings/{bid}", token=prov)
+check("before accepting, the provider sees the district but not the street", s == 200 and v["addressLine"] is None and v["addressDistrict"] == "Daun Penh")
+s, _ = call("GET", f"/api/v1/bookings/{bid}", token=stranger)
+check("a stranger gets 404 for someone else's booking", s == 404)
+s, _ = call("GET", f"/api/v1/bookings/{bid}")
+check("without signing in, 401", s == 401)
+s, b = call("POST", f"/api/v1/bookings/{bid}/accept", token=provQ)
+check("another provider cannot accept it (404, ids reveal nothing)", s == 404)
+
+s, v = call("POST", f"/api/v1/bookings/{bid}/accept", token=prov)
+check("accepting moves it to payment_pending at 25.00", s == 200 and v["status"] == "payment_pending" and v["total"] == 25)
+check("cleaning has no override, so commission is 12% = 3.00 and earnings 22.00", v["commissionAmount"] == 3 and v["providerEarnings"] == 22)
+s, v = call("GET", f"/api/v1/bookings/{bid}", token=cust)
+check("the customer does not see the commission", v["commissionAmount"] is None and v["addressLine"] == "[Street 1]")
+s, slots = call("GET", f"/api/v1/services/{clean['id']}/availability?date={d.isoformat()}")
+check("the held 09:00 time is gone; 08:30 and 09:30 overlap it too (17 - 3 = 14)", len(slots) == 14)
+s, b = call("POST", "/api/v1/bookings", {**book, "preferredStart": iso(at(9)), "preferredEnd": iso(at(10))}, cust2)
+check("another customer cannot request the held time (409)", s == 409)
+
+call("POST", "/test/advance/14"); _, r = call("POST", "/test/timeouts")
+check("the hold is still there after 14 minutes", r["changed"] == 0)
+call("POST", "/test/advance/1"); _, r = call("POST", "/test/timeouts")
+s, v = call("GET", f"/api/v1/bookings/{bid}", token=cust)
+check("after 15 minutes unpaid the booking expires and the time is free again", r["changed"] == 1 and v["status"] == "expired"
+      and len(call("GET", f"/api/v1/services/{clean['id']}/availability?date={d.isoformat()}")[1]) == 17)
+
+# Quote-based path
+s, q = call("POST", "/api/v1/bookings", {**book, "serviceId": acs["id"], "problemDescription": "AC leaks water"}, cust)
+qid = q["id"]
+call("POST", f"/api/v1/bookings/{qid}/accept", token=prov)
+s, v = call("POST", f"/api/v1/bookings/{qid}/inspection", {"start": iso(at(14)), "end": iso(at(14, 30))}, prov)
+check("the provider schedules an inspection", s == 200 and v["status"] == "inspection_scheduled")
+lines = [{"kind": "labor", "description": "Labor", "quantity": 1.5, "unitPrice": 30}, {"kind": "material", "description": "Drain pipe", "quantity": 1, "unitPrice": 30}, {"kind": "inspection", "description": "Inspection fee", "quantity": 1, "unitPrice": 10}]
+job = (at(9) + timedelta(days=1), at(11) + timedelta(days=1))
+if job[0].weekday() == 6: job = (job[0] + timedelta(days=1), job[1] + timedelta(days=1))
+quote = {"lines": lines, "validUntil": iso(now + timedelta(days=5)), "proposedStart": iso(job[0]), "proposedEnd": iso(job[1])}
+s, qv = call("POST", f"/api/v1/bookings/{qid}/quotation", quote, prov)
+check("a quotation of 85.00 is sent", s == 200 and qv["versions"][0]["total"] == 85)
+s, b = call("POST", f"/api/v1/bookings/{qid}/quotation", quote, cust)
+check("a customer cannot send a quotation (403)", s == 403)
+v1id = qv["versions"][0]["id"]
+s, _ = call("POST", f"/api/v1/bookings/{qid}/quotation/{v1id}/decision", {"decision": "request_revision"}, cust)
+check("the customer asks for a revision", s == 200)
+s, qv = call("POST", f"/api/v1/bookings/{qid}/quotation", {**quote, "lines": lines[:2], "note": "No inspection fee"}, prov)
+check("version 2 (75.00) supersedes version 1", s == 200 and len(qv["versions"]) == 2 and qv["versions"][0]["status"] == "superseded")
+s, b = call("POST", f"/api/v1/bookings/{qid}/quotation/{v1id}/decision", {"decision": "accept"}, cust)
+check("version 1 can no longer be accepted (422 quotation.not_pending)", s == 422 and b.get("code") == "quotation.not_pending")
+s, v = call("POST", f"/api/v1/bookings/{qid}/quotation/{qv['versions'][1]['id']}/decision", {"decision": "accept"}, cust)
+check("accepting version 2: payment_pending, 75.00, job time from the quotation", s == 200 and v["status"] == "payment_pending" and v["total"] == 75
+      and datetime.fromisoformat(v["scheduledStart"]) == job[0])
+s, v = call("GET", f"/api/v1/bookings/{qid}", token=prov)
+check("the category's 10% override applies: commission 7.50", v["commissionAmount"] == 7.5)
+
+# Paid path to completion
+call("POST", f"/test/paid/{qid}")
+s, b = call("POST", f"/api/v1/bookings/{qid}/cancel", {"reason": "Changed plans"}, cust)
+check("a paid booking cannot be cancelled here (422 booking.cancel_after_payment)", s == 422 and b.get("code") == "booking.cancel_after_payment")
+s, b = call("POST", f"/api/v1/bookings/{qid}/start", token=prov)
+check("the job cannot start a day early (422 booking.too_early)", s == 422 and b.get("code") == "booking.too_early")
+
+# Lists, search, profile
+s, page = call("GET", "/api/v1/bookings?as=provider&pageSize=10", token=prov)
+check("the provider's list shows the two bookings they received", s == 200 and page["total"] == 2)
+s, page = call("GET", "/api/v1/bookings?status=expired", token=cust)
+check("the customer filters their bookings by status", s == 200 and page["total"] == 1)
+s, b = call("GET", "/api/v1/bookings?status=nonsense", token=cust)
+check("an unknown status filter is a 400", s == 400)
+s, _ = call("GET", "/api/v1/providers?pageSize=51")
+check("search refuses a page size over 50 (422)", s == 422)
+s, sr = call("GET", "/api/v1/providers?district=Daun%20Penh&sort=price")
+check("search is public", s == 200)
+s, pr = call("GET", f"/api/v1/providers/{P}")
+check("a verified provider's public profile lists 2 services and 2 districts", s == 200 and len(pr["services"]) == 2 and len(pr["districts"]) == 2)
+s, _ = call("GET", f"/api/v1/providers/{Q}")
+check("an unverified provider has no public profile (404)", s == 404)
+s, b = call("POST", "/api/v1/bookings", {**book, "preferredStart": iso(at(11)), "preferredEnd": iso(at(12))}, cust)
+s, b = call("POST", f"/api/v1/bookings/{b['id']}/cancel", {"reason": " "}, cust)
+check("cancelling needs a reason (422 booking.reason)", s == 422 and b.get("code") == "booking.reason")
+s, _ = call("POST", f"/api/v1/admin/categories/{cl['id']}/retire", token=admin)
+s, b = call("POST", "/api/v1/bookings", {**book, "preferredStart": iso(at(13)), "preferredEnd": iso(at(14))}, cust)
+check("after the admin retires Window cleaning, its service cannot be booked (422)", s == 422 and b.get("code") == "service.inactive")
+
+print(f"\n{sum(results)} passed, {len(results) - sum(results)} failed")
+sys.exit(0 if all(results) else 1)

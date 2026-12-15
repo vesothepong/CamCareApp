@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/CamCare.Api/CamCare.Api.csproj" />
+    <Project Path="src/CamCare.Application/CamCare.Application.csproj" />
+    <Project Path="src/CamCare.Domain/CamCare.Domain.csproj" />
+    <Project Path="src/CamCare.Infrastructure/CamCare.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/CamCare.SelfCheck/CamCare.SelfCheck.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/CamCare.Tryout/CamCare.Tryout.csproj" />
+  </Folder>
+</Solution>

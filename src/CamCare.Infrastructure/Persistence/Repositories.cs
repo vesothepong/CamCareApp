@@ -1,0 +1,304 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+using Npgsql;
+using CamCare.Application.Abstractions;
+using CamCare.Application.Common;
+using CamCare.Domain;
+using CamCare.Domain.Bookings;
+using CamCare.Domain.Catalog;
+using CamCare.Domain.Common;
+using CamCare.Domain.Quotations;
+using CamCare.Domain.Scheduling;
+
+namespace CamCare.Infrastructure.Persistence;
+
+internal sealed class CatalogReadStore(AppDbContext db) : ICatalogReadStore
+{
+    public async Task<IReadOnlyList<CategoryRecord>> ListActiveCategoriesAsync(CancellationToken cancellationToken) =>
+        await db.Categories.AsNoTracking()
+            .Where(c => c.IsActive)
+            .OrderBy(c => c.SortOrder)
+            .Select(c => new CategoryRecord(c.Id, c.NameEn, c.NameKm, c.DefaultBookingType, c.SortOrder))
+            .ToListAsync(cancellationToken);
+}
+
+internal sealed class ProviderDirectory(AppDbContext db) : IProviderDirectory
+{
+    public async Task<ProviderStatus?> GetStatusAsync(Guid providerId, CancellationToken cancellationToken) =>
+        await db.ProviderApplications.AsNoTracking()
+            .Where(p => p.Id == providerId)
+            .Select(p => (ProviderStatus?)p.Status)
+            .FirstOrDefaultAsync(cancellationToken);
+}
+
+internal sealed class CatalogRepository(AppDbContext db) : ICatalogRepository
+{
+    public Task<Category?> FindCategoryAsync(Guid id, CancellationToken cancellationToken) =>
+        db.Categories.Include(c => c.DocumentRules).FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
+
+    public Task<bool> CategoryNameExistsAsync(string nameEn, Guid? exceptId, CancellationToken cancellationToken)
+    {
+        var upper = nameEn.ToUpperInvariant();
+        return db.Categories.AnyAsync(c => c.Id != exceptId && c.NameEn.ToUpper() == upper, cancellationToken);
+    }
+
+    public async Task AddCategoryAsync(Category category, CancellationToken cancellationToken) => await db.Categories.AddAsync(category, cancellationToken);
+
+    public async Task<IReadOnlyList<Category>> ListCategoriesAsync(bool includeRetired, CancellationToken cancellationToken) =>
+        await db.Categories.AsNoTracking().Include(c => c.DocumentRules)
+            .Where(c => includeRetired || c.IsActive)
+            .ToListAsync(cancellationToken);
+
+    public Task<ProviderService?> FindServiceAsync(Guid id, CancellationToken cancellationToken) =>
+        db.Services.FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
+
+    public async Task AddServiceAsync(ProviderService service, CancellationToken cancellationToken) => await db.Services.AddAsync(service, cancellationToken);
+
+    public async Task<IReadOnlyList<ProviderService>> ListServicesAsync(Guid providerId, bool activeOnly, CancellationToken cancellationToken) =>
+        await db.Services.AsNoTracking()
+            .Where(s => s.ProviderId == providerId && (!activeOnly || s.IsActive))
+            .OrderBy(s => s.TitleEn)
+            .ToListAsync(cancellationToken);
+
+    public Task<bool> IsApprovedForCategoryAsync(Guid providerId, Guid categoryId, CancellationToken cancellationToken) =>
+        db.ProviderCategories.AnyAsync(l => l.ProviderId == providerId && l.CategoryId == categoryId && l.Status == DocStatus.Approved, cancellationToken);
+}
+
+internal sealed class ScheduleRepository(AppDbContext db) : IScheduleRepository
+{
+    public async Task<IReadOnlyList<WorkingHours>> ListHoursAsync(Guid providerId, CancellationToken cancellationToken) =>
+        await db.WorkingHours.Where(h => h.ProviderId == providerId).ToListAsync(cancellationToken);
+
+    public async Task ReplaceHoursAsync(Guid providerId, IReadOnlyList<WorkingHours> hours, CancellationToken cancellationToken)
+    {
+        // Removed and added in the same save, so the week changes all at once or not at all.
+        db.WorkingHours.RemoveRange(await db.WorkingHours.Where(h => h.ProviderId == providerId).ToListAsync(cancellationToken));
+        await db.WorkingHours.AddRangeAsync(hours, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<TimeOff>> ListTimeOffAsync(Guid providerId, DateTimeOffset rangeStart, DateTimeOffset rangeEnd, CancellationToken cancellationToken)
+    {
+        // Npgsql writes timestamptz parameters only with a zero offset.
+        var start = rangeStart.ToUniversalTime();
+        var end = rangeEnd.ToUniversalTime();
+        return await db.TimeOff.AsNoTracking()
+            .Where(t => t.ProviderId == providerId && t.StartsAt < end && t.EndsAt > start)
+            .ToListAsync(cancellationToken);
+    }
+
+    public Task<TimeOff?> FindTimeOffAsync(Guid id, CancellationToken cancellationToken) => db.TimeOff.FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
+
+    public async Task AddTimeOffAsync(TimeOff timeOff, CancellationToken cancellationToken) => await db.TimeOff.AddAsync(timeOff, cancellationToken);
+
+    public void RemoveTimeOff(TimeOff timeOff) => db.TimeOff.Remove(timeOff);
+
+    public async Task<IReadOnlyList<ServiceArea>> ListAreasAsync(Guid providerId, CancellationToken cancellationToken) =>
+        await db.ServiceAreas.Where(a => a.ProviderId == providerId).ToListAsync(cancellationToken);
+
+    public async Task ReplaceAreasAsync(Guid providerId, IReadOnlyList<ServiceArea> areas, CancellationToken cancellationToken)
+    {
+        // Keep districts that stay, so their rows are untouched; remove the dropped ones and add the new ones.
+        var existing = await db.ServiceAreas.Where(a => a.ProviderId == providerId).ToListAsync(cancellationToken);
+        var wanted = areas.ToDictionary(a => a.District.ToUpperInvariant());
+        db.ServiceAreas.RemoveRange(existing.Where(e => !wanted.ContainsKey(e.District.ToUpperInvariant())));
+        var kept = existing.Select(e => e.District.ToUpperInvariant()).ToHashSet();
+        await db.ServiceAreas.AddRangeAsync(areas.Where(a => !kept.Contains(a.District.ToUpperInvariant())), cancellationToken);
+    }
+}
+
+internal sealed class BookingRepository(AppDbContext db) : IBookingRepository
+{
+    public async Task AddAsync(Booking booking, CancellationToken cancellationToken) => await db.Bookings.AddAsync(booking, cancellationToken);
+
+    public Task<Booking?> FindAsync(Guid id, CancellationToken cancellationToken) =>
+        db.Bookings.FirstOrDefaultAsync(b => b.Id == id, cancellationToken);
+
+    public async Task<(IReadOnlyList<Booking> Items, int Total)> ListAsync(BookingListQuery query, CancellationToken cancellationToken)
+    {
+        var mine = db.Bookings.AsNoTracking()
+            .Where(b => query.AsProvider ? b.ProviderId == query.UserId : b.CustomerId == query.UserId);
+        if (query.Status is { } status)
+        {
+            mine = mine.Where(b => b.Status == status);
+        }
+
+        var total = await mine.CountAsync(cancellationToken);
+        var items = await mine.OrderByDescending(b => b.CreatedAt)
+            .Skip((query.Page - 1) * query.PageSize)
+            .Take(query.PageSize)
+            .ToListAsync(cancellationToken);
+        return (items, total);
+    }
+
+    public async Task<IReadOnlyList<TimeRange>> ListHoldingRangesAsync(Guid providerId, DateTimeOffset rangeStart, DateTimeOffset rangeEnd, CancellationToken cancellationToken)
+    {
+        // The same four statuses as BookingStateMachine.HoldsSlot and the exclusion constraint in the database.
+        rangeStart = rangeStart.ToUniversalTime();
+        rangeEnd = rangeEnd.ToUniversalTime();
+        var rows = await db.Bookings.AsNoTracking()
+            .Where(b => b.ProviderId == providerId
+                && (b.Status == BookingStatus.PaymentPending || b.Status == BookingStatus.Paid || b.Status == BookingStatus.InProgress || b.Status == BookingStatus.AwaitingConfirmation)
+                && b.ScheduledStart < rangeEnd && b.ScheduledEnd > rangeStart)
+            .Select(b => new { Start = b.ScheduledStart!.Value, End = b.ScheduledEnd!.Value })
+            .ToListAsync(cancellationToken);
+        return rows.Select(r => new TimeRange(r.Start, r.End)).ToList();
+    }
+
+    public async Task<IReadOnlyList<Booking>> ListDueForTimeoutAsync(DateTimeOffset now, int limit, CancellationToken cancellationToken)
+    {
+        now = now.ToUniversalTime();
+        var requestCutoff = now - Booking.ResponseTime;
+        var holdCutoff = now - Booking.PaymentHold;
+        var confirmCutoff = now - Booking.ConfirmationWindow;
+        return await db.Bookings
+            .Where(b => (b.Status == BookingStatus.Requested && b.StatusChangedAt <= requestCutoff)
+                || (b.Status == BookingStatus.PaymentPending && b.StatusChangedAt <= holdCutoff)
+                || (b.Status == BookingStatus.AwaitingConfirmation && b.StatusChangedAt <= confirmCutoff))
+            .OrderBy(b => b.StatusChangedAt)
+            .Take(limit)
+            .ToListAsync(cancellationToken);
+    }
+}
+
+internal sealed class QuotationRepository(AppDbContext db) : IQuotationRepository
+{
+    public Task<Quotation?> FindByBookingAsync(Guid bookingId, CancellationToken cancellationToken) =>
+        db.Quotations
+            .Include(q => q.Versions).ThenInclude(v => v.Lines)
+            .AsSplitQuery()
+            .FirstOrDefaultAsync(q => q.BookingId == bookingId, cancellationToken);
+
+    public async Task AddAsync(Quotation quotation, CancellationToken cancellationToken) => await db.Quotations.AddAsync(quotation, cancellationToken);
+}
+
+/// <summary>Finds the commission in force: the newest rule that has started, for the provider, then the category, then everyone.</summary>
+internal sealed class CommissionRates(AppDbContext db) : ICommissionRates
+{
+    public async Task<decimal> GetRateAsync(Guid providerId, Guid categoryId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        now = now.ToUniversalTime();
+        var row = await db.Database.SqlQuery<CommissionRow>($"""
+            SELECT
+              (SELECT rate_percent FROM commission_rules
+                WHERE scope = 'provider' AND scope_id = {providerId} AND effective_from <= {now}
+                ORDER BY effective_from DESC LIMIT 1) AS "ProviderRate",
+              COALESCE(
+                (SELECT rate_percent FROM commission_rules
+                  WHERE scope = 'category' AND scope_id = {categoryId} AND effective_from <= {now}
+                  ORDER BY effective_from DESC LIMIT 1),
+                (SELECT commission_override FROM categories WHERE id = {categoryId})) AS "CategoryRate",
+              (SELECT rate_percent FROM commission_rules
+                WHERE scope = 'global' AND effective_from <= {now}
+                ORDER BY effective_from DESC LIMIT 1) AS "GlobalRate"
+            """).SingleAsync(cancellationToken);
+
+        return CommissionPolicy.Resolve(row.ProviderRate, row.CategoryRate, row.GlobalRate);
+    }
+}
+
+/// <summary>Calls the search_providers function from migration 003. The parameters are cast so PostgreSQL knows their types when null.</summary>
+internal sealed class ProviderSearch(AppDbContext db) : IProviderSearch
+{
+    public async Task<ProviderSearchPage> SearchAsync(ProviderSearchQuery query, CancellationToken cancellationToken)
+    {
+        var sort = query.Sort switch
+        {
+            ProviderSort.Price => "price",
+            ProviderSort.Response => "response",
+            _ => "rating",
+        };
+        var offset = (query.Page - 1) * query.PageSize;
+
+        var rows = await db.Database.SqlQuery<SearchRow>($"""
+            SELECT provider_id AS "ProviderId", business_name AS "BusinessName", rating_avg AS "RatingAvg", rating_count AS "RatingCount",
+                   from_price AS "FromPrice", currency::text AS "Currency", service_count::int AS "ServiceCount",
+                   avg_response_minutes AS "AvgResponseMinutes", total_count AS "TotalCount"
+            FROM search_providers({query.CategoryId}::uuid, {query.District}::text, {query.MinRating}::numeric, {query.MaxPrice}::numeric,
+                                  {sort}::text, {query.PageSize}::int, {offset}::int)
+            """).ToListAsync(cancellationToken);
+
+        var total = rows.Count > 0 ? rows[0].TotalCount : 0;
+        var items = rows.Select(r => new ProviderSearchItem(r.ProviderId, r.BusinessName, r.RatingAvg, r.RatingCount, r.FromPrice, r.Currency, r.ServiceCount, r.AvgResponseMinutes)).ToList();
+        return new ProviderSearchPage(items, total, query.Page, query.PageSize);
+    }
+
+}
+
+/// <summary>Saves the changes of one request as a single transaction and translates database rule violations.</summary>
+internal sealed class UnitOfWork(AppDbContext db) : IUnitOfWork, IAsyncDisposable, IDisposable
+{
+    private IDbContextTransaction? _open;
+
+    public async Task CheckpointAsync(CancellationToken cancellationToken)
+    {
+        _open ??= await db.Database.BeginTransactionAsync(cancellationToken);
+        await SaveAsync(cancellationToken);
+    }
+
+    public async Task SaveChangesAsync(CancellationToken cancellationToken)
+    {
+        await SaveAsync(cancellationToken);
+        if (_open is not null)
+        {
+            await _open.CommitAsync(cancellationToken);
+            await _open.DisposeAsync();
+            _open = null;
+        }
+    }
+
+    // A transaction that was never completed (the request failed half way) is rolled back here.
+    public async ValueTask DisposeAsync()
+    {
+        if (_open is not null)
+        {
+            await _open.DisposeAsync();
+            _open = null;
+        }
+    }
+
+    // Same rollback for a scope that is disposed synchronously.
+    public void Dispose()
+    {
+        _open?.Dispose();
+        _open = null;
+    }
+
+    private async Task SaveAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // Someone else changed the same row first, for example a provider accepting while the timeout job expires the request.
+            throw new DataConflictException("data.concurrent_update", "The data was changed by someone else. Try again.");
+        }
+        catch (DbUpdateException ex) when (ex.InnerException is PostgresException postgres)
+        {
+            throw PostgresExceptionTranslator.Translate(postgres);
+        }
+    }
+}
+
+/// <summary>One row of the commission query. Column aliases match these property names.</summary>
+internal sealed class CommissionRow
+{
+    public decimal? ProviderRate { get; set; }
+    public decimal? CategoryRate { get; set; }
+    public decimal? GlobalRate { get; set; }
+}
+
+/// <summary>One row of search_providers. Column aliases match these property names.</summary>
+internal sealed class SearchRow
+{
+    public Guid ProviderId { get; set; }
+    public string BusinessName { get; set; } = string.Empty;
+    public decimal RatingAvg { get; set; }
+    public int RatingCount { get; set; }
+    public decimal? FromPrice { get; set; }
+    public string? Currency { get; set; }
+    public int ServiceCount { get; set; }
+    public int? AvgResponseMinutes { get; set; }
+    public long TotalCount { get; set; }
+}

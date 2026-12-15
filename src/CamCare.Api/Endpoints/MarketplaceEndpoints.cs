@@ -1,0 +1,109 @@
+using CamCare.Api.Infrastructure;
+using CamCare.Application.Abstractions;
+using CamCare.Application.Features.Marketplace;
+using CamCare.Domain;
+using CamCare.Domain.Auth;
+
+namespace CamCare.Api.Endpoints;
+
+public sealed record CategoryBody(string NameEn, string? NameKm, string? IconKey, BookingType DefaultBookingType, int SortOrder, decimal? CommissionOverride, List<string> RequiredDocuments);
+
+public sealed record ServiceBody(Guid CategoryId, string TitleEn, string? TitleKm, string? Description, BookingType BookingType, decimal? BasePrice, string Currency, int? DurationMinutes);
+
+public sealed record HoursBody(List<HoursBlock> Blocks);
+
+public sealed record DistrictsBody(List<string> Districts);
+
+public sealed record TimeOffBody(DateTimeOffset StartsAt, DateTimeOffset EndsAt, string? Reason);
+
+/// <summary>Search and provider pages (public), category admin (admin with a second factor), and the provider's own services and schedule.</summary>
+public static class MarketplaceEndpoints
+{
+    public static RouteGroupBuilder MapMarketplaceEndpoints(this RouteGroupBuilder v1)
+    {
+        // ---------- Public: customers browse before they sign in ----------
+        var browse = v1.MapGroup("").WithTags("Catalog").AllowAnonymous();
+
+        browse.MapGet("/providers", async (Guid? categoryId, string? district, decimal? minRating, decimal? maxPrice, string? sort, int? page, int? pageSize, DiscoveryHandler handler, CancellationToken ct) =>
+        {
+            var order = Enum.TryParse<ProviderSort>(sort, ignoreCase: true, out var parsed) ? parsed : ProviderSort.Rating;
+            var query = new ProviderSearchQuery(categoryId, district, minRating, maxPrice, order, page ?? 1, pageSize ?? 20);
+            return (await handler.SearchAsync(query, ct)).ToOk();
+        }).WithName("SearchProviders");
+
+        browse.MapGet("/providers/{providerId:guid}", async (Guid providerId, string? lang, DiscoveryHandler handler, CancellationToken ct) =>
+            (await handler.GetProfileAsync(providerId, lang ?? "en", ct)).ToOk()).WithName("GetProviderProfile");
+
+        browse.MapGet("/services/{serviceId:guid}/availability", async (Guid serviceId, DateOnly date, DiscoveryHandler handler, CancellationToken ct) =>
+            (await handler.GetAvailabilityAsync(serviceId, date, ct)).ToOk()).WithName("GetAvailability");
+
+        // ---------- Admin: categories ----------
+        var admin = v1.MapGroup("/admin/categories").WithTags("Admin").RequireAuthorization(Policies.AdminWithMfa);
+
+        admin.MapGet("", async (CategoryAdminHandler handler, CancellationToken ct) => (await handler.ListAsync(ct)).ToOk()).WithName("AdminListCategories");
+
+        admin.MapPost("", async (CategoryBody body, CategoryAdminHandler handler, CancellationToken ct) =>
+        {
+            var result = await handler.CreateAsync(ToCommand(body), ct);
+            return result.IsSuccess ? Results.Created($"/api/v1/admin/categories/{result.Value!.Id}", result.Value) : result.Failure!.ToProblem();
+        }).WithName("CreateCategory");
+
+        admin.MapPut("/{id:guid}", async (Guid id, CategoryBody body, CategoryAdminHandler handler, CancellationToken ct) =>
+            (await handler.UpdateAsync(id, ToCommand(body), ct)).ToOk()).WithName("UpdateCategory");
+
+        admin.MapPost("/{id:guid}/retire", async (Guid id, CategoryAdminHandler handler, CancellationToken ct) =>
+            (await handler.SetActiveAsync(id, active: false, ct)).ToOk()).WithName("RetireCategory");
+
+        admin.MapPost("/{id:guid}/restore", async (Guid id, CategoryAdminHandler handler, CancellationToken ct) =>
+            (await handler.SetActiveAsync(id, active: true, ct)).ToOk()).WithName("RestoreCategory");
+
+        // ---------- Provider: own services ----------
+        var services = v1.MapGroup("/provider/services").WithTags("Provider").RequireAuthorization(Policies.Provider);
+
+        services.MapGet("", async (ProviderServicesHandler handler, CancellationToken ct) => (await handler.ListMineAsync(ct)).ToOk()).WithName("ListMyServices");
+
+        services.MapPost("", async (ServiceBody body, ProviderServicesHandler handler, CancellationToken ct) =>
+        {
+            var result = await handler.CreateAsync(ToCommand(body), ct);
+            return result.IsSuccess ? Results.Created($"/api/v1/provider/services/{result.Value!.Id}", result.Value) : result.Failure!.ToProblem();
+        }).WithName("CreateService");
+
+        services.MapPut("/{id:guid}", async (Guid id, ServiceBody body, ProviderServicesHandler handler, CancellationToken ct) =>
+            (await handler.UpdateAsync(id, ToCommand(body), ct)).ToOk()).WithName("UpdateService");
+
+        services.MapPost("/{id:guid}/activate", async (Guid id, ProviderServicesHandler handler, CancellationToken ct) =>
+            (await handler.SetActiveAsync(id, active: true, ct)).ToOk()).WithName("ActivateService");
+
+        services.MapPost("/{id:guid}/deactivate", async (Guid id, ProviderServicesHandler handler, CancellationToken ct) =>
+            (await handler.SetActiveAsync(id, active: false, ct)).ToOk()).WithName("DeactivateService");
+
+        // ---------- Provider: schedule ----------
+        var schedule = v1.MapGroup("/provider/schedule").WithTags("Provider").RequireAuthorization(Policies.Provider);
+
+        schedule.MapGet("", async (ScheduleHandler handler, CancellationToken ct) => (await handler.GetMineAsync(ct)).ToOk()).WithName("GetMySchedule");
+
+        schedule.MapPut("/hours", async (HoursBody body, ScheduleHandler handler, CancellationToken ct) =>
+            body.Blocks is null ? Results.ValidationProblem(new Dictionary<string, string[]> { ["Blocks"] = ["Send the whole week as a list of blocks."] })
+                : (await handler.SetHoursAsync(body.Blocks, ct)).ToOk()).WithName("SetWorkingHours");
+
+        schedule.MapPut("/districts", async (DistrictsBody body, ScheduleHandler handler, CancellationToken ct) =>
+            (await handler.SetDistrictsAsync(body.Districts ?? [], ct)).ToOk()).WithName("SetServiceDistricts");
+
+        schedule.MapPost("/time-off", async (TimeOffBody body, ScheduleHandler handler, CancellationToken ct) =>
+            (await handler.AddTimeOffAsync(body.StartsAt, body.EndsAt, body.Reason, ct)).ToOk()).WithName("AddTimeOff");
+
+        schedule.MapDelete("/time-off/{id:guid}", async (Guid id, ScheduleHandler handler, CancellationToken ct) =>
+        {
+            var result = await handler.RemoveTimeOffAsync(id, ct);
+            return result.IsSuccess ? Results.NoContent() : result.Failure!.ToProblem();
+        }).WithName("RemoveTimeOff");
+
+        return v1;
+    }
+
+    private static CategoryCommand ToCommand(CategoryBody b) =>
+        new(b.NameEn ?? string.Empty, b.NameKm, b.IconKey, b.DefaultBookingType, b.SortOrder, b.CommissionOverride, b.RequiredDocuments ?? []);
+
+    private static ServiceCommand ToCommand(ServiceBody b) =>
+        new(b.CategoryId, b.TitleEn ?? string.Empty, b.TitleKm, b.Description, b.BookingType, b.BasePrice, b.Currency ?? "USD", b.DurationMinutes);
+}

@@ -1,0 +1,89 @@
+using CamCare.Application.Abstractions;
+using CamCare.Application.Common;
+using CamCare.Application.Features.Marketplace;
+using CamCare.Domain;
+using CamCare.Domain.Bookings;
+using CamCare.Domain.Common;
+
+namespace CamCare.Application.Features.Bookings;
+
+public sealed record RequestBookingCommand(
+    Guid ServiceId,
+    Guid? AddressId,
+    string AddressLine,
+    string AddressDistrict,
+    string? ProblemDescription,
+    DateTimeOffset? PreferredStart,
+    DateTimeOffset? PreferredEnd);
+
+public sealed record BookingCreated(Guid Id, string Code, BookingStatus Status);
+
+/// <summary>A customer asks a provider for a service (use case UC-04).</summary>
+public sealed class RequestBookingHandler(
+    ICurrentUser user,
+    ICatalogRepository catalog,
+    IProviderDirectory providers,
+    IScheduleRepository schedule,
+    IBookingRepository bookings,
+    IUnitOfWork unitOfWork,
+    IClock clock)
+{
+    public async Task<Result<BookingCreated>> HandleAsync(RequestBookingCommand command, CancellationToken cancellationToken)
+    {
+        if (user.UserId is not { } customerId)
+        {
+            return Result.Fail<BookingCreated>(ErrorKind.Unauthorized, "auth.required", "Sign in to request a booking.");
+        }
+
+        var service = await catalog.FindServiceAsync(command.ServiceId, cancellationToken);
+        if (service is null)
+        {
+            return Result.Fail<BookingCreated>(ErrorKind.NotFound, "service.not_found", "That service does not exist.");
+        }
+
+        var category = await catalog.FindCategoryAsync(service.CategoryId, cancellationToken);
+        if (!service.IsActive || category is not { IsActive: true })
+        {
+            return Result.Fail<BookingCreated>(ErrorKind.Validation, "service.inactive", "That service is not available.");
+        }
+
+        var providerStatus = await providers.GetStatusAsync(service.ProviderId, cancellationToken);
+        if (providerStatus != ProviderStatus.Verified)
+        {
+            return Result.Fail<BookingCreated>(ErrorKind.Validation, "provider.not_verified", "That provider cannot take bookings yet.");
+        }
+
+        if (command.PreferredStart.HasValue != command.PreferredEnd.HasValue)
+        {
+            return Result.Fail<BookingCreated>(ErrorKind.Validation, "booking.slot", "Give both a start and an end time, or neither.");
+        }
+
+        TimeRange? slot = command.PreferredStart is { } start && command.PreferredEnd is { } end
+            ? new TimeRange(start, end)
+            : null;
+
+        var now = clock.UtcNow;
+        if (slot is { } wanted && !await AvailabilityLookup.IsBookableAsync(service, wanted, schedule, bookings, now, cancellationToken))
+        {
+            return Result.Fail<BookingCreated>(ErrorKind.Conflict, "booking.slot_unavailable", "That time is not free. Choose one of the available times.");
+        }
+
+        var booking = Booking.Request(
+            customerId,
+            service.ProviderId,
+            service.Id,
+            service.BookingType,
+            service.Currency,
+            command.AddressLine,
+            command.AddressDistrict,
+            command.AddressId,
+            command.ProblemDescription,
+            slot,
+            now);
+
+        await bookings.AddAsync(booking, cancellationToken);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return Result.Ok(new BookingCreated(booking.Id, booking.Code, booking.Status));
+    }
+}

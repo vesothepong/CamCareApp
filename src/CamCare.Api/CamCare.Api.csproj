@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <ProjectReference Include="..\CamCare.Application\CamCare.Application.csproj" />
+    <ProjectReference Include="..\CamCare.Infrastructure\CamCare.Infrastructure.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Not compiled in the build sandbox (no NuGet access). Pin exact versions after the first restore. -->
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.*" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.*" />
+    <PackageReference Include="Swashbuckle.AspNetCore.SwaggerUI" Version="*" />
+  </ItemGroup>
+</Project>

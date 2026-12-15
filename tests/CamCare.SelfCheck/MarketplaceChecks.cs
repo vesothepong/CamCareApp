@@ -1,0 +1,368 @@
+// Phase 7: catalog, schedules, availability and the booking lifecycle, run through the real handlers
+// with in-memory stand-ins for the database.
+using CamCare.Application.Abstractions;
+using CamCare.Application.Common;
+using CamCare.Application.Features.Bookings;
+using CamCare.Application.Features.Marketplace;
+using CamCare.Domain;
+using CamCare.Domain.Auth;
+using CamCare.Domain.Bookings;
+using CamCare.Domain.Catalog;
+using CamCare.Domain.Common;
+using CamCare.Domain.Providers;
+using CamCare.Domain.Quotations;
+using CamCare.Domain.Scheduling;
+
+internal static class MarketplaceChecks
+{
+    public static void Run(Action<string, Func<bool>> check, Func<Action, string, bool> throws, DateTimeOffset start)
+    {
+        // Monday 7 December 2026, 09:00 in Phnom Penh.
+        var clock = new MarketClock(start);
+        var m = new MemMarket();
+        var ct = CancellationToken.None;
+        var admin = Guid.NewGuid();
+        var provider = Guid.NewGuid();
+        var otherProvider = Guid.NewGuid();
+        var customer = Guid.NewGuid();
+        var customer2 = Guid.NewGuid();
+        var stranger = Guid.NewGuid();
+
+        ICurrentUser Admin(bool mfa = true) => new TestUser(admin, [Roles.Admin], mfa ? [AuthMethods.Password, AuthMethods.Mfa] : [AuthMethods.Password]);
+        ICurrentUser Provider(Guid id) => new TestUser(id, [Roles.Provider], [AuthMethods.Otp]);
+        ICurrentUser Customer(Guid id) => new TestUser(id, [Roles.Customer], [AuthMethods.Otp]);
+
+        CategoryAdminHandler Categories(ICurrentUser u) => new(u, m, m, m);
+        ProviderServicesHandler Services(ICurrentUser u) => new(u, m, m, m);
+        ScheduleHandler Schedule(ICurrentUser u) => new(u, m, m, m, clock);
+        DiscoveryHandler Discovery() => new(m, m.Providers, m, m, m, clock);
+        RequestBookingHandler Request(ICurrentUser u) => new(u, m, m, m, m, m, clock);
+        BookingLifecycleHandler Life(ICurrentUser u) => new(u, m, m, m, m, m, m, m, clock);
+
+        var tuesday = new DateOnly(2026, 12, 8);
+        var monday = new DateOnly(2026, 12, 7);
+        TimeRange Local(DateOnly day, int hour, int minute, int minutes) =>
+            new(CambodiaTime.At(day, new TimeOnly(hour, minute)), CambodiaTime.At(day, new TimeOnly(hour, minute)).AddMinutes(minutes));
+
+        // ---- Categories (admin) ----
+        var acCommand = new CategoryCommand("AC repair", "[km]", "snowflake", BookingType.QuoteBased, 1, 10m, ["national_id"]);
+        check("creating a category needs an admin who used a second factor", () =>
+            Categories(Admin(mfa: false)).CreateAsync(acCommand, ct).Result.Failure?.Code == "auth.admin_mfa_required");
+        var ac = Categories(Admin()).CreateAsync(acCommand, ct).Result.Value!;
+        check("an admin with a second factor creates a category", () => ac.IsActive && ac.CommissionOverride == 10m && ac.RequiredDocuments.SequenceEqual(["national_id"]));
+        check("a second category with the same name is refused", () =>
+            Categories(Admin()).CreateAsync(acCommand with { NameEn = "ac REPAIR" }, ct).Result.Failure?.Kind == ErrorKind.Conflict);
+        var cleaning = Categories(Admin()).CreateAsync(new CategoryCommand("Home cleaning", null, null, BookingType.FixedPrice, 4, null, ["national_id"]), ct).Result.Value!;
+        check("a provider cannot create categories", () =>
+            Categories(Provider(provider)).CreateAsync(acCommand with { NameEn = "Roofing" }, ct).Result.Failure?.Kind == ErrorKind.Forbidden);
+
+        // ---- Providers: one verified for both categories, one still pending ----
+        m.AddProvider(provider, "Sokha Cool Air", verified: true, admin, start, ac.Id, cleaning.Id);
+        m.AddProvider(otherProvider, "New Pipes Co", verified: false, admin, start, ac.Id);
+
+        // ---- Services (provider) ----
+        var cleanCommand = new ServiceCommand(cleaning.Id, "Standard clean", null, "2 rooms", BookingType.FixedPrice, 25m, "USD", 60);
+        check("a provider who is not verified cannot list a service", () =>
+            Services(Provider(otherProvider)).CreateAsync(cleanCommand with { CategoryId = ac.Id }, ct).Result.Failure?.Code == "provider.not_verified");
+        var clean = Services(Provider(provider)).CreateAsync(cleanCommand, ct).Result.Value!;
+        check("a verified provider lists a fixed-price service", () => clean.BasePrice == 25m && clean.DurationMinutes == 60 && clean.IsActive);
+        var acService = Services(Provider(provider)).CreateAsync(new ServiceCommand(ac.Id, "AC check and quote", null, null, BookingType.QuoteBased, null, "USD", 60), ct).Result.Value!;
+        check("a service in a category the provider is not approved for is refused", () =>
+        {
+            var roofing = Categories(Admin()).CreateAsync(acCommand with { NameEn = "Roofing", SortOrder = 9 }, ct).Result.Value!;
+            return Services(Provider(provider)).CreateAsync(cleanCommand with { CategoryId = roofing.Id }, ct).Result.Failure?.Code == "category.not_approved";
+        });
+        check("a fixed-price service needs a price", () =>
+            throws(() => _ = Services(Provider(provider)).CreateAsync(cleanCommand with { BasePrice = null }, ct).GetAwaiter().GetResult(), "service.price"));
+        check("a provider cannot edit another provider's service", () =>
+            Services(Provider(otherProvider)).UpdateAsync(clean.Id, cleanCommand, ct).Result.Failure?.Kind is ErrorKind.NotFound or ErrorKind.Forbidden);
+
+        // ---- Schedule ----
+        var weekdays = new[] { DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday, DayOfWeek.Saturday };
+        var week = weekdays.Select(d => new HoursBlock(d, new TimeOnly(8, 0), new TimeOnly(17, 0))).ToList();
+        check("overlapping working hours are refused", () =>
+            throws(() => _ = Schedule(Provider(provider)).SetHoursAsync([.. week, new HoursBlock(DayOfWeek.Monday, new TimeOnly(16, 0), new TimeOnly(18, 0))], ct).GetAwaiter().GetResult(), "hours.overlap"));
+        var schedule = Schedule(Provider(provider)).SetHoursAsync(week, ct).Result.Value!;
+        check("a provider sets six days of 08:00 to 17:00", () => schedule.WorkingHours.Count == 6);
+        check("districts are de-duplicated ignoring case", () =>
+            Schedule(Provider(provider)).SetDistrictsAsync(["Daun Penh", "daun penh", "Chamkar Mon"], ct).Result.Value!.Districts.Count == 2);
+
+        // ---- Availability ----
+        IReadOnlyList<SlotView> Slots(Guid serviceId, DateOnly day) => Discovery().GetAvailabilityAsync(serviceId, day, ct).Result.Value!;
+        check("a full working day gives 17 one-hour start times (08:00 to 16:00, every 30 minutes)", () => Slots(clean.Id, tuesday).Count == 17);
+        check("today starts at least 2 hours from now (11:00 to 16:00 = 11 times)", () =>
+        {
+            var today = Slots(clean.Id, monday);
+            return today.Count == 11 && CambodiaTime.ToLocal(today[0].Start).Hour == 11;
+        });
+        check("Sunday has no times", () => Slots(clean.Id, new DateOnly(2026, 12, 13)).Count == 0);
+        check("more than 60 days ahead has no times", () => Slots(clean.Id, monday.AddDays(61)).Count == 0);
+        var lunch = Schedule(Provider(provider)).AddTimeOffAsync(Local(tuesday, 12, 0, 120).Start, Local(tuesday, 12, 0, 120).End, "Family lunch", ct).Result.Value!;
+        check("time off 12:00 to 14:00 removes the 5 start times that overlap it", () => Slots(clean.Id, tuesday).Count == 12);
+        Schedule(Provider(provider)).RemoveTimeOffAsync(lunch.Id, ct).Wait();
+        check("removing the time off brings the times back", () => Slots(clean.Id, tuesday).Count == 17);
+
+        // ---- Requesting a fixed-price booking ----
+        var nine = Local(tuesday, 9, 0, 60);
+        RequestBookingCommand Book(Guid serviceId, TimeRange? slot) =>
+            new(serviceId, null, "[Street 1]", "Daun Penh", "Kitchen and living room", slot?.Start, slot?.End);
+        check("a time that is not on the 30-minute grid is refused", () =>
+            Request(Customer(customer)).HandleAsync(Book(clean.Id, Local(tuesday, 8, 15, 60)), ct).Result.Failure?.Code == "booking.slot_unavailable");
+        check("a time with the wrong length is refused", () =>
+            Request(Customer(customer)).HandleAsync(Book(clean.Id, Local(tuesday, 9, 0, 90)), ct).Result.Failure?.Code == "booking.slot_unavailable");
+        check("a time outside working hours is refused", () =>
+            Request(Customer(customer)).HandleAsync(Book(clean.Id, Local(tuesday, 18, 0, 60)), ct).Result.Failure?.Code == "booking.slot_unavailable");
+        var created = Request(Customer(customer)).HandleAsync(Book(clean.Id, nine), ct).Result;
+        check("a customer requests Tuesday 09:00", () => created.IsSuccess && created.Value!.Status == BookingStatus.Requested);
+        var bookingId = created.Value!.Id;
+        check("a request alone does not hold the time, so others may still ask for it", () => Slots(clean.Id, tuesday).Any(s => s.Start == nine.Start));
+        var rival = Request(Customer(customer2)).HandleAsync(Book(clean.Id, nine), ct).Result.Value!;
+
+        // ---- Who may see and do what ----
+        check("the provider does not see the street address before accepting", () =>
+            Life(Provider(provider)).GetAsync(bookingId, ct).Result.Value!.AddressLine is null);
+        check("the customer sees their address", () => Life(Customer(customer)).GetAsync(bookingId, ct).Result.Value!.AddressLine == "[Street 1]");
+        check("someone else gets not-found, so booking ids reveal nothing", () =>
+            Life(Customer(stranger)).GetAsync(bookingId, ct).Result.Failure?.Kind == ErrorKind.NotFound);
+        check("the customer cannot accept their own request", () =>
+            Life(Customer(customer)).AcceptAsync(bookingId, ct).Result.Failure?.Code == "booking.provider_only");
+
+        // ---- Accepting puts the booking on hold for payment ----
+        var accepted = Life(Provider(provider)).AcceptAsync(bookingId, ct).Result.Value!;
+        check("accepting a fixed-price job moves it to payment at the listed price", () =>
+            accepted.Status == BookingStatus.PaymentPending && accepted.Total == 25m);
+        check("with no override the commission is 12%: 3.00, so the provider earns 22.00", () =>
+            accepted.CommissionAmount == 3.00m && accepted.ProviderEarnings == 22.00m);
+        check("the customer does not see the commission", () => Life(Customer(customer)).GetAsync(bookingId, ct).Result.Value!.CommissionAmount is null);
+        check("the held time disappears from the free times", () => Slots(clean.Id, tuesday).All(s => s.Start != nine.Start));
+        check("the times next to it stay free (08:00 and 10:00)", () =>
+            Slots(clean.Id, tuesday).Count(s => s.Start == Local(tuesday, 8, 0, 60).Start || s.Start == Local(tuesday, 10, 0, 60).Start) == 2);
+        check("a new request for the held time is refused", () =>
+            Request(Customer(stranger)).HandleAsync(Book(clean.Id, nine), ct).Result.Failure?.Code == "booking.slot_unavailable");
+        check("the rival request for the same time can only be declined now", () =>
+            Life(Provider(provider)).DeclineAsync(rival.Id, "Already booked at that time", ct).Result.Value!.Status == BookingStatus.Declined);
+
+        // ---- Time limits ----
+        var timeouts = new ProcessTimeoutsHandler(m, m, clock);
+        clock.Advance(TimeSpan.FromMinutes(14));
+        check("the payment hold lasts 15 minutes", () => timeouts.HandleAsync(ct).Result == 0);
+        clock.Advance(TimeSpan.FromMinutes(1));
+        check("after 15 minutes without payment the booking expires", () =>
+            timeouts.HandleAsync(ct).Result == 1 && m.Bookings.Single(b => b.Id == bookingId).Status == BookingStatus.Expired);
+        check("the expired hold frees the time again", () => Slots(clean.Id, tuesday).Any(s => s.Start == nine.Start));
+
+        // ---- The paid path ----
+        var second = Request(Customer(customer)).HandleAsync(Book(clean.Id, nine), ct).Result.Value!;
+        Life(Provider(provider)).AcceptAsync(second.Id, ct).Wait();
+        m.Bookings.Single(b => b.Id == second.Id).MarkPaid(true, clock.UtcNow); // Phase 8 does this from the payment webhook
+        m.SaveChangesAsync(ct).Wait();
+        check("a paid booking cannot be cancelled by the customer here", () =>
+            throws(() => _ = Life(Customer(customer)).CancelAsync(second.Id, "Changed plans", ct).GetAwaiter().GetResult(), "booking.cancel_after_payment"));
+        check("the job cannot start the day before", () =>
+            throws(() => _ = Life(Provider(provider)).StartAsync(second.Id, ct).GetAwaiter().GetResult(), "booking.too_early"));
+        clock.Set(nine.Start.AddMinutes(-20));
+        Life(Provider(provider)).StartAsync(second.Id, ct).Wait();
+        clock.Set(nine.End);
+        Life(Provider(provider)).MarkDoneAsync(second.Id, ct).Wait();
+        check("only the customer confirms the job", () =>
+            Life(Provider(provider)).ConfirmAsync(second.Id, ct).Result.Failure?.Code == "booking.customer_only");
+        check("the customer confirms and the booking is completed", () =>
+            Life(Customer(customer)).ConfirmAsync(second.Id, ct).Result.Value!.Status == BookingStatus.Completed);
+
+        // ---- Quote-based path ----
+        clock.Set(start);
+        var quoteReq = Request(Customer(customer)).HandleAsync(Book(acService.Id, null) with { ProblemDescription = "AC leaks water" }, ct).Result.Value!;
+        Life(Provider(provider)).AcceptAsync(quoteReq.Id, ct).Wait();
+        var inspection = Local(tuesday, 14, 0, 30);
+        check("the provider schedules an inspection", () =>
+            Life(Provider(provider)).ScheduleInspectionAsync(quoteReq.Id, inspection.Start, inspection.End, ct).Result.Value!.Status == BookingStatus.InspectionScheduled);
+        var jobSlot = Local(new DateOnly(2026, 12, 10), 9, 0, 120);
+        var lines = new List<QuotationLineInput>
+        {
+            new(LineKind.Labor, "Labor", 1.5m, 30m),
+            new(LineKind.Material, "Drain pipe", 1m, 30m),
+            new(LineKind.Inspection, "Inspection fee", 1m, 10m),
+        };
+        // Times arrive from the app in Phnom Penh time (+07:00); storage needs them in UTC.
+        var quote = new SendQuotationCommand(lines, CambodiaTime.ToLocal(start.AddDays(5)), null, CambodiaTime.ToLocal(jobSlot.Start), CambodiaTime.ToLocal(jobSlot.End));
+        var v1 = Life(Provider(provider)).SendQuotationAsync(quoteReq.Id, quote, ct).Result.Value!;
+        check("a quotation of 85.00 is sent and the booking is quoted", () =>
+            v1.Versions.Single().Total == 85m && Life(Customer(customer)).GetAsync(quoteReq.Id, ct).Result.Value!.Status == BookingStatus.Quoted);
+        check("only the customer decides on a quotation", () =>
+            Life(Provider(provider)).DecideQuotationAsync(quoteReq.Id, v1.Versions[0].Id, QuotationDecision.Accept, ct).Result.Failure?.Code == "booking.customer_only");
+        Life(Customer(customer)).DecideQuotationAsync(quoteReq.Id, v1.Versions[0].Id, QuotationDecision.RequestRevision, ct).Wait();
+        var v2 = Life(Provider(provider)).SendQuotationAsync(quoteReq.Id, quote with { Lines = lines.Take(2).ToList(), Note = "Without the inspection fee" }, ct).Result.Value!;
+        check("a revision creates version 2 and supersedes version 1", () =>
+            v2.Versions.Count == 2 && v2.Versions[0].Status == QuotationStatus.Superseded && v2.Versions[1].Total == 75m);
+        check("version 1 can no longer be accepted", () =>
+            throws(() => _ = Life(Customer(customer)).DecideQuotationAsync(quoteReq.Id, v2.Versions[0].Id, QuotationDecision.Accept, ct).GetAwaiter().GetResult(), "quotation.not_pending"));
+        var agreed = Life(Customer(customer)).DecideQuotationAsync(quoteReq.Id, v2.Versions[1].Id, QuotationDecision.Accept, ct).Result.Value!;
+        check("accepting version 2 sets the price, the job time from the quotation, and waits for payment", () =>
+            agreed.Status == BookingStatus.PaymentPending && agreed.Total == 75m && agreed.ScheduledStart == jobSlot.Start);
+        check("the AC category's 10% override applies to the quoted job: 7.50", () =>
+            Life(Provider(provider)).GetAsync(quoteReq.Id, ct).Result.Value!.CommissionAmount == 7.50m);
+        check("the quotation is visible to both sides", () =>
+            Life(Customer(customer)).GetQuotationAsync(quoteReq.Id, ct).Result.Value!.Status == QuotationStatus.Accepted
+            && Life(Customer(stranger)).GetQuotationAsync(quoteReq.Id, ct).Result.Failure?.Kind == ErrorKind.NotFound);
+
+        // ---- Lists, search and profiles ----
+        check("the provider's list shows their bookings only", () =>
+        {
+            var list = Life(Provider(provider)).ListAsync(asProvider: true, null, 1, 20, ct).Result.Value;
+            return list.Total == 4 && list.Items.All(b => b.ProviderId == provider);
+        });
+        check("a page size over 50 is refused", () =>
+            Discovery().SearchAsync(new ProviderSearchQuery(null, null, null, null, ProviderSort.Rating, 1, 51), ct).Result.Failure?.Kind == ErrorKind.Validation);
+        check("a rating filter above 5 is refused", () =>
+            Discovery().SearchAsync(new ProviderSearchQuery(null, null, 6m, null, ProviderSort.Rating, 1, 20), ct).Result.Failure?.Kind == ErrorKind.Validation);
+        check("a verified provider's profile shows their active services and districts", () =>
+        {
+            var profile = Discovery().GetProfileAsync(provider, "en", ct).Result.Value!;
+            return profile.Services.Count == 2 && profile.Districts.Count == 2;
+        });
+        check("an unverified provider has no public profile", () =>
+            Discovery().GetProfileAsync(otherProvider, "en", ct).Result.Failure?.Kind == ErrorKind.NotFound);
+        Categories(Admin()).SetActiveAsync(cleaning.Id, active: false, ct).Wait();
+        check("retiring a category hides its services from the profile", () =>
+            Discovery().GetProfileAsync(provider, "en", ct).Result.Value!.Services.Count == 1);
+        check("a service in a retired category cannot be booked", () =>
+            Request(Customer(customer)).HandleAsync(Book(clean.Id, Local(tuesday, 11, 0, 60)), ct).Result.Failure?.Code == "service.inactive");
+    }
+}
+
+internal sealed class MarketClock(DateTimeOffset start) : IClock
+{
+    public DateTimeOffset UtcNow { get; private set; } = start;
+
+    public void Advance(TimeSpan by) => UtcNow += by;
+
+    public void Set(DateTimeOffset time) => UtcNow = time;
+}
+
+/// <summary>One in-memory store for every marketplace port. It applies the same filters the SQL does.</summary>
+internal sealed class MemMarket : ICatalogRepository, IScheduleRepository, IBookingRepository, IQuotationRepository, ICommissionRates, IProviderSearch, IProviderDirectory, IAuditLog, IUnitOfWork
+{
+    public MemProviders Providers { get; } = new();
+    public List<Category> Categories { get; } = [];
+    public List<ProviderService> Services { get; } = [];
+    public List<WorkingHours> Hours { get; } = [];
+    public List<TimeOff> TimeOff { get; } = [];
+    public List<ServiceArea> Areas { get; } = [];
+    public List<Booking> Bookings { get; } = [];
+    public List<Quotation> Quotations { get; } = [];
+    public HashSet<(Guid Provider, Guid Category)> Approved { get; } = [];
+
+    public void AddProvider(Guid id, string name, bool verified, Guid admin, DateTimeOffset now, params Guid[] categories)
+    {
+        var app = ProviderApplication.Start(id, name, ProviderType.Individual, null, now);
+        app.Submit([new("national_id", "k1"), new("certificate_or_reference", "k2")], categories, ["national_id"], now);
+        if (verified)
+        {
+            app.Approve(admin, null, now);
+            foreach (var c in categories)
+            {
+                Approved.Add((id, c));
+            }
+        }
+
+        Providers.All.Add(app);
+    }
+
+    // Catalog
+    public Task<Category?> FindCategoryAsync(Guid id, CancellationToken ct) => Task.FromResult(Categories.FirstOrDefault(c => c.Id == id));
+    public Task<bool> CategoryNameExistsAsync(string nameEn, Guid? exceptId, CancellationToken ct) =>
+        Task.FromResult(Categories.Any(c => c.Id != exceptId && string.Equals(c.NameEn, nameEn, StringComparison.OrdinalIgnoreCase)));
+    public Task AddCategoryAsync(Category category, CancellationToken ct) { Categories.Add(category); return Task.CompletedTask; }
+    public Task<IReadOnlyList<Category>> ListCategoriesAsync(bool includeRetired, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<Category>>(Categories.Where(c => includeRetired || c.IsActive).ToList());
+    public Task<ProviderService?> FindServiceAsync(Guid id, CancellationToken ct) => Task.FromResult(Services.FirstOrDefault(s => s.Id == id));
+    public Task AddServiceAsync(ProviderService service, CancellationToken ct) { Services.Add(service); return Task.CompletedTask; }
+    public Task<IReadOnlyList<ProviderService>> ListServicesAsync(Guid providerId, bool activeOnly, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<ProviderService>>(Services.Where(s => s.ProviderId == providerId && (!activeOnly || s.IsActive)).ToList());
+    public Task<bool> IsApprovedForCategoryAsync(Guid providerId, Guid categoryId, CancellationToken ct) => Task.FromResult(
+        Approved.Contains((providerId, categoryId))
+        || Providers.All.Any(p => p.Id == providerId && p.Categories.Any(l => l.CategoryId == categoryId && l.Status == DocStatus.Approved)));
+
+    // Schedule
+    public Task<IReadOnlyList<WorkingHours>> ListHoursAsync(Guid providerId, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<WorkingHours>>(Hours.Where(h => h.ProviderId == providerId).ToList());
+    public Task ReplaceHoursAsync(Guid providerId, IReadOnlyList<WorkingHours> hours, CancellationToken ct)
+    {
+        Hours.RemoveAll(h => h.ProviderId == providerId);
+        Hours.AddRange(hours);
+        return Task.CompletedTask;
+    }
+    public Task<IReadOnlyList<TimeOff>> ListTimeOffAsync(Guid providerId, DateTimeOffset rangeStart, DateTimeOffset rangeEnd, CancellationToken ct) =>
+        !Utc(rangeStart, rangeEnd) ? throw Npgsql() : Task.FromResult<IReadOnlyList<TimeOff>>(TimeOff.Where(t => t.ProviderId == providerId && t.StartsAt < rangeEnd && t.EndsAt > rangeStart).ToList());
+    public Task<TimeOff?> FindTimeOffAsync(Guid id, CancellationToken ct) => Task.FromResult(TimeOff.FirstOrDefault(t => t.Id == id));
+    public Task AddTimeOffAsync(TimeOff timeOff, CancellationToken ct) { TimeOff.Add(timeOff); return Task.CompletedTask; }
+    public void RemoveTimeOff(TimeOff timeOff) => TimeOff.Remove(timeOff);
+    public Task<IReadOnlyList<ServiceArea>> ListAreasAsync(Guid providerId, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<ServiceArea>>(Areas.Where(a => a.ProviderId == providerId).ToList());
+    public Task ReplaceAreasAsync(Guid providerId, IReadOnlyList<ServiceArea> areas, CancellationToken ct)
+    {
+        Areas.RemoveAll(a => a.ProviderId == providerId);
+        Areas.AddRange(areas);
+        return Task.CompletedTask;
+    }
+
+    // Bookings
+    public Task AddAsync(Booking booking, CancellationToken ct) { Bookings.Add(booking); return Task.CompletedTask; }
+    public Task<Booking?> FindAsync(Guid id, CancellationToken ct) => Task.FromResult(Bookings.FirstOrDefault(b => b.Id == id));
+    public Task<(IReadOnlyList<Booking> Items, int Total)> ListAsync(BookingListQuery q, CancellationToken ct)
+    {
+        var mine = Bookings.Where(b => (q.AsProvider ? b.ProviderId : b.CustomerId) == q.UserId && (q.Status is null || b.Status == q.Status)).ToList();
+        return Task.FromResult<(IReadOnlyList<Booking>, int)>((mine.Skip((q.Page - 1) * q.PageSize).Take(q.PageSize).ToList(), mine.Count));
+    }
+    public Task<IReadOnlyList<TimeRange>> ListHoldingRangesAsync(Guid providerId, DateTimeOffset rangeStart, DateTimeOffset rangeEnd, CancellationToken ct) =>
+        !Utc(rangeStart, rangeEnd) ? throw Npgsql() : Task.FromResult<IReadOnlyList<TimeRange>>(Bookings
+            .Where(b => b.ProviderId == providerId && BookingStateMachine.HoldsSlot(b.Status) && b.Slot is { } s && s.Start < rangeEnd && s.End > rangeStart)
+            .Select(b => b.Slot!.Value).ToList());
+    public Task<IReadOnlyList<Booking>> ListDueForTimeoutAsync(DateTimeOffset now, int limit, CancellationToken ct) =>
+        !Utc(now) ? throw Npgsql() : Task.FromResult<IReadOnlyList<Booking>>(Bookings.Where(b => b.Status is BookingStatus.Requested or BookingStatus.PaymentPending or BookingStatus.AwaitingConfirmation).Take(limit).ToList());
+
+    // Quotations
+    public Task<Quotation?> FindByBookingAsync(Guid bookingId, CancellationToken ct) => Task.FromResult(Quotations.FirstOrDefault(q => q.BookingId == bookingId));
+    Task IQuotationRepository.AddAsync(Quotation quotation, CancellationToken ct) { Quotations.Add(quotation); return Task.CompletedTask; }
+
+    // Commission: the category override, else 12%.
+    public Task<decimal> GetRateAsync(Guid providerId, Guid categoryId, DateTimeOffset now, CancellationToken ct) =>
+        Task.FromResult(CommissionPolicy.Resolve(null, Categories.First(c => c.Id == categoryId).CommissionOverride, null));
+
+    // Search is tested against PostgreSQL (camcare-search-tests.sql); here it only needs to answer.
+    public Task<ProviderSearchPage> SearchAsync(ProviderSearchQuery query, CancellationToken ct) =>
+        Task.FromResult(new ProviderSearchPage([], 0, query.Page, query.PageSize));
+
+    public Task<ProviderStatus?> GetStatusAsync(Guid providerId, CancellationToken ct) =>
+        Task.FromResult(Providers.All.FirstOrDefault(p => p.Id == providerId)?.Status);
+
+    public Task RecordAsync(Guid? actorId, string action, string entityType, Guid? entityId, CancellationToken ct) => Task.CompletedTask;
+    /// <summary>Like Npgsql: a timestamptz value with a non-zero offset is refused when saved.</summary>
+    private readonly Dictionary<Guid, BookingStatus> _savedStatus = [];
+
+    public Task CheckpointAsync(CancellationToken ct) => SaveChangesAsync(ct);
+
+    public Task SaveChangesAsync(CancellationToken ct)
+    {
+        // Like the booking_before_update trigger: a status may only move along a listed step from the last saved one.
+        foreach (var booking in Bookings)
+        {
+            if (_savedStatus.TryGetValue(booking.Id, out var saved) && saved != booking.Status && !BookingStateMachine.CanMove(saved, booking.Status))
+            {
+                throw new DomainException("data.rule", $"illegal booking status change {saved} -> {booking.Status} (database rule, emulated)");
+            }
+
+            _savedStatus[booking.Id] = booking.Status;
+        }
+
+        var times = Bookings.SelectMany(b => new DateTimeOffset?[] { b.ScheduledStart, b.ScheduledEnd, b.CreatedAt, b.UpdatedAt, b.StatusChangedAt })
+            .Concat(Quotations.SelectMany(q => q.Versions).SelectMany(v => new DateTimeOffset?[] { v.ValidUntil, v.ProposedStart, v.ProposedEnd, v.CreatedAt }))
+            .Concat(TimeOff.SelectMany(t => new DateTimeOffset?[] { t.StartsAt, t.EndsAt }));
+        return times.All(t => t is null || t.Value.Offset == TimeSpan.Zero) ? Task.CompletedTask : throw Npgsql();
+    }
+
+    private static bool Utc(params DateTimeOffset[] values) => values.All(v => v.Offset == TimeSpan.Zero);
+
+    private static InvalidOperationException Npgsql() =>
+        new("Cannot write DateTimeOffset with a non-zero offset to PostgreSQL type 'timestamp with time zone' (Npgsql rule, emulated).");
+}

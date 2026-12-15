@@ -1,0 +1,544 @@
+// CamCare physical model v0.1 (PostgreSQL). Paste into https://dbdiagram.io
+// Rules that DBML cannot draw are listed under "Rules to add in SQL" at the end.
+
+Project camcare {
+  database_type: 'PostgreSQL'
+  Note: 'CamCare MVP: 40 tables. UUID keys, numeric(12,2) money, timestamptz in UTC. The tested SQL is in camcare-schema.sql.'
+}
+
+Enum user_role { customer provider admin }
+Enum provider_status { draft pending verified rejected suspended }
+Enum provider_type { individual company }
+Enum doc_status { pending approved rejected }
+Enum booking_type { fixed_price quote_based }
+Enum price_model { fixed hourly quote }
+Enum booking_status {
+  requested
+  accepted
+  inspection_scheduled
+  quoted
+  payment_pending
+  paid
+  in_progress
+  awaiting_confirmation
+  completed
+  declined
+  expired
+  rejected
+  cancelled
+  disputed
+  refunded
+}
+Enum quotation_status { pending accepted revision_requested rejected expired superseded }
+Enum line_kind { labor material extra inspection }
+Enum message_kind { text photo system quotation }
+Enum payment_status { pending succeeded failed refunded partially_refunded }
+Enum payment_method { khqr card }
+Enum ledger_account { customer platform provider gateway }
+Enum ledger_direction { debit credit }
+Enum ledger_entry_type { customer_payment platform_commission provider_earning gateway_fee refund payout }
+Enum refund_status { pending succeeded failed }
+Enum payout_status { requested processing paid failed }
+Enum payout_account_type { bank wallet }
+Enum dispute_status { open resolved }
+Enum dispute_decision { refund partial_refund release }
+Enum commission_scope { global category provider }
+Enum promo_type { percent fixed }
+Enum notification_channel { push in_app sms email }
+
+// ---------- Identity and profiles ----------
+
+Table users {
+  id uuid [pk, default: `gen_random_uuid()`]
+  phone varchar(20) [unique]
+  email varchar(255) [unique]
+  password_hash varchar(255)
+  display_name varchar(100) [not null]
+  language varchar(2) [not null, default: 'km']
+  status varchar(20) [not null, default: 'active']
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+  deleted_at timestamptz
+  Note: 'Phone or email must be present (check constraint). Soft delete.'
+}
+
+Table user_roles {
+  user_id uuid [not null, ref: > users.id]
+  role user_role [not null]
+  indexes { (user_id, role) [pk] }
+}
+
+Table refresh_tokens {
+  id uuid [pk, default: `gen_random_uuid()`]
+  user_id uuid [not null, ref: > users.id]
+  token_hash varchar(128) [not null, unique]
+  family_id uuid [not null]
+  expires_at timestamptz [not null]
+  revoked_at timestamptz
+  replaced_by uuid
+  created_at timestamptz [not null, default: `now()`]
+  indexes {
+    user_id
+    family_id
+  }
+  Note: 'Rotating tokens. Reuse of a revoked token revokes the whole family.'
+}
+
+Table device_tokens {
+  id uuid [pk, default: `gen_random_uuid()`]
+  user_id uuid [not null, ref: > users.id]
+  platform varchar(10) [not null]
+  token varchar(512) [not null]
+  last_seen_at timestamptz
+  indexes { (user_id, token) [unique] }
+}
+
+Table customer_profiles {
+  user_id uuid [pk, ref: - users.id]
+  default_address_id uuid [ref: > addresses.id]
+  created_at timestamptz [not null, default: `now()`]
+}
+
+Table provider_profiles {
+  user_id uuid [pk, ref: - users.id]
+  business_name varchar(150) [not null]
+  provider_type provider_type [not null]
+  bio text
+  status provider_status [not null, default: 'draft']
+  rating_avg numeric(3,2) [not null, default: 0]
+  rating_count int [not null, default: 0]
+  avg_response_minutes int
+  verified_at timestamptz
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+  indexes { (status, rating_avg) }
+  Note: 'Rating fields are a cached summary of reviews.'
+}
+
+Table provider_documents {
+  id uuid [pk, default: `gen_random_uuid()`]
+  provider_id uuid [not null, ref: > provider_profiles.user_id]
+  doc_type varchar(30) [not null, note: 'national_id, certificate, reference']
+  file_key varchar(255) [not null]
+  status doc_status [not null, default: 'pending']
+  reviewed_by uuid [ref: > users.id]
+  reject_reason text
+  created_at timestamptz [not null, default: `now()`]
+  indexes { (provider_id, status) }
+}
+
+Table provider_verifications {
+  id uuid [pk, default: `gen_random_uuid()`]
+  provider_id uuid [not null, ref: > provider_profiles.user_id]
+  status doc_status [not null, default: 'pending']
+  decided_by uuid [ref: > users.id]
+  decision_note text
+  submitted_at timestamptz [not null, default: `now()`]
+  decided_at timestamptz
+  indexes { status }
+  Note: 'One row per submission so the history is kept.'
+}
+
+// ---------- Catalog and scheduling ----------
+
+Table categories {
+  id uuid [pk, default: `gen_random_uuid()`]
+  parent_id uuid [ref: > categories.id]
+  name_en varchar(100) [not null]
+  name_km varchar(100) [note: 'empty until translated; the app falls back to English']
+  icon_key varchar(60)
+  default_booking_type booking_type [not null]
+  commission_override numeric(5,2)
+  is_active boolean [not null, default: true]
+  sort_order int [not null, default: 0]
+  Note: 'Only admins write. Retired categories stay for past bookings.'
+}
+
+Table category_document_rules {
+  category_id uuid [not null, ref: > categories.id]
+  doc_type varchar(30) [not null]
+  is_required boolean [not null, default: true]
+  indexes { (category_id, doc_type) [pk] }
+}
+
+Table provider_categories {
+  provider_id uuid [not null, ref: > provider_profiles.user_id]
+  category_id uuid [not null, ref: > categories.id]
+  status doc_status [not null, default: 'pending']
+  indexes { (provider_id, category_id) [pk] }
+}
+
+Table services {
+  id uuid [pk, default: `gen_random_uuid()`]
+  provider_id uuid [not null, ref: > provider_profiles.user_id]
+  category_id uuid [not null, ref: > categories.id]
+  title_en varchar(150) [not null]
+  title_km varchar(150) [note: 'empty until translated; the app falls back to English']
+  description text
+  booking_type booking_type [not null]
+  price_model price_model [not null]
+  base_price numeric(12,2)
+  currency char(3) [not null, default: 'USD']
+  duration_minutes int
+  is_active boolean [not null, default: true]
+  indexes {
+    (category_id, is_active)
+    provider_id
+  }
+}
+
+Table service_areas {
+  id uuid [pk, default: `gen_random_uuid()`]
+  provider_id uuid [not null, ref: > provider_profiles.user_id]
+  district varchar(60) [not null]
+  indexes { (provider_id, district) [unique] }
+}
+
+Table working_hours {
+  id uuid [pk, default: `gen_random_uuid()`]
+  provider_id uuid [not null, ref: > provider_profiles.user_id]
+  weekday smallint [not null, note: '0 = Sunday to 6 = Saturday']
+  start_time time [not null]
+  end_time time [not null]
+  indexes { (provider_id, weekday) }
+}
+
+Table time_off {
+  id uuid [pk, default: `gen_random_uuid()`]
+  provider_id uuid [not null, ref: > provider_profiles.user_id]
+  starts_at timestamptz [not null]
+  ends_at timestamptz [not null]
+  reason varchar(200)
+  indexes { (provider_id, starts_at) }
+}
+
+Table addresses {
+  id uuid [pk, default: `gen_random_uuid()`]
+  customer_id uuid [not null, ref: > customer_profiles.user_id]
+  label varchar(50)
+  line varchar(255) [not null]
+  district varchar(60) [not null]
+  latitude numeric(9,6)
+  longitude numeric(9,6)
+  notes varchar(255)
+  indexes { customer_id }
+}
+
+Table promo_codes {
+  id uuid [pk, default: `gen_random_uuid()`]
+  code varchar(30) [not null, unique]
+  type promo_type [not null]
+  value numeric(12,2) [not null]
+  valid_from timestamptz
+  valid_to timestamptz
+  max_uses int
+  used_count int [not null, default: 0]
+}
+
+Table commission_rules {
+  id uuid [pk, default: `gen_random_uuid()`]
+  scope commission_scope [not null]
+  scope_id uuid [note: 'category or provider id; empty for global']
+  rate_percent numeric(5,2) [not null, default: 12.00]
+  effective_from timestamptz [not null]
+  indexes { (scope, scope_id, effective_from) }
+}
+
+// ---------- Booking and quotation ----------
+
+Table bookings {
+  id uuid [pk, default: `gen_random_uuid()`]
+  code varchar(12) [not null, unique, default: `'CC-' || nextval('booking_code_seq')`]
+  customer_id uuid [not null, ref: > customer_profiles.user_id]
+  provider_id uuid [not null, ref: > provider_profiles.user_id]
+  service_id uuid [not null, ref: > services.id]
+  address_id uuid [ref: > addresses.id]
+  address_line varchar(255) [not null, note: 'copied at request time']
+  address_district varchar(60) [not null]
+  booking_type booking_type [not null]
+  status booking_status [not null, default: 'requested']
+  problem_description text
+  scheduled_start timestamptz
+  scheduled_end timestamptz
+  accepted_version_id uuid [ref: > quotation_versions.id]
+  subtotal numeric(12,2)
+  commission_rate numeric(5,2)
+  commission_amount numeric(12,2)
+  total numeric(12,2)
+  currency char(3) [not null, default: 'USD']
+  promo_id uuid [ref: > promo_codes.id]
+  cancel_reason text
+  row_version int [not null, default: 1]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+  indexes {
+    (customer_id, status)
+    (provider_id, status)
+    (provider_id, scheduled_start)
+    (status, updated_at)
+  }
+  Note: 'Totals and commission rate are copied here when the price is agreed. See the exclusion constraint under Rules to add in SQL.'
+}
+
+Table booking_status_transitions {
+  from_status booking_status [not null]
+  to_status booking_status [not null]
+  indexes { (from_status, to_status) [pk] }
+  Note: 'The legal status moves. A database trigger rejects any other change.'
+}
+
+Table booking_status_history {
+  id uuid [pk, default: `gen_random_uuid()`]
+  booking_id uuid [not null, ref: > bookings.id]
+  from_status booking_status
+  to_status booking_status [not null]
+  actor_id uuid [ref: > users.id]
+  note text
+  created_at timestamptz [not null, default: `now()`]
+  indexes { (booking_id, created_at) }
+  Note: 'Insert-only.'
+}
+
+Table inspections {
+  id uuid [pk, default: `gen_random_uuid()`]
+  booking_id uuid [not null, unique, ref: - bookings.id]
+  scheduled_at timestamptz [not null]
+  fee_amount numeric(12,2) [not null, default: 0]
+  completed_at timestamptz
+}
+
+Table attachments {
+  id uuid [pk, default: `gen_random_uuid()`]
+  uploader_id uuid [not null, ref: > users.id]
+  file_key varchar(255) [not null]
+  mime_type varchar(100) [not null]
+  size_bytes bigint [not null]
+  created_at timestamptz [not null, default: `now()`]
+}
+
+Table quotations {
+  id uuid [pk, default: `gen_random_uuid()`]
+  booking_id uuid [not null, unique, ref: - bookings.id]
+  status quotation_status [not null, default: 'pending']
+  created_at timestamptz [not null, default: `now()`]
+}
+
+Table quotation_versions {
+  id uuid [pk, default: `gen_random_uuid()`]
+  quotation_id uuid [not null, ref: > quotations.id]
+  version_no int [not null]
+  status quotation_status [not null, default: 'pending']
+  total numeric(12,2) [not null]
+  valid_until timestamptz [not null]
+  note text
+  supersedes_id uuid [ref: > quotation_versions.id]
+  created_at timestamptz [not null, default: `now()`]
+  indexes { (quotation_id, version_no) [unique] }
+  Note: 'Insert-only once sent. Only the status may change.'
+}
+
+Table quotation_line_items {
+  id uuid [pk, default: `gen_random_uuid()`]
+  version_id uuid [not null, ref: > quotation_versions.id]
+  kind line_kind [not null]
+  description varchar(200) [not null]
+  quantity numeric(8,2) [not null, default: 1]
+  unit_price numeric(12,2) [not null]
+  amount numeric(12,2) [not null]
+  indexes { version_id }
+}
+
+// ---------- Messaging ----------
+
+Table conversations {
+  id uuid [pk, default: `gen_random_uuid()`]
+  booking_id uuid [unique, ref: - bookings.id, note: 'empty for an enquiry before booking']
+  customer_id uuid [not null, ref: > customer_profiles.user_id]
+  provider_id uuid [not null, ref: > provider_profiles.user_id]
+  created_at timestamptz [not null, default: `now()`]
+  indexes {
+    customer_id
+    provider_id
+  }
+}
+
+Table messages {
+  id uuid [pk, default: `gen_random_uuid()`]
+  conversation_id uuid [not null, ref: > conversations.id]
+  sender_id uuid [not null, ref: > users.id]
+  kind message_kind [not null, default: 'text']
+  body text
+  attachment_id uuid [ref: > attachments.id]
+  sent_at timestamptz [not null, default: `now()`]
+  read_at timestamptz
+  indexes { (conversation_id, sent_at) }
+}
+
+// ---------- Money ----------
+
+Table payments {
+  id uuid [pk, default: `gen_random_uuid()`]
+  booking_id uuid [not null, ref: > bookings.id]
+  gateway varchar(30) [not null]
+  gateway_ref varchar(100)
+  idempotency_key varchar(100) [not null, unique]
+  method payment_method [not null]
+  amount numeric(12,2) [not null]
+  currency char(3) [not null, default: 'USD']
+  status payment_status [not null, default: 'pending']
+  paid_at timestamptz
+  created_at timestamptz [not null, default: `now()`]
+  indexes {
+    gateway_ref
+    booking_id
+  }
+}
+
+Table payment_events {
+  id uuid [pk, default: `gen_random_uuid()`]
+  payment_id uuid [ref: > payments.id]
+  gateway_event_id varchar(100) [not null, unique]
+  payload jsonb [not null]
+  received_at timestamptz [not null, default: `now()`]
+  Note: 'The unique event id makes repeated webhooks harmless.'
+}
+
+Table ledger_entries {
+  id uuid [pk, default: `gen_random_uuid()`]
+  account_type ledger_account [not null]
+  account_id uuid
+  booking_id uuid [ref: > bookings.id]
+  payment_id uuid [ref: > payments.id]
+  entry_type ledger_entry_type [not null]
+  direction ledger_direction [not null]
+  amount numeric(12,2) [not null]
+  currency char(3) [not null, default: 'USD']
+  created_at timestamptz [not null, default: `now()`]
+  indexes {
+    (account_type, account_id, created_at)
+    booking_id
+  }
+  Note: 'Append-only. No update or delete.'
+}
+
+Table refunds {
+  id uuid [pk, default: `gen_random_uuid()`]
+  payment_id uuid [not null, ref: > payments.id]
+  amount numeric(12,2) [not null]
+  reason text
+  status refund_status [not null, default: 'pending']
+  gateway_ref varchar(100)
+  decided_by uuid [ref: > users.id]
+  created_at timestamptz [not null, default: `now()`]
+}
+
+Table payout_accounts {
+  id uuid [pk, default: `gen_random_uuid()`]
+  provider_id uuid [not null, ref: > provider_profiles.user_id]
+  type payout_account_type [not null]
+  account_name varchar(150) [not null]
+  protected_ref varchar(255) [not null, note: 'encrypted or tokenized, never logged']
+  created_at timestamptz [not null, default: `now()`]
+}
+
+Table payouts {
+  id uuid [pk, default: `gen_random_uuid()`]
+  provider_id uuid [not null, ref: > provider_profiles.user_id]
+  account_id uuid [not null, ref: > payout_accounts.id]
+  amount numeric(12,2) [not null]
+  currency char(3) [not null, default: 'USD']
+  status payout_status [not null, default: 'requested']
+  requested_at timestamptz [not null, default: `now()`]
+  paid_at timestamptz
+  failure_reason varchar(255)
+  indexes { (provider_id, status) }
+}
+
+// ---------- Trust and system ----------
+
+Table reviews {
+  id uuid [pk, default: `gen_random_uuid()`]
+  booking_id uuid [not null, unique, ref: - bookings.id]
+  customer_id uuid [not null, ref: > customer_profiles.user_id]
+  provider_id uuid [not null, ref: > provider_profiles.user_id]
+  rating smallint [not null, note: '1 to 5']
+  comment text
+  is_hidden boolean [not null, default: false]
+  created_at timestamptz [not null, default: `now()`]
+  indexes { (provider_id, created_at) }
+}
+
+Table disputes {
+  id uuid [pk, default: `gen_random_uuid()`]
+  booking_id uuid [not null, ref: > bookings.id]
+  opened_by uuid [not null, ref: > users.id]
+  reason text [not null]
+  status dispute_status [not null, default: 'open']
+  decision dispute_decision
+  refund_amount numeric(12,2)
+  decided_by uuid [ref: > users.id]
+  decided_at timestamptz
+  created_at timestamptz [not null, default: `now()`]
+  indexes { status }
+}
+
+Table dispute_evidence {
+  id uuid [pk, default: `gen_random_uuid()`]
+  dispute_id uuid [not null, ref: > disputes.id]
+  attachment_id uuid [not null, ref: > attachments.id]
+  note varchar(255)
+}
+
+Table notifications {
+  id uuid [pk, default: `gen_random_uuid()`]
+  user_id uuid [not null, ref: > users.id]
+  kind varchar(40) [not null]
+  title varchar(150) [not null]
+  body text
+  data jsonb
+  channel notification_channel [not null]
+  sent_at timestamptz
+  read_at timestamptz
+  created_at timestamptz [not null, default: `now()`]
+  indexes { (user_id, read_at) }
+}
+
+Table outbox_messages {
+  id uuid [pk, default: `gen_random_uuid()`]
+  type varchar(60) [not null]
+  payload jsonb [not null]
+  created_at timestamptz [not null, default: `now()`]
+  processed_at timestamptz
+  indexes { processed_at }
+  Note: 'Written in the same transaction as the change; a background job sends it.'
+}
+
+Table audit_logs {
+  id uuid [pk, default: `gen_random_uuid()`]
+  actor_id uuid [ref: > users.id]
+  action varchar(80) [not null]
+  entity_type varchar(60) [not null]
+  entity_id uuid
+  before_data jsonb
+  after_data jsonb
+  ip_address inet
+  created_at timestamptz [not null, default: `now()`]
+  indexes {
+    (entity_type, entity_id)
+    (actor_id, created_at)
+  }
+}
+
+// ---------- Rules that DBML cannot draw (all implemented and tested in camcare-schema.sql) ----------
+// 1. No double booking:
+//    CREATE EXTENSION IF NOT EXISTS btree_gist;
+//    ALTER TABLE bookings ADD CONSTRAINT no_double_booking
+//      EXCLUDE USING gist (provider_id WITH =, tstzrange(scheduled_start, scheduled_end) WITH &&)
+//      WHERE (status IN ('payment_pending','paid','in_progress','awaiting_confirmation'));
+// 2. One pending quotation version per quotation:
+//    CREATE UNIQUE INDEX one_pending_version ON quotation_versions (quotation_id) WHERE status = 'pending';
+// 3. Unread notifications: CREATE INDEX unread ON notifications (user_id) WHERE read_at IS NULL;
+// 4. Check constraints: amounts >= 0, commission and rate between 0 and 100, rating between 1 and 5,
+//    users must have a phone or an email, scheduled_end after scheduled_start.
+// 5. Ledger is append-only: revoke UPDATE and DELETE from the application role and add a guard trigger.
+// 6. Quotation versions and line items are not editable after sending: guard trigger.

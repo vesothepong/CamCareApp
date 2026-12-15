@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!-- The real API code, compiled with in-memory stand-ins for the database, JWT and OpenAPI packages. Test use only. -->
+  <PropertyGroup>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <AnalysisLevel>none</AnalysisLevel>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <AssemblyName>ApiHarness</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\CamCare.Application\CamCare.Application.csproj" />
+    <Compile Include="..\..\src\CamCare.Api\**\*.cs" Exclude="..\..\src\CamCare.Api\Infrastructure\JwtAuthExtensions.cs;..\..\src\CamCare.Api\Infrastructure\OpenApiExtensions.cs;..\..\src\CamCare.Api\obj\**;..\..\src\CamCare.Api\bin\**" LinkBase="Api" />
+    <Compile Include="..\..\src\CamCare.Infrastructure\Security\*.cs" LinkBase="Security" />
+    <Compile Include="..\CamCare.SelfCheck\AuthChecks.cs;..\CamCare.SelfCheck\MarketplaceChecks.cs" LinkBase="Fakes" />
+    <Content Include="..\..\src\CamCare.Api\appsettings*.json" CopyToOutputDirectory="PreserveNewest" LinkBase="" />
+  </ItemGroup>
+</Project>

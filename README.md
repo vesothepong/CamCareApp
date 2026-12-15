@@ -1,0 +1,123 @@
+# CamCare backend (Phases 5 to 7)
+
+ASP.NET Core on .NET 10 (LTS), Clean Architecture, PostgreSQL 16.
+
+## Layout
+
+| Project | Role | Packages |
+|---|---|---|
+| `src/CamCare.Domain` | Business rules: Booking lifecycle and time limits, Quotation versions, Money, categories, services, working hours, availability, commission, User, OTP, refresh tokens, provider verification | none |
+| `src/CamCare.Application` | Use cases, ports, TOTP (RFC 6238), session handling | none |
+| `src/CamCare.Infrastructure` | EF Core mapping, repositories, JWT issuing, password and secret hashing, authenticator encryption | EF Core, Npgsql, IdentityModel |
+| `src/CamCare.Api` | HTTP: endpoints, middleware, error handling, JWT validation, role policies, rate limits | OpenAPI, Swagger UI, JwtBearer |
+| `tests/CamCare.SelfCheck` | 149 checks with no test framework (xunit arrives in Phase 11) | none |
+| `tests/ApiHarness` | The real API compiled with in-memory stand-ins, plus `e2e.py` (45 HTTP checks). Test use only | none |
+| `tools/CamCare.Tryout` | Plays admin, provider and customer against your running backend, end to end | none |
+| `db/` | `camcare-schema.sql` (001), `migrations/002_auth.sql`, `migrations/003_marketplace.sql`, `migrations/004_customer_profiles.sql`, tests, DBML | n/a |
+
+## Run it (first time, or after an update that changes the database)
+
+```bash
+cp .env.example .env
+openssl rand -base64 48         # run twice; paste the results as JWT_SIGNING_KEY and OTP_HMAC_KEY in .env
+# set POSTGRES_PASSWORD and SEED_ADMIN_PASSWORD in .env too (admin password: 12+ characters, without "admin")
+docker compose down -v          # only if you ran an older version: the database loads migrations only when empty
+docker compose up --build
+```
+
+Swagger UI: http://localhost:8080/swagger (Development only).
+
+Then, in a second terminal, walk through the whole app (needs the .NET 10 SDK):
+
+```bash
+dotnet run --project tools/CamCare.Tryout
+```
+
+It signs in as the admin (and sets up the authenticator the first time), signs up a provider and a customer with one-time codes read from the API log, approves the provider, creates services and hours, books a cleaning, accepts it, and runs a quotation with a revision. Run it again any time; it reuses the same accounts.
+
+## Try sign-in (Phase 6)
+
+In Development the one-time code is written to the API log instead of an SMS. In a second terminal:
+
+```bash
+# 1. ask for a code, then read it from the log
+curl -s -X POST localhost:8080/api/v1/auth/otp/request -H 'Content-Type: application/json' -d '{"phone":"012 345 678"}'
+docker compose logs api | grep "one-time code" | tail -1
+
+# 2. sign in with that code (replace 123456)
+curl -s -X POST localhost:8080/api/v1/auth/otp/verify -H 'Content-Type: application/json' \
+  -d '{"phone":"012 345 678","code":"123456","displayName":"Sokha"}'
+
+# 3. use the accessToken from step 2
+curl -s localhost:8080/api/v1/me -H "Authorization: Bearer <accessToken>"
+
+# 4. get a new pair with the refreshToken (each refresh token works once)
+curl -s -X POST localhost:8080/api/v1/auth/refresh -H 'Content-Type: application/json' -d '{"refreshToken":"<refreshToken>"}'
+```
+
+### First admin and the second factor
+
+Set `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` (12+ characters) in `.env`, restart, then remove the password from `.env`.
+
+```bash
+# sign in (no second factor yet), then start the authenticator setup
+curl -s -X POST localhost:8080/api/v1/auth/login -H 'Content-Type: application/json' -d '{"email":"<email>","password":"<password>"}'
+curl -s -X POST localhost:8080/api/v1/admin/mfa/enroll -H "Authorization: Bearer <accessToken>"
+```
+
+Type `secretBase32` into an authenticator app ("enter a setup key"), then confirm with the 6-digit code at `POST /api/v1/admin/mfa/confirm` (`{"code":"123456"}`). From then on `POST /auth/login` also needs `"totpCode"`, and admin data (`/api/v1/admin/provider-applications`) is open only to a session that used it.
+
+## The marketplace (Phase 7)
+
+All routes are under `/api/v1`. Enums travel in snake case (`fixed_price`, `payment_pending`, `monday`); times are ISO 8601 with an offset.
+
+| Who | Route | What it does |
+|---|---|---|
+| Anyone | `GET /categories?lang=km` | Active categories, Khmer name when present |
+| Anyone | `GET /providers?categoryId=&district=&minRating=&maxPrice=&sort=rating\|price\|response&page=&pageSize=` | Search: verified providers only, up to 50 a page |
+| Anyone | `GET /providers/{id}` | Public profile: services in active categories, districts, rating |
+| Anyone | `GET /services/{id}/availability?date=2026-12-17` | Free start times that day (Phnom Penh time, every 30 minutes, at least 2 hours ahead, up to 60 days) |
+| Admin + second factor | `GET/POST /admin/categories`, `PUT /admin/categories/{id}`, `POST .../retire`, `.../restore` | Category list, create, edit, retire |
+| Verified provider | `GET/POST /provider/services`, `PUT /provider/services/{id}`, `POST .../activate`, `.../deactivate` | Own services, only in approved categories |
+| Verified provider | `GET /provider/schedule`, `PUT /provider/schedule/hours`, `PUT /provider/schedule/districts`, `POST/DELETE /provider/schedule/time-off` | Weekly hours (send times as `08:00:00`), districts, time off |
+| Customer | `POST /bookings` | Request; a fixed-price service needs a free time from the availability route |
+| Participants | `GET /bookings?as=provider&status=&page=`, `GET /bookings/{id}`, `GET /bookings/{id}/quotation` | Others get 404 |
+| Provider | `POST /bookings/{id}/accept`, `/decline`, `/inspection`, `/quotation`, `/start`, `/done` | Provider steps |
+| Customer | `POST /bookings/{id}/quotation/{versionId}/decision` (`accept`, `request_revision`, `reject`), `/confirm` | Customer steps |
+| Either | `POST /bookings/{id}/cancel` | Until payment; after payment it waits for Phase 8 refunds |
+
+How bookings hold time: a request does not block the calendar. Accepting a fixed-price job (or accepting a quotation) moves it to `payment_pending`, which holds the time for 15 minutes. The database exclusion constraint makes two holds on the same time impossible, even if two accepts arrive at once (the second gets 409 `booking.slot_taken`). A background job runs every minute: unanswered requests expire after 2 hours, unpaid holds after 15 minutes, and finished jobs confirm themselves after 48 hours. Set `Jobs__BookingTimeouts=false` on extra servers if only one should run it.
+
+Commission is fixed on the booking when the price is agreed: the newest provider rule, else the category rule or override, else the global rule, else 12%.
+
+Run the HTTP checks yourself (no database needed):
+
+```bash
+cd tests/ApiHarness && dotnet build -o /tmp/harness
+ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS=http://127.0.0.1:5099 Api__RequestsPerMinute=10000 dotnet /tmp/harness/ApiHarness.dll &
+python3 e2e.py
+```
+
+## What has been verified, and what has not
+
+The build environment had no access to NuGet.
+
+- **Compiled and tested:** Domain, Application, the security helpers and SelfCheck: 149 checks pass (Phase 7 adds category admin, services, schedules, availability, the whole booking lifecycle with both price paths, quotation versions, commission and time limits).
+- **Run over real HTTP**, with in-memory stand-ins for the database and JWT: the API layer. Phase 7 has 45 end-to-end checks (`tests/ApiHarness/e2e.py`), Phase 6 had 45 for sign-in.
+- **The database** (schema plus migrations 002, 003 and 004) passes 72 rule tests, 17 search tests and 5 customer-profile tests on PostgreSQL 16. The two hand-written SQL queries in `Repositories.cs` (commission and search) were run against it too.
+- **Written but not compiled here:** `CamCare.Infrastructure` (EF Core mappings and repositories, the JWT issuer, authenticator encryption, the admin seeder, the timeout job), `JwtAuthExtensions.cs` and `OpenApiExtensions.cs`. Build on your Mac first: if anything fails, it will be here. Their warnings-as-errors setting is off.
+- **Fixed during the setup review (15 Dec):** `.env.example`, `.editorconfig` and `.gitignore` were missing (the Docker build stopped at `COPY .editorconfig`); added `.dockerignore`. New customers had no `customer_profiles` row, so their first booking failed (migration 004 creates it, with tests). Times in Phnom Penh time (+07:00) reached the database driver, which accepts only UTC: free times and quotations would have failed (now converted, and the test stand-ins refuse non-UTC times like the driver does). Enums are now also registered with the EF Core provider (needed by Npgsql 9 and later).
+- **Fixed after the first real sign-up (15 Dec):** signing up with a phone number failed with "A related record does not exist." `audit_logs.actor_id` references `users(id)`, but nothing told EF Core about that link, so when a brand-new user and their own "you signed up" audit row were saved together, EF sometimes wrote the audit row first and Postgres rejected it — the user row it pointed at did not exist yet. `AuditRowConfiguration` and `RefreshTokenConfiguration` (the first session token has the same link) now declare it, so EF always saves the user first. No database reset needed for this one, just rebuild the API image.
+- **Fixed on the first real booking (15 Dec):** accepting a fixed-price booking failed with "The change breaks a data rule." The code moved the booking from requested to accepted to payment_pending in one go, but EF sends only the end result, and the database allows no jump from requested straight to payment_pending (it records every step). The accept now saves "accepted" first, then the price step, inside one transaction (`IUnitOfWork.CheckpointAsync`). The test stand-in now enforces the same step rule, and reverting the fix makes the self-checks fail.
+- **Fixed in Phase 7:** two Phase 6 mapping bugs that would have stopped the first run. `provider_profiles` was mapped twice (EF refuses that at start-up), and new child rows added to a loaded object (a provider document, a quotation version) would have been sent as UPDATE instead of INSERT, because every id is made in code. `AppDbContext` now tells EF that.
+- **Package versions** `10.0.*`, `8.*` and `*` are placeholders: pin exact versions after the first restore.
+
+## Security notes and decisions still open
+
+- **No SMS provider yet.** Outside Development the API refuses to start until an `IOtpSender` for your SMS provider is registered. That is deliberate: it cannot silently run without sending codes.
+- **Secrets.** `appsettings.Development.json` holds throw-away development keys. Production keys come from the environment and must differ. Anyone with the JWT key can forge sessions; anyone with the OTP key can work out stolen code hashes.
+- **Authenticator encryption keys** live in the `/keys` volume, outside the database, but ASP.NET stores them unencrypted on disk. Protect that volume and back it up, or the admins lose their authenticators. Phase 12 moves them to a managed secret store.
+- **Refresh tokens for the web platform.** The API returns the refresh token in the JSON body, which suits the iOS app (Keychain). For the browser, an httpOnly, Secure, SameSite cookie is safer than JavaScript storage. That change is a decision for Phase 10 (web dashboards).
+- **No recovery codes** for admins who lose their authenticator yet. Today a database administrator must reset it.
+- **Passwords** are hashed with PBKDF2-HMAC-SHA512, 210,000 rounds, upgraded at sign-in when the setting rises.
+- TLS ends at the reverse proxy (Phase 12). Configure `ForwardedHeadersOptions.KnownProxies` for your host.

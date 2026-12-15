@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\CamCare.Application\CamCare.Application.csproj" />
+    <!-- The security helpers use only the .NET library, so they are compiled and tested here without the data layer. -->
+    <Compile Include="..\..\src\CamCare.Infrastructure\Security\*.cs" LinkBase="Security" />
+  </ItemGroup>
+</Project>
