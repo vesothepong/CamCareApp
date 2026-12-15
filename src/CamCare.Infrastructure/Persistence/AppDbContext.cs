@@ -5,6 +5,7 @@ using CamCare.Domain.Bookings;
 using CamCare.Domain.Catalog;
 using CamCare.Domain.Payments;
 using CamCare.Domain.Common;
+using CamCare.Domain.Messaging;
 using CamCare.Domain.Providers;
 using CamCare.Domain.Quotations;
 using CamCare.Domain.Scheduling;
@@ -41,6 +42,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 
     public DbSet<Payment> Payments => Set<Payment>();
 
+    public DbSet<Conversation> Conversations => Set<Conversation>();
+
+    public DbSet<Message> Messages => Set<Message>();
+
     internal DbSet<AuditRow> AuditRows => Set<AuditRow>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -60,6 +65,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         modelBuilder.HasPostgresEnum<LedgerAccount>("ledger_account");
         modelBuilder.HasPostgresEnum<LedgerDirection>("ledger_direction");
         modelBuilder.HasPostgresEnum<LedgerEntryType>("ledger_entry_type");
+        modelBuilder.HasPostgresEnum<MessageKind>("message_kind");
 
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
 

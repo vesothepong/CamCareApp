@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.AspNetCore.SignalR;
 using CamCare.Api.Endpoints;
 using CamCare.Api.Infrastructure;
 using CamCare.Application.Abstractions;
@@ -32,11 +33,18 @@ builder.Services.AddCamCareAuthorization();
 builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower)));
 
+// Live chat. Events use the same JSON shape as the REST answers (camelCase, enums as "photo", "text").
+builder.Services.AddSignalR().AddJsonProtocol(options =>
+    options.PayloadSerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.SnakeCaseLower)));
+builder.Services.AddSingleton<IUserIdProvider, SubjectUserIdProvider>();
+builder.Services.AddSingleton<IChatNotifier, SignalRChatNotifier>();
+
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
 builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
-    policy.WithOrigins(api.AllowedOrigins).AllowAnyHeader().AllowAnyMethod()));
+    // Credentials are allowed because the SignalR browser client sends them; the origins are still an explicit list.
+    policy.WithOrigins(api.AllowedOrigins).AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
 
 builder.Services.AddRateLimiter(options =>
 {
@@ -103,6 +111,8 @@ v1.MapBookingLifecycleEndpoints();
 v1.MapAuthEndpoints();
 v1.MapProviderAndAdminEndpoints();
 v1.MapPaymentEndpoints(app.Environment);
+v1.MapChatEndpoints();
+app.MapHub<ChatHub>(ChatHub.Path);
 
 app.Run();
 

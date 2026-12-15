@@ -32,6 +32,22 @@ public static class JwtAuthExtensions
                 NameClaimType = "name",
                 RoleClaimType = "role",
             };
+
+            // WebSockets cannot send an Authorization header, so the chat hub takes the token from the query string.
+            // Only for the hub path, so tokens never appear in the URLs of ordinary API calls.
+            options.Events = new JwtBearerEvents
+            {
+                OnMessageReceived = context =>
+                {
+                    var token = context.Request.Query["access_token"];
+                    if (!string.IsNullOrEmpty(token) && context.HttpContext.Request.Path.StartsWithSegments(ChatHub.Path))
+                    {
+                        context.Token = token;
+                    }
+
+                    return Task.CompletedTask;
+                },
+            };
         });
         return services;
     }

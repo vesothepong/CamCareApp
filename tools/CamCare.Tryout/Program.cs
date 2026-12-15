@@ -234,6 +234,22 @@ try
         ui.Ok($"Transfer received (simulated). Payment: {done["status"]}, booking: {done["bookingStatus"]}.");
     }
 
+    // ---------- 12. Chat ----------
+    ui.Step("12. Customer and provider chat about the cleaning");
+    var chat = await api.Send(HttpMethod.Post, $"api/v1/bookings/{bookingId}/conversation", customer.Token, null);
+    var chatId = chat["id"]!.GetValue<string>();
+    await api.Send(HttpMethod.Post, $"api/v1/conversations/{chatId}/messages", customer.Token, new { body = "Hello! Please bring a ladder for the ceiling fan." });
+    ui.Ok("The customer sends: \"Hello! Please bring a ladder for the ceiling fan.\"");
+    var inbox = await api.Get("api/v1/conversations", provider.Token);
+    var row = inbox["items"]!.AsArray().First(r => r!["id"]!.GetValue<string>() == chatId)!;
+    ui.Ok($"The provider's chat list: {row["otherPartyName"]} about {row["bookingCode"]}, {row["unread"]} unread.");
+    await api.Send(HttpMethod.Post, $"api/v1/conversations/{chatId}/read", provider.Token, null);
+    await api.Send(HttpMethod.Post, $"api/v1/conversations/{chatId}/messages", provider.Token, new { body = "No problem, I will bring one." });
+    var thread = await api.Get($"api/v1/conversations/{chatId}/messages?limit=10", customer.Token);
+    var first = thread.AsArray().Last()!;
+    ui.Ok($"The provider read it and replied. The chat now has {thread.AsArray().Count} messages; the customer's first one is {(first["readAt"] is null ? "unread" : "marked read")}.");
+    ui.Line("   Open apps get new messages instantly over SignalR at /hubs/chat.");
+
     // ---------- Done ----------
     ui.Title("Everything works end to end");
     ui.Line("Accounts on your local backend:");

@@ -300,6 +300,10 @@ internal static class MarketplaceChecks
             Discovery().GetProfileAsync(provider, "en", ct).Result.Value!.Services.Count == 1);
         check("a service in a retired category cannot be booked", () =>
             Request(Customer(customer)).HandleAsync(Book(clean.Id, Local(tuesday, 11, 0, 60)), ct).Result.Failure?.Code == "service.inactive");
+
+        // ---- Chat (Phase 8.4) ----
+        ChatChecks.Run(check, m, clock, customer: customer, stranger: stranger, provider: provider, unverifiedProvider: otherProvider,
+            paidBooking: second.Id, endedBooking: bookingId);
     }
 }
 

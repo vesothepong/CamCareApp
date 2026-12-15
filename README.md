@@ -120,12 +120,27 @@ Rules: a code is for the exact booking total and lasts 10 minutes. Codes stop 2 
 3. Restart. With a token, the real Bakong check replaces the simulator (also in Development), and the "simulate paid" route stops working. Bakong may refuse calls from servers outside Cambodia, so host the API in Cambodia or check this with your bank.
 4. Before opening to customers, make one small real payment (for example a test service priced at $0.10) and check it ends as paid.
 
+## Chat (Phase 8.4)
+
+Customers and providers talk in the app. Only the two people in a chat can see it; anyone else gets 404, and the database refuses messages from anyone else too.
+
+- `POST /api/v1/bookings/{id}/conversation`: the chat of a booking (created the first time either side opens it). `canWrite` is false once the booking was cancelled, declined, rejected or expired: the chat stays readable.
+- `POST /api/v1/providers/{id}/conversation`: a customer's enquiry to a verified provider before booking (one per pair).
+- `GET /api/v1/conversations`: the chat list, newest activity first, with the other person's name (the business name for providers), the last message and the unread count.
+- `GET /api/v1/conversations/{id}/messages?limit=30&before=...`: messages, newest first. For older ones pass the `sentAt` of the oldest message you have.
+- `POST /api/v1/conversations/{id}/messages` with `{ "body": "..." }`: 1 to 2000 characters.
+- `POST /api/v1/conversations/{id}/read`: marks the other side's messages read.
+
+**Live delivery:** apps connect to the SignalR hub at `/hubs/chat`, passing the access token as `?access_token=...` (WebSockets cannot send headers; the token is accepted in the URL only on this path). The hub sends `message` (a new message, to both people) and `read` (read receipts, to the sender). Messages are always sent through the REST route, so they are checked and saved before anyone sees them. An app that was closed catches up from the chat list.
+
+**Not yet (Phase 8.5):** photos in the chat, and quotations shown as cards in the booking chat.
+
 ## What has been verified, and what has not
 
 The build environment had no access to NuGet.
 
-- **Compiled and tested:** Domain, Application, the security helpers and SelfCheck: 194 checks pass (Phase 8 adds KHQR codes, the payment flow, the Bakong client against fake Bakong answers, the background checker and the ledger; Phase 7 adds category admin, services, schedules, availability, the whole booking lifecycle with both price paths, quotation versions, commission and time limits).
-- **Run over real HTTP**, with in-memory stand-ins for the database and JWT: the API layer. Phases 7 and 8 have 54 end-to-end checks (`tests/ApiHarness/e2e.py`), Phase 6 had 45 for sign-in.
+- **Compiled and tested:** Domain, Application, the security helpers and SelfCheck: 220 checks pass (Phase 8 adds chat, KHQR codes, the payment flow, the Bakong client against fake Bakong answers, the background checker and the ledger; Phase 7 adds category admin, services, schedules, availability, the whole booking lifecycle with both price paths, quotation versions, commission and time limits).
+- **Run over real HTTP**, with in-memory stand-ins for the database and JWT: the API layer. Phases 7 and 8 have 68 end-to-end checks, including a message delivered live over SignalR (`tests/ApiHarness/e2e.py`), Phase 6 had 45 for sign-in.
 - **The database** (schema plus migrations 002 to 005) passes 72 rule tests, 17 search tests, 5 customer-profile tests and 16 payment tests on PostgreSQL 16. The two hand-written SQL queries in `Repositories.cs` (commission and search) were run against it too.
 - **Written but not compiled here:** `CamCare.Infrastructure` (EF Core mappings and repositories, the JWT issuer, authenticator encryption, the admin seeder, the timeout job), `JwtAuthExtensions.cs` and `OpenApiExtensions.cs`. Build on your Mac first: if anything fails, it will be here. Their warnings-as-errors setting is off.
 - **Fixed during the setup review (15 Dec):** `.env.example`, `.editorconfig` and `.gitignore` were missing (the Docker build stopped at `COPY .editorconfig`); added `.dockerignore`. New customers had no `customer_profiles` row, so their first booking failed (migration 004 creates it, with tests). Times in Phnom Penh time (+07:00) reached the database driver, which accepts only UTC: free times and quotations would have failed (now converted, and the test stand-ins refuse non-UTC times like the driver does). Enums are now also registered with the EF Core provider (needed by Npgsql 9 and later).

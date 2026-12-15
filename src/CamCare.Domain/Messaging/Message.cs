@@ -1,0 +1,40 @@
+using CamCare.Domain.Common;
+
+namespace CamCare.Domain.Messaging;
+
+/// <summary>One message in a conversation. Messages are never edited; the receiver marks them read.</summary>
+public sealed class Message : Entity
+{
+    private Message()
+    {
+    }
+
+    public Guid ConversationId { get; private set; }
+    public Guid SenderId { get; private set; }
+    public MessageKind Kind { get; private set; }
+    public string? Body { get; private set; }
+    public Guid? AttachmentId { get; private set; }
+    public DateTimeOffset SentAt { get; private set; }
+    public DateTimeOffset? ReadAt { get; private set; }
+
+    internal static Message Create(Guid conversationId, Guid senderId, MessageKind kind, string body, DateTimeOffset now) => new()
+    {
+        ConversationId = conversationId,
+        SenderId = senderId,
+        Kind = kind,
+        Body = body,
+        SentAt = now,
+    };
+
+    /// <summary>Marks the message read by its receiver. The sender's own messages and already-read ones are left alone.</summary>
+    public bool MarkReadBy(Guid readerId, DateTimeOffset now)
+    {
+        if (readerId == SenderId || ReadAt is not null)
+        {
+            return false;
+        }
+
+        ReadAt = now;
+        return true;
+    }
+}

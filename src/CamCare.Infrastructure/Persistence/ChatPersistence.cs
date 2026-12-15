@@ -1,0 +1,110 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using CamCare.Application.Abstractions;
+using CamCare.Domain.Auth;
+using CamCare.Domain.Bookings;
+using CamCare.Domain.Messaging;
+
+namespace CamCare.Infrastructure.Persistence;
+
+internal sealed class ConversationConfiguration : IEntityTypeConfiguration<Conversation>
+{
+    public void Configure(EntityTypeBuilder<Conversation> builder)
+    {
+        builder.ToTable("conversations");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Id).HasColumnName("id");
+        builder.Property(x => x.BookingId).HasColumnName("booking_id");
+        builder.Property(x => x.CustomerId).HasColumnName("customer_id");
+        builder.Property(x => x.ProviderId).HasColumnName("provider_id");
+        builder.Property(x => x.CreatedAt).HasColumnName("created_at");
+        builder.HasOne<Booking>().WithMany().HasForeignKey(x => x.BookingId).OnDelete(DeleteBehavior.NoAction);
+    }
+}
+
+internal sealed class MessageConfiguration : IEntityTypeConfiguration<Message>
+{
+    public void Configure(EntityTypeBuilder<Message> builder)
+    {
+        builder.ToTable("messages");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Id).HasColumnName("id");
+        builder.Property(x => x.ConversationId).HasColumnName("conversation_id");
+        builder.Property(x => x.SenderId).HasColumnName("sender_id");
+        builder.Property(x => x.Kind).HasColumnName("kind");
+        builder.Property(x => x.Body).HasColumnName("body");
+        builder.Property(x => x.AttachmentId).HasColumnName("attachment_id");
+        builder.Property(x => x.SentAt).HasColumnName("sent_at");
+        builder.Property(x => x.ReadAt).HasColumnName("read_at");
+
+        // Declared so EF always writes a new conversation before its first message.
+        builder.HasOne<Conversation>().WithMany().HasForeignKey(x => x.ConversationId).OnDelete(DeleteBehavior.NoAction);
+        builder.HasOne<User>().WithMany().HasForeignKey(x => x.SenderId).OnDelete(DeleteBehavior.NoAction);
+    }
+}
+
+internal sealed class ChatRepository(AppDbContext db) : IChatRepository
+{
+    public Task<Conversation?> FindAsync(Guid id, CancellationToken cancellationToken) =>
+        db.Conversations.FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
+
+    public Task<Conversation?> FindForBookingAsync(Guid bookingId, CancellationToken cancellationToken) =>
+        db.Conversations.FirstOrDefaultAsync(c => c.BookingId == bookingId, cancellationToken);
+
+    public Task<Conversation?> FindEnquiryAsync(Guid customerId, Guid providerId, CancellationToken cancellationToken) =>
+        db.Conversations.FirstOrDefaultAsync(c => c.BookingId == null && c.CustomerId == customerId && c.ProviderId == providerId, cancellationToken);
+
+    public async Task AddAsync(Conversation conversation, CancellationToken cancellationToken) => await db.Conversations.AddAsync(conversation, cancellationToken);
+
+    public async Task AddMessageAsync(Message message, CancellationToken cancellationToken) => await db.Messages.AddAsync(message, cancellationToken);
+
+    public async Task<IReadOnlyList<Message>> ListMessagesAsync(Guid conversationId, DateTimeOffset? before, int limit, CancellationToken cancellationToken)
+    {
+        var query = db.Messages.AsNoTracking().Where(m => m.ConversationId == conversationId);
+        if (before is { } cutoff)
+        {
+            query = query.Where(m => m.SentAt < cutoff);
+        }
+
+        return await query.OrderByDescending(m => m.SentAt).ThenByDescending(m => m.Id).Take(limit).ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<Message>> ListUnreadAsync(Guid conversationId, Guid readerId, CancellationToken cancellationToken) =>
+        await db.Messages
+            .Where(m => m.ConversationId == conversationId && m.SenderId != readerId && m.ReadAt == null)
+            .ToListAsync(cancellationToken);
+
+    public async Task<(IReadOnlyList<ConversationSummary> Items, int Total)> ListSummariesAsync(Guid userId, int page, int pageSize, CancellationToken cancellationToken)
+    {
+        var mine = db.Conversations.AsNoTracking().Where(c => c.CustomerId == userId || c.ProviderId == userId);
+        var total = await mine.CountAsync(cancellationToken);
+
+        // Simple single-value subqueries, which EF turns into one SQL statement.
+        var rows = await mine
+            .Select(c => new
+            {
+                c.Id,
+                c.BookingId,
+                c.CustomerId,
+                c.ProviderId,
+                c.CreatedAt,
+                BookingCode = db.Bookings.Where(b => b.Id == c.BookingId).Select(b => b.Code).FirstOrDefault(),
+
+                // A customer sees the provider's business name; a provider sees the customer's name.
+                OtherName = c.CustomerId == userId
+                    ? db.ProviderApplications.Where(p => p.Id == c.ProviderId).Select(p => p.BusinessName).FirstOrDefault()
+                    : db.Users.Where(u => u.Id == c.CustomerId).Select(u => u.DisplayName).FirstOrDefault(),
+                LastBody = db.Messages.Where(m => m.ConversationId == c.Id).OrderByDescending(m => m.SentAt).Select(m => m.Body).FirstOrDefault(),
+                LastAt = db.Messages.Where(m => m.ConversationId == c.Id).Max(m => (DateTimeOffset?)m.SentAt),
+                Unread = db.Messages.Count(m => m.ConversationId == c.Id && m.SenderId != userId && m.ReadAt == null),
+            })
+            .OrderByDescending(r => r.LastAt ?? r.CreatedAt)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(cancellationToken);
+
+        return (rows.Select(r => new ConversationSummary(
+            r.Id, r.BookingId, r.BookingCode, r.CustomerId, r.ProviderId, r.OtherName ?? "CamCare user",
+            r.LastBody, r.LastAt, r.Unread, r.CreatedAt)).ToList(), total);
+    }
+}

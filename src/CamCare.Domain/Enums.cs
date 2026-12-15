@@ -47,3 +47,5 @@ public enum LedgerAccount { Customer, Platform, Provider, Gateway }
 public enum LedgerDirection { Debit, Credit }
 
 public enum LedgerEntryType { CustomerPayment, PlatformCommission, ProviderEarning, GatewayFee, Refund, Payout }
+
+public enum MessageKind { Text, Photo, System, Quotation }

@@ -42,6 +42,7 @@ public static class DependencyInjection
         dataSourceBuilder.MapEnum<LedgerAccount>("ledger_account");
         dataSourceBuilder.MapEnum<LedgerDirection>("ledger_direction");
         dataSourceBuilder.MapEnum<LedgerEntryType>("ledger_entry_type");
+        dataSourceBuilder.MapEnum<MessageKind>("message_kind");
         services.AddSingleton(dataSourceBuilder.Build());
 
         services.AddScoped<SessionUserInterceptor>();
@@ -61,7 +62,8 @@ public static class DependencyInjection
                 .MapEnum<PaymentMethod>("payment_method")
                 .MapEnum<LedgerAccount>("ledger_account")
                 .MapEnum<LedgerDirection>("ledger_direction")
-                .MapEnum<LedgerEntryType>("ledger_entry_type"))
+                .MapEnum<LedgerEntryType>("ledger_entry_type")
+                .MapEnum<MessageKind>("message_kind"))
             .AddInterceptors(provider.GetRequiredService<SessionUserInterceptor>()));
 
         services.AddScoped<IBookingRepository, BookingRepository>();
@@ -79,6 +81,7 @@ public static class DependencyInjection
         services.AddScoped<IProviderApplicationRepository, ProviderApplicationRepository>();
         services.AddScoped<IAuditLog, AuditLog>();
         services.AddScoped<IPaymentRepository, PaymentRepository>();
+        services.AddScoped<IChatRepository, ChatRepository>();
 
         // ----- Payments (KHQR) -----
         // The merchant details printed into every code. Development uses a placeholder account, since nothing real is paid there.

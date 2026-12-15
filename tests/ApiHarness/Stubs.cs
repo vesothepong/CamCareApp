@@ -111,6 +111,7 @@ namespace CamCare.Infrastructure
             services.AddSingleton<IKhqrGateway>(sp => sp.GetRequiredService<CamCare.Infrastructure.Payments.SimulatedKhqrGateway>());
             services.AddSingleton<IPaymentSimulator>(sp => sp.GetRequiredService<CamCare.Infrastructure.Payments.SimulatedKhqrGateway>());
             services.AddSingleton(new KhqrMerchant("camcare@devb", "CamCare", "Phnom Penh"));
+            services.AddSingleton<IChatRepository>(new MemChats(market));
             services.AddSingleton<IStartupFilter, TestRoutes>();
             return services;
         }

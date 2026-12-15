@@ -164,6 +164,62 @@ check("a paid booking cannot be cancelled here (422 booking.cancel_after_payment
 s, b = call("POST", f"/api/v1/bookings/{qid}/start", token=prov)
 check("the job cannot start a day early (422 booking.too_early)", s == 422 and b.get("code") == "booking.too_early")
 
+# Chat (Phase 8.4)
+s, conv = call("POST", f"/api/v1/bookings/{qid}/conversation", token=cust)
+check("the customer opens the booking chat", s == 200 and conv["bookingId"] == qid and conv["canWrite"] is True)
+s, conv2 = call("POST", f"/api/v1/bookings/{qid}/conversation", token=prov)
+check("the provider gets the same chat", s == 200 and conv2["id"] == conv["id"])
+s, _ = call("POST", f"/api/v1/bookings/{qid}/conversation", token=stranger)
+check("a stranger cannot open it (404)", s == 404)
+cid = conv["id"]
+
+# The provider's app is connected to the hub (SignalR long polling, the plain-HTTP fallback of WebSockets).
+import threading
+def hub_connect(token):
+    s, neg = call("POST", "/hubs/chat/negotiate?negotiateVersion=1", token=token)
+    tok = neg["connectionToken"]
+    req = urllib.request.Request(BASE + f"/hubs/chat?id={tok}", data=b'{"protocol":"json","version":1}\x1e', method="POST")
+    req.add_header("Authorization", "Bearer " + token)
+    urllib.request.urlopen(req).read()
+    return tok
+def hub_poll(token, tok, out):
+    deadline = datetime.now() + timedelta(seconds=15)
+    while datetime.now() < deadline and not any('"target":"message"' in x for x in out):
+        req = urllib.request.Request(BASE + f"/hubs/chat?id={tok}", method="GET")
+        req.add_header("Authorization", "Bearer " + token)
+        try:
+            with urllib.request.urlopen(req, timeout=20) as r: out.extend(r.read().decode().split("\x1e"))
+        except Exception as e: out.append("error " + str(e)); break
+hub_tok = hub_connect(prov)
+received = []
+poller = threading.Thread(target=hub_poll, args=(prov, hub_tok, received)); poller.start()
+import time; time.sleep(1)
+s, msg = call("POST", f"/api/v1/conversations/{cid}/messages", {"body": "  Is 9:00 on Friday still fine?  "}, cust)
+check("the customer sends a message (trimmed)", s == 200 and msg["body"] == "Is 9:00 on Friday still fine?" and msg["kind"] == "text")
+poller.join(20)
+live = [json.loads(x) for x in received if '"target":"message"' in x]
+check("the provider's connected app receives it live over SignalR", len(live) == 1 and live[0]["arguments"][0]["id"] == msg["id"]
+      and live[0]["arguments"][0]["body"] == "Is 9:00 on Friday still fine?")
+s, b = call("POST", f"/api/v1/conversations/{cid}/messages", {"body": "hi"}, stranger)
+check("a stranger cannot write in the chat (404)", s == 404)
+s, b = call("POST", f"/api/v1/conversations/{cid}/messages", {"body": "   "}, cust)
+check("an empty message is refused (422 chat.body)", s == 422 and b.get("code") == "chat.body")
+s, page = call("GET", "/api/v1/conversations", token=prov)
+row = next(r for r in page["items"] if r["id"] == cid)
+check("the provider's chat list shows 1 unread with the booking code", s == 200 and row["unread"] == 1 and row["bookingCode"].startswith("CC-"))
+s, rr = call("POST", f"/api/v1/conversations/{cid}/read", token=prov)
+check("the provider reads it", s == 200 and rr["messageIds"] == [msg["id"]])
+s, page = call("GET", "/api/v1/conversations", token=prov)
+check("nothing unread afterwards", next(r for r in page["items"] if r["id"] == cid)["unread"] == 0)
+s, msgs = call("GET", f"/api/v1/conversations/{cid}/messages?limit=10", token=cust)
+check("the customer sees their message marked read", s == 200 and len(msgs) == 1 and msgs[0]["readAt"] is not None)
+s, enq = call("POST", f"/api/v1/providers/{P}/conversation", token=cust)
+check("a customer opens an enquiry with a verified provider", s == 200 and enq["bookingId"] is None)
+s, _ = call("POST", f"/api/v1/providers/{Q}/conversation", token=cust)
+check("no enquiry to an unverified provider (404)", s == 404)
+s, _ = call("POST", f"/api/v1/providers/{P}/conversation", token=prov)
+check("a provider cannot start an enquiry (403)", s == 403)
+
 # Lists, search, profile
 s, page = call("GET", "/api/v1/bookings?as=provider&pageSize=10", token=prov)
 check("the provider's list shows the two bookings they received", s == 200 and page["total"] == 2)

@@ -2,6 +2,7 @@ using CamCare.Application.Auth;
 using CamCare.Application.Features.Auth;
 using CamCare.Application.Features.Bookings;
 using CamCare.Application.Features.Categories;
+using CamCare.Application.Features.Chat;
 using CamCare.Application.Features.Marketplace;
 using CamCare.Application.Features.Providers;
 using CamCare.Application.Payments;
@@ -26,6 +27,7 @@ public static class ApplicationRegistration
         services.AddScoped<PaymentHandler>();
         services.AddScoped<PaymentConfirmer>();
         services.AddScoped<CheckPendingPaymentsHandler>();
+        services.AddScoped<ChatHandler>();
 
         services.AddScoped<RequestOtpHandler>();
         services.AddScoped<VerifyOtpHandler>();
