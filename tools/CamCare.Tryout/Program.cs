@@ -173,23 +173,17 @@ try
     });
     var acId2 = acBooking["id"]!.GetValue<string>();
     await api.Send(HttpMethod.Post, $"api/v1/bookings/{acId2}/accept", provider.Token, null);
-    var inspect = startLocal.AddDays(1).Date;
-    var inspectStart = new DateTimeOffset(inspect.AddHours(14), TimeSpan.FromHours(7));
-    if (inspectStart.DayOfWeek == DayOfWeek.Sunday)
-    {
-        inspectStart = inspectStart.AddDays(1);
-    }
+    // Times come from the provider's real availability, so running the try-out again never asks for a slot an
+    // earlier run already booked.
+    var inspectStart = await FreeWindowAsync(api, cleanService, DateOnly.FromDateTime(startLocal.Date.AddDays(1)), TimeSpan.FromMinutes(30))
+        ?? throw new ApiException("The provider has no free time for an inspection in the next 3 weeks. Reset test data with 'docker compose down -v'.");
 
     await api.Send(HttpMethod.Post, $"api/v1/bookings/{acId2}/inspection", provider.Token, new { start = inspectStart, end = inspectStart.AddMinutes(30) });
-    ui.Ok($"Inspection set for {inspectStart:dddd d MMMM} at 14:00.");
-    // The job itself: 09:00 on the next working day after the inspection.
-    var jobDay = inspectStart.Date.AddDays(1);
-    if (jobDay.DayOfWeek == DayOfWeek.Sunday)
-    {
-        jobDay = jobDay.AddDays(1);
-    }
+    ui.Ok($"Inspection set for {inspectStart:dddd d MMMM} at {inspectStart:HH:mm}.");
 
-    var jobStart = new DateTimeOffset(jobDay.AddHours(9), TimeSpan.FromHours(7));
+    // The job itself: the first free 2 hours from the day after the inspection.
+    var jobStart = await FreeWindowAsync(api, cleanService, DateOnly.FromDateTime(inspectStart.Date.AddDays(1)), TimeSpan.FromHours(2))
+        ?? throw new ApiException("The provider has no free 2 hours in the next 3 weeks. Reset test data with 'docker compose down -v'.");
     var lines = new object[]
     {
         new { kind = "labor", description = "Labor (1.5 hours)", quantity = 1.5, unitPrice = 30 },
@@ -319,6 +313,35 @@ static async Task<(DateOnly Date, JsonNode? Slot)> FirstFreeSlotAsync(Api api, s
     }
 
     return (today, null);
+}
+
+// The first time from a date on when the provider is free for the whole length (free slots that follow each other).
+static async Task<DateTimeOffset?> FreeWindowAsync(Api api, string serviceId, DateOnly from, TimeSpan length)
+{
+    for (var d = 0; d < 21; d++)
+    {
+        var date = from.AddDays(d);
+        var slots = (await api.Get($"api/v1/services/{serviceId}/availability?date={date:yyyy-MM-dd}", null)).AsArray()
+            .Select(x => (Start: DateTimeOffset.Parse(x!["start"]!.GetValue<string>(), CultureInfo.InvariantCulture),
+                          End: DateTimeOffset.Parse(x!["end"]!.GetValue<string>(), CultureInfo.InvariantCulture)))
+            .OrderBy(x => x.Start)
+            .ToList();
+        for (var i = 0; i < slots.Count; i++)
+        {
+            var end = slots[i].End;
+            for (var j = i + 1; j < slots.Count && end - slots[i].Start < length && slots[j].Start <= end; j++)
+            {
+                end = slots[j].End > end ? slots[j].End : end;
+            }
+
+            if (end - slots[i].Start >= length)
+            {
+                return slots[i].Start.ToOffset(TimeSpan.FromHours(7));
+            }
+        }
+    }
+
+    return null;
 }
 
 internal sealed record Options(string Api, string? TotpSecret, string ProviderPhone, string CustomerPhone, string? OtpUrl, string? AdminEmail, string? AdminPassword)
