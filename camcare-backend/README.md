@@ -1,0 +1,191 @@
+# CamCare backend (Phases 5 to 8)
+
+ASP.NET Core on .NET 10 (LTS), Clean Architecture, PostgreSQL 16.
+
+## Layout
+
+| Project | Role | Packages |
+|---|---|---|
+| `src/CamCare.Domain` | Business rules: Booking lifecycle and time limits, Quotation versions, Money, categories, services, working hours, availability, commission, User, OTP, refresh tokens, provider verification | none |
+| `src/CamCare.Application` | Use cases, ports, TOTP (RFC 6238), session handling | none |
+| `src/CamCare.Infrastructure` | EF Core mapping, repositories, JWT issuing, password and secret hashing, authenticator encryption | EF Core, Npgsql, IdentityModel |
+| `src/CamCare.Api` | HTTP: endpoints, middleware, error handling, JWT validation, role policies, rate limits | OpenAPI, Swagger UI, JwtBearer |
+| `tests/CamCare.SelfCheck` | 149 checks with no test framework (xunit arrives in Phase 11) | none |
+| `tests/ApiHarness` | The real API compiled with in-memory stand-ins, plus `e2e.py` (45 HTTP checks). Test use only | none |
+| `tools/CamCare.Tryout` | Plays admin, provider and customer against your running backend, end to end | none |
+| `db/` | `camcare-schema.sql` (001), `migrations/002_auth.sql`, `migrations/003_marketplace.sql`, `migrations/004_customer_profiles.sql`, tests, DBML | n/a |
+
+## Run it (first time, or after an update that changes the database)
+
+```bash
+cp .env.example .env
+openssl rand -base64 48         # run twice; paste the results as JWT_SIGNING_KEY and OTP_HMAC_KEY in .env
+# set POSTGRES_PASSWORD and SEED_ADMIN_PASSWORD in .env too (admin password: 12+ characters, without "admin")
+docker compose down -v          # only if you ran an older version: the database loads migrations only when empty
+docker compose up --build
+```
+
+Swagger UI: http://localhost:8080/swagger (Development only).
+
+Then, in a second terminal, walk through the whole app (needs the .NET 10 SDK):
+
+```bash
+dotnet run --project tools/CamCare.Tryout
+```
+
+It signs in as the admin (and sets up the authenticator the first time), signs up a provider and a customer with one-time codes read from the API log, approves the provider, creates services and hours, books a cleaning, accepts it, and runs a quotation with a revision. Run it again any time; it reuses the same accounts.
+
+## Try sign-in (Phase 6)
+
+In Development the one-time code is written to the API log instead of an SMS. In a second terminal:
+
+```bash
+# 1. ask for a code, then read it from the log
+curl -s -X POST localhost:8080/api/v1/auth/otp/request -H 'Content-Type: application/json' -d '{"phone":"012 345 678"}'
+docker compose logs api | grep "one-time code" | tail -1
+
+# 2. sign in with that code (replace 123456)
+curl -s -X POST localhost:8080/api/v1/auth/otp/verify -H 'Content-Type: application/json' \
+  -d '{"phone":"012 345 678","code":"123456","displayName":"Sokha"}'
+
+# 3. use the accessToken from step 2
+curl -s localhost:8080/api/v1/me -H "Authorization: Bearer <accessToken>"
+
+# 4. get a new pair with the refreshToken (each refresh token works once)
+curl -s -X POST localhost:8080/api/v1/auth/refresh -H 'Content-Type: application/json' -d '{"refreshToken":"<refreshToken>"}'
+```
+
+### First admin and the second factor
+
+Set `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` (12+ characters) in `.env`, restart, then remove the password from `.env`.
+
+```bash
+# sign in (no second factor yet), then start the authenticator setup
+curl -s -X POST localhost:8080/api/v1/auth/login -H 'Content-Type: application/json' -d '{"email":"<email>","password":"<password>"}'
+curl -s -X POST localhost:8080/api/v1/admin/mfa/enroll -H "Authorization: Bearer <accessToken>"
+```
+
+Type `secretBase32` into an authenticator app ("enter a setup key"), then confirm with the 6-digit code at `POST /api/v1/admin/mfa/confirm` (`{"code":"123456"}`). From then on `POST /auth/login` also needs `"totpCode"`, and admin data (`/api/v1/admin/provider-applications`) is open only to a session that used it.
+
+## The marketplace (Phase 7)
+
+All routes are under `/api/v1`. Enums travel in snake case (`fixed_price`, `payment_pending`, `monday`); times are ISO 8601 with an offset.
+
+| Who | Route | What it does |
+|---|---|---|
+| Anyone | `GET /categories?lang=km` | Active categories, Khmer name when present |
+| Anyone | `GET /providers?categoryId=&district=&minRating=&maxPrice=&sort=rating\|price\|response&page=&pageSize=` | Search: verified providers only, up to 50 a page |
+| Anyone | `GET /providers/{id}` | Public profile: services in active categories, districts, rating |
+| Anyone | `GET /services/{id}/availability?date=2026-12-17` | Free start times that day (Phnom Penh time, every 30 minutes, at least 2 hours ahead, up to 60 days) |
+| Admin + second factor | `GET/POST /admin/categories`, `PUT /admin/categories/{id}`, `POST .../retire`, `.../restore` | Category list, create, edit, retire |
+| Verified provider | `GET/POST /provider/services`, `PUT /provider/services/{id}`, `POST .../activate`, `.../deactivate` | Own services, only in approved categories |
+| Verified provider | `GET /provider/schedule`, `PUT /provider/schedule/hours`, `PUT /provider/schedule/districts`, `POST/DELETE /provider/schedule/time-off` | Weekly hours (send times as `08:00:00`), districts, time off |
+| Customer | `POST /bookings` | Request; a fixed-price service needs a free time from the availability route |
+| Participants | `GET /bookings?as=provider&status=&page=`, `GET /bookings/{id}`, `GET /bookings/{id}/quotation` | Others get 404 |
+| Provider | `POST /bookings/{id}/accept`, `/decline`, `/inspection`, `/quotation`, `/start`, `/done` | Provider steps |
+| Customer | `POST /bookings/{id}/quotation/{versionId}/decision` (`accept`, `request_revision`, `reject`), `/confirm` | Customer steps |
+| Either | `POST /bookings/{id}/cancel` | Until payment; after payment it waits for Phase 8 refunds |
+
+How bookings hold time: a request does not block the calendar. Accepting a fixed-price job (or accepting a quotation) moves it to `payment_pending`, which holds the time for 15 minutes. The database exclusion constraint makes two holds on the same time impossible, even if two accepts arrive at once (the second gets 409 `booking.slot_taken`). A background job runs every minute: unanswered requests expire after 2 hours, unpaid holds after 15 minutes, and finished jobs confirm themselves after 48 hours. Set `Jobs__BookingTimeouts=false` on extra servers if only one should run it.
+
+Commission is fixed on the booking when the price is agreed: the newest provider rule, else the category rule or override, else the global rule, else 12%.
+
+Run the HTTP checks yourself (no database needed):
+
+```bash
+cd tests/ApiHarness && dotnet build -o /tmp/harness
+ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS=http://127.0.0.1:5099 Api__RequestsPerMinute=10000 dotnet /tmp/harness/ApiHarness.dll &
+python3 e2e.py
+```
+
+## Payments with KHQR (Phase 8)
+
+A booking that waits for payment can be paid with any Cambodian banking app through Bakong KHQR.
+
+1. The customer asks for a code: `POST /api/v1/bookings/{id}/payments/khqr`. The answer holds `qr` (the text to draw as a QR image), the amount, the booking code and `expiresAt`. Asking twice gives the same code.
+2. The customer pays in their banking app.
+3. The app asks `GET /api/v1/payments/{paymentId}` every few seconds. Each call checks with Bakong; when the transfer is found, the payment becomes `succeeded` and the booking `paid`.
+
+Rules: a code is for the exact booking total and lasts 10 minutes. Codes stop 2 minutes before the booking's 15-minute payment hold ends, so a late transfer cannot reach an expired booking. A transfer of a different amount never pays the booking. The database allows one succeeded payment per booking, and a payment's amount and code can never change (migration 005).
+
+**Development:** nothing real is paid. After step 1, pretend the transfer arrived with `POST /api/v1/dev/payments/{paymentId}/simulate-paid` (Development only; the try-out does this in step 11). Set `BAKONG_ACCOUNT_ID` in `.env` to print your own account into the codes; otherwise a placeholder is used.
+
+**Confirming payments (Phase 8.3):** each `GET /payments/{id}` asks Bakong, and a background job asks every 10 seconds about every pending payment, so a booking becomes paid even if the customer closed the app. When Bakong does not answer, the payment simply stays pending and is asked again later. A transfer that arrives with another amount, another currency or to another account never pays the booking: the payment fails, the audit log records `payment.rejected_needs_refund`, and the customer can make a new code. A transfer seen after the booking already ended is kept and logged as `payment.after_booking_ended_needs_refund`. Refunds themselves come later.
+
+**Money record:** each paid booking writes three ledger lines that balance: the total received (gateway, debit) = provider earnings (credit) + platform commission (credit). Bakong's answer is kept in `payment_events`.
+
+**Going live with Bakong:**
+1. Register on the Bakong Open API developer portal of the National Bank of Cambodia and get a token. Tokens expire: renew it in time, or payments stay pending (the API logs "Payment checks paused").
+2. In `.env` set `BAKONG_ACCOUNT_ID` (the account that receives the money, for example yourname@aclb) and `BAKONG_TOKEN`.
+3. Restart. With a token, the real Bakong check replaces the simulator (also in Development), and the "simulate paid" route stops working. Bakong may refuse calls from servers outside Cambodia, so host the API in Cambodia or check this with your bank.
+4. Before opening to customers, make one small real payment (for example a test service priced at $0.10) and check it ends as paid.
+
+## Chat (Phase 8.4)
+
+Customers and providers talk in the app. Only the two people in a chat can see it; anyone else gets 404, and the database refuses messages from anyone else too.
+
+- `POST /api/v1/bookings/{id}/conversation`: the chat of a booking (created the first time either side opens it). `canWrite` is false once the booking was cancelled, declined, rejected or expired: the chat stays readable.
+- `POST /api/v1/providers/{id}/conversation`: a customer's enquiry to a verified provider before booking (one per pair).
+- `GET /api/v1/conversations`: the chat list, newest activity first, with the other person's name (the business name for providers), the last message and the unread count.
+- `GET /api/v1/conversations/{id}/messages?limit=30&before=...`: messages, newest first. For older ones pass the `sentAt` of the oldest message you have.
+- `POST /api/v1/conversations/{id}/messages` with `{ "body": "..." }`: 1 to 2000 characters.
+- `POST /api/v1/conversations/{id}/read`: marks the other side's messages read.
+
+**Live delivery:** apps connect to the SignalR hub at `/hubs/chat`, passing the access token as `?access_token=...` (WebSockets cannot send headers; the token is accepted in the URL only on this path). The hub sends `message` (a new message, to both people) and `read` (read receipts, to the sender). Messages are always sent through the REST route, so they are checked and saved before anyone sees them. An app that was closed catches up from the chat list.
+
+### Photos in the chat (Phase 8.5)
+
+`POST /api/v1/conversations/{id}/photos` as `multipart/form-data` with a `photo` field (JPEG or PNG, at most 5 MB; the app should resize first) and an optional `caption` (up to 500 characters). The server:
+
+1. checks the file really is a JPEG or PNG by its bytes (a renamed file is refused);
+2. removes the metadata phones add (GPS location, camera details, dates, comments), keeping only the JPEG orientation so photos are not shown sideways;
+3. stores it privately under a random name and posts a `photo` message.
+
+Messages carry a `photoUrl`: a private link that expires after 15 minutes. Listing the messages again gives fresh links. Nothing is public.
+
+**Where photos are stored:** in a private Cloudflare R2 bucket when the R2 settings are in `.env`. Without them (development), in a local Docker volume capped at 200 MB; `docker compose down -v` empties it. Any other environment refuses to start without R2.
+
+**Setting up Cloudflare R2** (free up to 10 GB a month; Cloudflare asks for a card when you turn R2 on). The dashboard may word these slightly differently:
+1. In the Cloudflare dashboard, open **R2** and turn it on (free plan).
+2. **Create a bucket** named `camcare-photos`. Location: Automatic, with the hint **Asia-Pacific**. Leave public access **off**.
+3. Open **Manage API tokens**, then **Create API token**: permission **Object Read & Write**, applied to the `camcare-photos` bucket only. Copy the **Access Key ID** and **Secret Access Key** (the secret is shown once) and the **S3 endpoint**, which looks like `https://<account-id>.r2.cloudflarestorage.com`.
+4. Put them in `.env`:
+   ```
+   R2_ENDPOINT=https://<account-id>.r2.cloudflarestorage.com
+   R2_BUCKET=camcare-photos
+   R2_ACCESS_KEY_ID=...
+   R2_SECRET_ACCESS_KEY=...
+   ```
+5. Restart with `docker compose up --build`. In the try-out, step 12 now says "Stored in Cloudflare R2".
+
+Keep these keys secret like every value in `.env`. If a key leaks, delete that token in Cloudflare and make a new one.
+
+### Quotation cards in the chat (Phase 8.6)
+
+When a provider sends or revises a quotation, a `quotation` message appears in the booking chat (the chat is created if needed), saved together with the quotation itself. When the customer accepts, asks for a new price or declines, a `system` note appears in their name. Both carry a `quotation` object with the version's number, total, currency, status and validity **as it is now**, so an old card shows "superseded" or "accepted" without being rewritten. Both are pushed live like any message. The database checks that a card points to a quotation of the chat's own booking and that only the provider posts cards (migration 006).
+
+If the photo store refuses an upload (for example after an R2 key was deleted), the API answers **503 `storage.unavailable`** and logs the reason; the message is not saved.
+
+## What has been verified, and what has not
+
+The build environment had no access to NuGet.
+
+- **Compiled and tested:** Domain, Application, the security helpers and SelfCheck: 257 checks pass (Phase 8 adds chat, quotation cards, photo cleaning, R2 request signing checked against Amazon's published examples, KHQR codes, the payment flow, the Bakong client against fake Bakong answers, the background checker and the ledger; Phase 7 adds category admin, services, schedules, availability, the whole booking lifecycle with both price paths, quotation versions, commission and time limits).
+- **Run over real HTTP**, with in-memory stand-ins for the database and JWT: the API layer. Phases 7 and 8 have 76 end-to-end checks, including a message delivered live over SignalR and a photo upload served through a signed link (`tests/ApiHarness/e2e.py`), Phase 6 had 45 for sign-in.
+- **The database** (schema plus migrations 002 to 006) passes 72 rule tests, 17 search tests, 5 customer-profile tests, 16 payment tests and 9 quotation-card tests on PostgreSQL 16. The two hand-written SQL queries in `Repositories.cs` (commission and search) were run against it too.
+- **Written but not compiled here:** `CamCare.Infrastructure` (EF Core mappings and repositories, the JWT issuer, authenticator encryption, the admin seeder, the timeout job), `JwtAuthExtensions.cs` and `OpenApiExtensions.cs`. Build on your Mac first: if anything fails, it will be here. Their warnings-as-errors setting is off.
+- **Fixed during the setup review (15 Dec):** `.env.example`, `.editorconfig` and `.gitignore` were missing (the Docker build stopped at `COPY .editorconfig`); added `.dockerignore`. New customers had no `customer_profiles` row, so their first booking failed (migration 004 creates it, with tests). Times in Phnom Penh time (+07:00) reached the database driver, which accepts only UTC: free times and quotations would have failed (now converted, and the test stand-ins refuse non-UTC times like the driver does). Enums are now also registered with the EF Core provider (needed by Npgsql 9 and later).
+- **Fixed after the first real sign-up (15 Dec):** signing up with a phone number failed with "A related record does not exist." `audit_logs.actor_id` references `users(id)`, but nothing told EF Core about that link, so when a brand-new user and their own "you signed up" audit row were saved together, EF sometimes wrote the audit row first and Postgres rejected it — the user row it pointed at did not exist yet. `AuditRowConfiguration` and `RefreshTokenConfiguration` (the first session token has the same link) now declare it, so EF always saves the user first. No database reset needed for this one, just rebuild the API image.
+- **Fixed on the first real booking (15 Dec):** accepting a fixed-price booking failed with "The change breaks a data rule." The code moved the booking from requested to accepted to payment_pending in one go, but EF sends only the end result, and the database allows no jump from requested straight to payment_pending (it records every step). The accept now saves "accepted" first, then the price step, inside one transaction (`IUnitOfWork.CheckpointAsync`). The test stand-in now enforces the same step rule, and reverting the fix makes the self-checks fail.
+- **Fixed in Phase 7:** two Phase 6 mapping bugs that would have stopped the first run. `provider_profiles` was mapped twice (EF refuses that at start-up), and new child rows added to a loaded object (a provider document, a quotation version) would have been sent as UPDATE instead of INSERT, because every id is made in code. `AppDbContext` now tells EF that.
+- **Package versions** `10.0.*`, `8.*` and `*` are placeholders: pin exact versions after the first restore.
+
+## Security notes and decisions still open
+
+- **No SMS provider yet.** Outside Development the API refuses to start until an `IOtpSender` for your SMS provider is registered. That is deliberate: it cannot silently run without sending codes.
+- **Secrets.** `appsettings.Development.json` holds throw-away development keys. Production keys come from the environment and must differ. Anyone with the JWT key can forge sessions; anyone with the OTP key can work out stolen code hashes.
+- **Authenticator encryption keys** live in the `/keys` volume, outside the database, but ASP.NET stores them unencrypted on disk. Protect that volume and back it up, or the admins lose their authenticators. Phase 12 moves them to a managed secret store.
+- **Refresh tokens for the web platform.** The API returns the refresh token in the JSON body, which suits the iOS app (Keychain). For the browser, an httpOnly, Secure, SameSite cookie is safer than JavaScript storage. That change is a decision for Phase 10 (web dashboards).
+- **No recovery codes** for admins who lose their authenticator yet. Today a database administrator must reset it.
+- **Passwords** are hashed with PBKDF2-HMAC-SHA512, 210,000 rounds, upgraded at sign-in when the setting rises.
+- TLS ends at the reverse proxy (Phase 12). Configure `ForwardedHeadersOptions.KnownProxies` for your host.

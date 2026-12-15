@@ -1,22 +1,5 @@
-# Build output
-bin/
-obj/
-TestResults/
-*.log
-
-# Editors and OS
-.vs/
+# CamCare: one repository with the backend (camcare-backend/) and the iPhone app (camcare-ios/).
+# Each folder has its own .gitignore for its own build files and secrets.
+.DS_Store
 .vscode/
 .idea/
-*.user
-*.swp
-.DS_Store
-
-# Secrets: never commit these
-.env
-.env.*
-!.env.example
-appsettings.Production.json
-*.pem
-*.key
-*.pfx
