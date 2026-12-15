@@ -172,6 +172,13 @@ check("the provider gets the same chat", s == 200 and conv2["id"] == conv["id"])
 s, _ = call("POST", f"/api/v1/bookings/{qid}/conversation", token=stranger)
 check("a stranger cannot open it (404)", s == 404)
 cid = conv["id"]
+s, early = call("GET", f"/api/v1/conversations/{cid}/messages?limit=20", token=cust)
+cards = [x for x in reversed(early) if x["kind"] == "quotation"]
+notes = [x for x in reversed(early) if x["kind"] == "system"]
+check("the booking chat already holds the quotation cards (version 1 superseded, version 2 accepted)",
+      s == 200 and [c["quotation"]["versionNo"] for c in cards] == [1, 2]
+      and [c["quotation"]["status"] for c in cards] == ["superseded", "accepted"] and cards[1]["quotation"]["total"] == 75)
+check("and the customer's decisions as notes", [n["body"] for n in notes] == ["Asked for a new price (version 1).", "Accepted the quotation (version 2)."])
 
 # The provider's app is connected to the hub (SignalR long polling, the plain-HTTP fallback of WebSockets).
 import threading
@@ -206,13 +213,13 @@ s, b = call("POST", f"/api/v1/conversations/{cid}/messages", {"body": "   "}, cu
 check("an empty message is refused (422 chat.body)", s == 422 and b.get("code") == "chat.body")
 s, page = call("GET", "/api/v1/conversations", token=prov)
 row = next(r for r in page["items"] if r["id"] == cid)
-check("the provider's chat list shows 1 unread with the booking code", s == 200 and row["unread"] == 1 and row["bookingCode"].startswith("CC-"))
+check("the provider's chat list shows the unread with the booking code", s == 200 and row["unread"] >= 1 and row["bookingCode"].startswith("CC-"))
 s, rr = call("POST", f"/api/v1/conversations/{cid}/read", token=prov)
-check("the provider reads it", s == 200 and rr["messageIds"] == [msg["id"]])
+check("the provider reads it (with the customer's earlier notes)", s == 200 and msg["id"] in rr["messageIds"])
 s, page = call("GET", "/api/v1/conversations", token=prov)
 check("nothing unread afterwards", next(r for r in page["items"] if r["id"] == cid)["unread"] == 0)
 s, msgs = call("GET", f"/api/v1/conversations/{cid}/messages?limit=10", token=cust)
-check("the customer sees their message marked read", s == 200 and len(msgs) == 1 and msgs[0]["readAt"] is not None)
+check("the customer sees their message marked read", s == 200 and msgs[0]["id"] == msg["id"] and msgs[0]["readAt"] is not None)
 # Photos (Phase 8.5): a phone JPEG with a GPS block, sent as multipart/form-data
 def jpeg_with_gps():
     def seg(m, p): return bytes([0xFF, m, (len(p)+2) >> 8, (len(p)+2) & 255]) + p

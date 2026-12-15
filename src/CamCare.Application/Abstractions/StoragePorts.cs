@@ -29,5 +29,8 @@ public interface ISignedFileReader
     (string Path, string ContentType)? Open(string key, string? expires, string? signature);
 }
 
+/// <summary>The storage service refused or did not answer (for example a wrong or deleted R2 key). The API answers 503 and logs the reason.</summary>
+public sealed class StorageUnavailableException(string message, Exception? inner = null) : Exception(message, inner);
+
 /// <summary>Storage is full (the local development cap). Delete test data or configure R2.</summary>
 public sealed class StorageFullException(string message) : Exception(message);

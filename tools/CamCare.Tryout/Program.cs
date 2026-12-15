@@ -205,7 +205,17 @@ try
     var v2 = q2["versions"]!.AsArray().Last()!;
     ui.Ok($"Quotation version {v2["versionNo"]}: ${Usd(v2["total"])}.");
     var agreed = await api.Send(HttpMethod.Post, $"api/v1/bookings/{acId2}/quotation/{v2["id"]}/decision", customer.Token, new { decision = "accept" });
-    ui.Ok($"The customer accepts. Status: {agreed["status"]}, total ${Usd(agreed["total"])}, job on {jobStart:dddd d MMMM} at 09:00.");
+    ui.Ok($"The customer accepts. Status: {agreed["status"]}, total ${Usd(agreed["total"])}, job on {jobStart:dddd d MMMM} at {jobStart:HH:mm}.");
+    var acChat = await api.Send(HttpMethod.Post, $"api/v1/bookings/{acId2}/conversation", customer.Token, null);
+    var acMessages = (await api.Get($"api/v1/conversations/{acChat["id"]}/messages?limit=20", customer.Token)).AsArray().Reverse().ToList();
+    ui.Ok("The booking chat shows each step:");
+    foreach (var m in acMessages)
+    {
+        var card = m!["quotation"];
+        ui.Line(card is null
+            ? $"      [{m["kind"]}] {m["body"]}"
+            : $"      [{m["kind"]}] {m["body"]}  (now: {card["status"]})");
+    }
 
     // ---------- 11. Paying with KHQR ----------
     ui.Step("11. The customer pays both bookings with KHQR");

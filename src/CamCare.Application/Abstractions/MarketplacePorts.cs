@@ -70,6 +70,9 @@ public interface IQuotationRepository
     Task<Quotation?> FindByBookingAsync(Guid bookingId, CancellationToken cancellationToken);
 
     Task AddAsync(Quotation quotation, CancellationToken cancellationToken);
+
+    /// <summary>Quotation versions by id, for the cards in the chat.</summary>
+    Task<IReadOnlyList<QuotationVersion>> FindVersionsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
 }
 
 public interface ICommissionRates

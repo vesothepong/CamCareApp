@@ -61,7 +61,7 @@ internal static class StorageChecks
         check("a refused upload is an error, never a silent success", () =>
         {
             try { refusing.PutAsync(key, [1], "image/jpeg", CancellationToken.None).GetAwaiter().GetResult(); return false; }
-            catch (InvalidOperationException) { return true; }
+            catch (StorageUnavailableException) { return true; }
         });
 
         // ---- Local fallback ----

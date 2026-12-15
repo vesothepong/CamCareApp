@@ -57,12 +57,28 @@ internal sealed class S3CompatibleStorage(HttpClient http, S3Settings settings, 
 
     private async Task SendAsync(HttpRequestMessage request, string what, CancellationToken cancellationToken)
     {
-        using var response = await http.SendAsync(request, cancellationToken);
-        if (!response.IsSuccessStatusCode)
+        HttpResponseMessage response;
+        try
         {
-            // The answer may name the bucket, never the keys. Read only the start of it.
-            var body = await response.Content.ReadAsStringAsync(cancellationToken);
-            throw new InvalidOperationException($"File storage refused the {what} ({(int)response.StatusCode}): {(body.Length > 300 ? body[..300] : body)}");
+            response = await http.SendAsync(request, cancellationToken);
+        }
+        catch (HttpRequestException ex)
+        {
+            throw new StorageUnavailableException($"File storage could not be reached for the {what}.", ex);
+        }
+        catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new StorageUnavailableException($"File storage did not answer the {what} in time.", ex);
+        }
+
+        using (response)
+        {
+            if (!response.IsSuccessStatusCode)
+            {
+                // The answer may name the bucket, never the keys. Read only the start of it. 403 usually means a wrong or deleted key.
+                var body = await response.Content.ReadAsStringAsync(cancellationToken);
+                throw new StorageUnavailableException($"File storage refused the {what} ({(int)response.StatusCode}): {(body.Length > 300 ? body[..300] : body)}");
+            }
         }
     }
 }

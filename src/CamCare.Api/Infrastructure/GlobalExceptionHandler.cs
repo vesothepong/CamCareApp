@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
+using CamCare.Application.Abstractions;
 using CamCare.Application.Common;
 using CamCare.Domain.Common;
 
@@ -31,6 +32,12 @@ public sealed partial class GlobalExceptionHandler(ILogger<GlobalExceptionHandle
                 title = "The request conflicts with existing data.";
                 code = conflict.Code;
                 detail = conflict.Message;
+                break;
+            case StorageUnavailableException:
+                // Logged in full below (with the storage service's reason); the client only learns to try again.
+                status = StatusCodes.Status503ServiceUnavailable;
+                title = "Photo storage is unavailable. Try again later.";
+                code = "storage.unavailable";
                 break;
             case BadHttpRequestException:
                 status = StatusCodes.Status400BadRequest;

@@ -28,6 +28,8 @@ public static class ApplicationRegistration
         services.AddScoped<PaymentConfirmer>();
         services.AddScoped<CheckPendingPaymentsHandler>();
         services.AddScoped<ChatHandler>();
+        services.AddScoped<MessageViewBuilder>();
+        services.AddScoped<BookingChatPoster>();
 
         services.AddScoped<RequestOtpHandler>();
         services.AddScoped<VerifyOtpHandler>();

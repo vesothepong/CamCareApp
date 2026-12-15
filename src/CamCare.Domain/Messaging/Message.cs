@@ -14,16 +14,20 @@ public sealed class Message : Entity
     public MessageKind Kind { get; private set; }
     public string? Body { get; private set; }
     public Guid? AttachmentId { get; private set; }
+
+    /// <summary>For a quotation card (and the note after a decision): the quotation version it is about.</summary>
+    public Guid? QuotationVersionId { get; private set; }
     public DateTimeOffset SentAt { get; private set; }
     public DateTimeOffset? ReadAt { get; private set; }
 
-    internal static Message Create(Guid conversationId, Guid senderId, MessageKind kind, string? body, DateTimeOffset now, Guid? attachmentId = null) => new()
+    internal static Message Create(Guid conversationId, Guid senderId, MessageKind kind, string? body, DateTimeOffset now, Guid? attachmentId = null, Guid? quotationVersionId = null) => new()
     {
         ConversationId = conversationId,
         SenderId = senderId,
         Kind = kind,
         Body = body,
         AttachmentId = attachmentId,
+        QuotationVersionId = quotationVersionId,
         SentAt = now,
     };
 

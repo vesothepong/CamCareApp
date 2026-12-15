@@ -4,6 +4,7 @@ using CamCare.Application.Abstractions;
 using CamCare.Application.Common;
 using CamCare.Application.Features.Bookings;
 using CamCare.Application.Features.Marketplace;
+using CamCare.Application.Features.Chat;
 using CamCare.Application.Payments;
 using CamCare.Domain;
 using CamCare.Domain.Auth;
@@ -39,7 +40,13 @@ internal static class MarketplaceChecks
         ScheduleHandler Schedule(ICurrentUser u) => new(u, m, m, m, clock);
         DiscoveryHandler Discovery() => new(m, m.Providers, m, m, m, clock);
         RequestBookingHandler Request(ICurrentUser u) => new(u, m, m, m, m, m, clock);
-        BookingLifecycleHandler Life(ICurrentUser u) => new(u, m, m, m, m, m, m, m, clock);
+        // The chat parts (Phase 8.4 to 8.6) share these stand-ins with the booking steps, so quotation cards land in the same chats.
+        var chats = new MemChats(m);
+        var pushed = new FakeChatNotifier();
+        var files = new MemStorage();
+        var attachments = new MemAttachments();
+        var views = new MessageViewBuilder(attachments, files, m);
+        BookingLifecycleHandler Life(ICurrentUser u) => new(u, m, m, m, m, m, m, new BookingChatPoster(chats, pushed, views), m, clock);
 
         var tuesday = new DateOnly(2026, 12, 8);
         var monday = new DateOnly(2026, 12, 7);
@@ -270,6 +277,27 @@ internal static class MarketplaceChecks
         check("version 1 can no longer be accepted", () =>
             throws(() => _ = Life(Customer(customer)).DecideQuotationAsync(quoteReq.Id, v2.Versions[0].Id, QuotationDecision.Accept, ct).GetAwaiter().GetResult(), "quotation.not_pending"));
         var agreed = Life(Customer(customer)).DecideQuotationAsync(quoteReq.Id, v2.Versions[1].Id, QuotationDecision.Accept, ct).Result.Value!;
+
+        // ---- Quotation cards in the booking chat (Phase 8.6) ----
+        var quoteChat = chats.Conversations.Single(c => c.BookingId == quoteReq.Id);
+        var chatViews = views.BuildAsync(chats.Messages.Where(x => x.ConversationId == quoteChat.Id).OrderBy(x => x.SentAt).ThenBy(x => x.Kind).ToList(), ct).Result;
+        check("sending a quotation opened the booking chat and posted a card", () =>
+            chatViews.Count(x => x.Kind == MessageKind.Quotation) == 2 && chatViews.First(x => x.Kind == MessageKind.Quotation).SenderId == provider);
+        check("the cards show the versions as they are now: version 1 superseded, version 2 accepted", () =>
+        {
+            var cards = chatViews.Where(x => x.Kind == MessageKind.Quotation).Select(x => x.Quotation!).ToList();
+            return cards[0].VersionNo == 1 && cards[0].Status == QuotationStatus.Superseded && cards[0].Total == 85m
+                && cards[1].VersionNo == 2 && cards[1].Status == QuotationStatus.Accepted && cards[1].Total == 75m;
+        });
+        check("the card text works as a notification", () =>
+            chatViews.Where(x => x.Kind == MessageKind.Quotation).Select(x => x.Body).SequenceEqual(["Quotation: $85.00", "Revised quotation (version 2): $75.00"]));
+        check("the customer's decisions appear as notes in their name", () =>
+            chatViews.Where(x => x.Kind == MessageKind.System).Select(x => (x.SenderId, x.Body)).SequenceEqual([
+                (customer, "Asked for a new price (version 1)."), (customer, "Accepted the quotation (version 2).")]));
+        check("each card and note was pushed live to both people", () =>
+            pushed.Messages.Count == 4 && pushed.Messages.All(x => x.Users.Order().SequenceEqual(new[] { customer, provider }.Order())));
+        check("a refused quotation step posts nothing", () =>
+            Life(Provider(provider)).DecideQuotationAsync(quoteReq.Id, v2.Versions[1].Id, QuotationDecision.Accept, ct).Result.IsSuccess == false && pushed.Messages.Count == 4);
         check("accepting version 2 sets the price, the job time from the quotation, and waits for payment", () =>
             agreed.Status == BookingStatus.PaymentPending && agreed.Total == 75m && agreed.ScheduledStart == jobSlot.Start);
         check("the AC category's 10% override applies to the quoted job: 7.50", () =>
@@ -302,7 +330,7 @@ internal static class MarketplaceChecks
             Request(Customer(customer)).HandleAsync(Book(clean.Id, Local(tuesday, 11, 0, 60)), ct).Result.Failure?.Code == "service.inactive");
 
         // ---- Chat (Phase 8.4) ----
-        ChatChecks.Run(check, m, clock, customer: customer, stranger: stranger, provider: provider, unverifiedProvider: otherProvider,
+        ChatChecks.Run(check, m, chats, pushed, files, attachments, views, clock, customer: customer, stranger: stranger, provider: provider, unverifiedProvider: otherProvider,
             paidBooking: second.Id, endedBooking: bookingId);
     }
 }
@@ -409,6 +437,9 @@ internal sealed class MemMarket : ICatalogRepository, IScheduleRepository, IBook
     // Quotations
     public Task<Quotation?> FindByBookingAsync(Guid bookingId, CancellationToken ct) => Task.FromResult(Quotations.FirstOrDefault(q => q.BookingId == bookingId));
     Task IQuotationRepository.AddAsync(Quotation quotation, CancellationToken ct) { Quotations.Add(quotation); return Task.CompletedTask; }
+
+    public Task<IReadOnlyList<QuotationVersion>> FindVersionsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<QuotationVersion>>(Quotations.SelectMany(q => q.Versions).Where(v => ids.Contains(v.Id)).ToList());
 
     // Commission: the category override, else 12%.
     public Task<decimal> GetRateAsync(Guid providerId, Guid categoryId, DateTimeOffset now, CancellationToken ct) =>

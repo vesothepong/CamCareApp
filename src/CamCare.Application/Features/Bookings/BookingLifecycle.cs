@@ -1,6 +1,7 @@
 using CamCare.Application.Abstractions;
 using CamCare.Application.Common;
 using CamCare.Application.Features.Marketplace;
+using CamCare.Application.Features.Chat;
 using CamCare.Domain;
 using CamCare.Domain.Bookings;
 using CamCare.Domain.Common;
@@ -26,6 +27,7 @@ public sealed class BookingLifecycleHandler(
     IProviderDirectory directory,
     ICommissionRates commissions,
     IAuditLog audit,
+    BookingChatPoster chat,
     IUnitOfWork unitOfWork,
     IClock clock)
 {
@@ -122,12 +124,21 @@ public sealed class BookingLifecycleHandler(
             }
 
             var lines = command.Lines.Select(l => new QuotationLine(l.Kind, l.Description, l.Quantity, new Money(l.UnitPrice, booking.Currency))).ToList();
-            quotation.AddVersion(lines, command.ValidUntil, command.Note, now, new TimeRange(command.ProposedStart, command.ProposedEnd));
+            var version = quotation.AddVersion(lines, command.ValidUntil, command.Note, now, new TimeRange(command.ProposedStart, command.ProposedEnd));
             booking.MarkQuoted(now);
+
+            // The card goes into the booking chat in the same save, so the quotation and its card exist together.
+            await chat.CardAsync(booking, version, now, cancellationToken);
             result = quotation;
         }, cancellationToken);
 
-        return outcome.IsSuccess ? Result.Ok(QuotationView.From(result!)) : Guard.Fail<QuotationView>(outcome.Failure!);
+        if (!outcome.IsSuccess)
+        {
+            return Guard.Fail<QuotationView>(outcome.Failure!);
+        }
+
+        await chat.PublishAsync(cancellationToken);
+        return Result.Ok(QuotationView.From(result!));
     }
 
     public Task<Result<BookingView>> StartAsync(Guid bookingId, CancellationToken cancellationToken) =>
@@ -171,7 +182,9 @@ public sealed class BookingLifecycleHandler(
         }
 
         var now = clock.UtcNow;
+        var decided = quotation.Versions.FirstOrDefault(v => v.Id == versionId);
         string action;
+        string note;
         switch (decision)
         {
             case QuotationDecision.Accept:
@@ -181,20 +194,25 @@ public sealed class BookingLifecycleHandler(
                 var rate = await commissions.GetRateAsync(booking.ProviderId, service.CategoryId, now, cancellationToken);
                 booking.AgreePrice(version.Total, rate, version.Id, version.ProposedSlot, now);
                 action = "quotation.accepted";
+                note = $"Accepted the quotation (version {version.VersionNo}).";
                 break;
             case QuotationDecision.RequestRevision:
                 quotation.RequestRevision(versionId);
                 action = "quotation.revision_requested";
+                note = $"Asked for a new price (version {decided?.VersionNo}).";
                 break;
             default:
                 quotation.Reject(versionId);
                 booking.RejectQuotation(now);
                 action = "quotation.rejected";
+                note = $"Declined the quotation (version {decided?.VersionNo}).";
                 break;
         }
 
+        await chat.NoteAsync(booking, customerId, note, versionId, now, cancellationToken);
         await audit.RecordAsync(customerId, action, "booking", booking.Id, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
+        await chat.PublishAsync(cancellationToken);
         return Result.Ok(BookingView.For(booking, customerId));
     }
 

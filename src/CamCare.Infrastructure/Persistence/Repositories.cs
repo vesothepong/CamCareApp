@@ -169,6 +169,9 @@ internal sealed class QuotationRepository(AppDbContext db) : IQuotationRepositor
             .FirstOrDefaultAsync(q => q.BookingId == bookingId, cancellationToken);
 
     public async Task AddAsync(Quotation quotation, CancellationToken cancellationToken) => await db.Quotations.AddAsync(quotation, cancellationToken);
+
+    public async Task<IReadOnlyList<QuotationVersion>> FindVersionsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
+        await db.Set<QuotationVersion>().AsNoTracking().Where(v => ids.Contains(v.Id)).ToListAsync(cancellationToken);
 }
 
 /// <summary>Finds the commission in force: the newest rule that has started, for the provider, then the category, then everyone.</summary>

@@ -83,6 +83,37 @@ public sealed class Conversation : Entity
         return Message.Create(Id, senderId, MessageKind.Photo, text, now, photo.Id);
     }
 
+    /// <summary>
+    /// A quotation card: posted by the provider when they send or revise a quotation. The apps show the version's
+    /// current total and status from <see cref="Message.QuotationVersionId"/>; the body is the text for notifications.
+    /// </summary>
+    public Message WriteQuotationCard(Guid providerId, Guid versionId, int versionNo, decimal total, string currency, DateTimeOffset now)
+    {
+        if (BookingId is null || providerId != ProviderId)
+        {
+            throw new DomainException("chat.quotation_card", "Only the provider posts quotation cards, and only in a booking chat.");
+        }
+
+        var body = versionNo == 1 ? $"Quotation: {Money(total, currency)}" : $"Revised quotation (version {versionNo}): {Money(total, currency)}";
+        return Message.Create(Id, providerId, MessageKind.Quotation, body, now, quotationVersionId: versionId);
+    }
+
+    /// <summary>A short note about what happened (for example "Accepted the quotation"), written in the name of the person who did it.</summary>
+    public Message WriteNote(Guid actorId, string text, Guid? versionId, DateTimeOffset now)
+    {
+        if (!IsParticipant(actorId))
+        {
+            throw new DomainException("chat.not_participant", "Only the customer and the provider can write in this chat.");
+        }
+
+        return Message.Create(Id, actorId, MessageKind.System, text, now, quotationVersionId: versionId);
+    }
+
+    private static string Money(decimal amount, string currency) =>
+        currency == "USD"
+            ? "$" + amount.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)
+            : amount.ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " " + currency;
+
     /// <summary>A booking chat closes for new messages when the booking ended without a job; reading stays possible.</summary>
     public static bool BookingAllowsChat(BookingStatus status) =>
         status is not (BookingStatus.Cancelled or BookingStatus.Declined or BookingStatus.Expired or BookingStatus.Rejected);

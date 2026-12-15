@@ -4,6 +4,7 @@ using CamCare.Application.Abstractions;
 using CamCare.Domain.Auth;
 using CamCare.Domain.Bookings;
 using CamCare.Domain.Messaging;
+using CamCare.Domain.Quotations;
 
 namespace CamCare.Infrastructure.Persistence;
 
@@ -34,6 +35,7 @@ internal sealed class MessageConfiguration : IEntityTypeConfiguration<Message>
         builder.Property(x => x.Kind).HasColumnName("kind");
         builder.Property(x => x.Body).HasColumnName("body");
         builder.Property(x => x.AttachmentId).HasColumnName("attachment_id");
+        builder.Property(x => x.QuotationVersionId).HasColumnName("quotation_version_id");
         builder.Property(x => x.SentAt).HasColumnName("sent_at");
         builder.Property(x => x.ReadAt).HasColumnName("read_at");
 
@@ -43,6 +45,9 @@ internal sealed class MessageConfiguration : IEntityTypeConfiguration<Message>
 
         // Declared so EF writes a photo's attachment row before the message that points to it.
         builder.HasOne<Attachment>().WithMany().HasForeignKey(x => x.AttachmentId).OnDelete(DeleteBehavior.NoAction);
+
+        // Declared so EF writes a new quotation version before the card that points to it.
+        builder.HasOne<QuotationVersion>().WithMany().HasForeignKey(x => x.QuotationVersionId).OnDelete(DeleteBehavior.NoAction);
     }
 }
 
