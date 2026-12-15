@@ -87,6 +87,10 @@ public sealed class Payment : Entity
         Status = PaymentStatus.Succeeded;
     }
 
+    /// <summary>True if a transfer of this amount and currency pays this payment exactly.</summary>
+    public bool Matches(decimal paidAmount, string? paidCurrency) =>
+        paidAmount == Amount && string.Equals(paidCurrency, Currency, StringComparison.Ordinal);
+
     /// <summary>The code expired, or the booking ended, before any transfer arrived.</summary>
     public void Fail()
     {

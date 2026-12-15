@@ -38,6 +38,7 @@ services:
       Seed__AdminPassword: ${SEED_ADMIN_PASSWORD:-}
       Api__AllowedOrigins__0: http://localhost:5173
       Payments__Khqr__BakongAccountId: ${BAKONG_ACCOUNT_ID:-}
+      Payments__Bakong__Token: ${BAKONG_TOKEN:-}
     volumes:
       - apikeys:/keys
     ports:

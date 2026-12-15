@@ -1,0 +1,96 @@
+using CamCare.Application.Abstractions;
+using CamCare.Domain;
+using CamCare.Domain.Bookings;
+using CamCare.Domain.Payments;
+
+namespace CamCare.Application.Payments;
+
+public enum ConfirmOutcome { StillPending, Paid, Expired, Rejected, PaidAfterBookingEnded }
+
+/// <summary>
+/// Asks the gateway about one pending payment and applies the answer. Used when the app asks for a payment,
+/// and by the background checker for payments nobody is looking at.
+/// </summary>
+public sealed class PaymentConfirmer(
+    IKhqrGateway gateway,
+    IPaymentRepository payments,
+    KhqrMerchant merchant,
+    IAuditLog audit,
+    IUnitOfWork unitOfWork,
+    IClock clock)
+{
+    public async Task<ConfirmOutcome> ConfirmAsync(Payment payment, Booking booking, CancellationToken cancellationToken)
+    {
+        if (payment.Status != PaymentStatus.Pending || payment.QrMd5 is null)
+        {
+            return ConfirmOutcome.StillPending;
+        }
+
+        // The gateway is asked even after the code expired: a transfer made just before the end still counts.
+        var check = await gateway.CheckAsync(payment.QrMd5, cancellationToken);
+        var now = clock.UtcNow;
+
+        if (!check.Paid)
+        {
+            if (payment.IsOpen(now))
+            {
+                return ConfirmOutcome.StillPending;
+            }
+
+            payment.Fail();
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+            return ConfirmOutcome.Expired;
+        }
+
+        var reference = string.IsNullOrWhiteSpace(check.TransactionRef) ? "md5:" + payment.QrMd5 : check.TransactionRef;
+        await payments.AddEventAsync(PaymentEvent.Record(payment.Id, $"{payment.Gateway}:{reference}", check.RawJson ?? "{}", now), cancellationToken);
+
+        // Money arrived but not as asked (other amount, other currency, or another account). It never pays the booking:
+        // the payment fails and staff refund the transfer. The customer can make a new code while the booking still waits.
+        var toOtherAccount = check.ToAccount is { Length: > 0 } to && !string.Equals(to, merchant.BakongAccountId, StringComparison.OrdinalIgnoreCase);
+        if (!payment.Matches(check.Amount ?? 0m, check.Currency) || toOtherAccount)
+        {
+            payment.Fail();
+            await audit.RecordAsync(null, "payment.rejected_needs_refund", "payment", payment.Id, cancellationToken);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+            return ConfirmOutcome.Rejected;
+        }
+
+        payment.Succeed(reference, check.Amount!.Value, check.Currency!, now);
+
+        // The database lets a booking become paid only once a succeeded payment is saved,
+        // so the payment is written first, then the booking and the ledger, in one transaction.
+        await unitOfWork.CheckpointAsync(cancellationToken);
+
+        if (booking.Status != BookingStatus.PaymentPending)
+        {
+            // The booking expired or was cancelled before the transfer was seen. Keep the money on record for a refund.
+            await audit.RecordAsync(null, "payment.after_booking_ended_needs_refund", "payment", payment.Id, cancellationToken);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+            return ConfirmOutcome.PaidAfterBookingEnded;
+        }
+
+        booking.MarkPaid(hasSucceededPayment: true, now);
+        await payments.AddLedgerEntriesAsync(LedgerEntry.ForBookingPayment(payment, booking.ProviderId, booking.CommissionAmount ?? 0m, now), cancellationToken);
+        await audit.RecordAsync(null, "payment.succeeded", "payment", payment.Id, cancellationToken);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return ConfirmOutcome.Paid;
+    }
+}
+
+/// <summary>The background checker's job: every pending payment, oldest first, one at a time.</summary>
+public sealed class CheckPendingPaymentsHandler(IPaymentRepository payments, IBookingRepository bookings, PaymentConfirmer confirmer)
+{
+    public const int BatchSize = 50;
+
+    /// <summary>Ids of pending payments to check. Each is then confirmed on its own, so one failure never blocks the rest.</summary>
+    public async Task<IReadOnlyList<Guid>> ListAsync(CancellationToken cancellationToken) =>
+        (await payments.ListPendingAsync(BatchSize, cancellationToken)).Select(p => p.Id).ToList();
+
+    public async Task<ConfirmOutcome> ConfirmOneAsync(Guid paymentId, CancellationToken cancellationToken)
+    {
+        var payment = await payments.FindAsync(paymentId, cancellationToken);
+        var booking = payment is null ? null : await bookings.FindAsync(payment.BookingId, cancellationToken);
+        return payment is null || booking is null ? ConfirmOutcome.StillPending : await confirmer.ConfirmAsync(payment, booking, cancellationToken);
+    }
+}

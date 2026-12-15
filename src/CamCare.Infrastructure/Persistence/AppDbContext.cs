@@ -57,6 +57,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         modelBuilder.HasPostgresEnum<LineKind>("line_kind");
         modelBuilder.HasPostgresEnum<PaymentStatus>("payment_status");
         modelBuilder.HasPostgresEnum<PaymentMethod>("payment_method");
+        modelBuilder.HasPostgresEnum<LedgerAccount>("ledger_account");
+        modelBuilder.HasPostgresEnum<LedgerDirection>("ledger_direction");
+        modelBuilder.HasPostgresEnum<LedgerEntryType>("ledger_entry_type");
 
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
 

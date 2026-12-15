@@ -24,6 +24,8 @@ public static class ApplicationRegistration
         services.AddScoped<ScheduleHandler>();
         services.AddScoped<DiscoveryHandler>();
         services.AddScoped<PaymentHandler>();
+        services.AddScoped<PaymentConfirmer>();
+        services.AddScoped<CheckPendingPaymentsHandler>();
 
         services.AddScoped<RequestOtpHandler>();
         services.AddScoped<VerifyOtpHandler>();

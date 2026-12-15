@@ -25,9 +25,11 @@ public static class PaymentEndpoints
         // Development only: pretend the customer paid, so the flow can be tried without a bank. Never mapped in production.
         if (environment.IsDevelopment())
         {
-            v1.MapPost("/dev/payments/{id:guid}/simulate-paid", async (Guid id, IPaymentRepository payments, IPaymentSimulator? simulator, CancellationToken ct) =>
+            // The simulator is resolved by hand: with a real Bakong token it is not registered, and a missing service
+            // parameter would otherwise be read from the request body.
+            v1.MapPost("/dev/payments/{id:guid}/simulate-paid", async (Guid id, IPaymentRepository payments, IServiceProvider services, CancellationToken ct) =>
             {
-                if (simulator is null)
+                if (services.GetService<IPaymentSimulator>() is not { } simulator)
                 {
                     return Results.NotFound();
                 }

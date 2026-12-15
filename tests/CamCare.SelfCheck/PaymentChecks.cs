@@ -1,4 +1,7 @@
+using System.Net;
+using CamCare.Application.Abstractions;
 using CamCare.Application.Payments;
+using CamCare.Infrastructure.Payments;
 
 internal static class PaymentChecks
 {
@@ -58,5 +61,59 @@ internal static class PaymentChecks
         check("a merchant name over 25 characters is refused", () => throws(() => Khqr.Build(Request() with { MerchantName = new string('A', 26) }), "khqr.text"));
         check("a Khmer merchant name is refused in the English field", () => throws(() => Khqr.Build(Request() with { MerchantName = "ខេមឃែរ" }), "khqr.text"));
         check("an expiry before creation is refused", () => throws(() => Khqr.Build(Request() with { ExpiresAt = now }), "khqr.expiry"));
+
+        // ---- Bakong client ----
+        const string paidJson = """
+            {"responseCode":0,"responseMessage":"Getting transaction successfully.","errorCode":null,
+             "data":{"hash":"8465d722d7d5065f2886e2a8ac4dd7b4c19b5f2cd8b1e4a2b5c9f1e3d7a6b5c4","fromAccountId":"dara@aclb","toAccountId":"camcare@aclb",
+                     "currency":"USD","amount":25,"description":"","createdDateMs":1765790000000,"acknowledgedDateMs":1765790001000}}
+            """;
+        check("Bakong 'found' answer: paid, with hash, amount, currency and receiving account", () =>
+        {
+            var r = BakongKhqrGateway.Parse(paidJson);
+            return r.Paid && r.TransactionRef!.StartsWith("8465d722", StringComparison.Ordinal) && r.Amount == 25.00m
+                && r.Currency == "USD" && r.ToAccount == "camcare@aclb" && r.RawJson == paidJson;
+        });
+        check("Bakong amount 25.5 is read as 25.50", () =>
+            BakongKhqrGateway.Parse("""{"responseCode":0,"data":{"hash":"h","currency":"usd","amount":25.5}}""") is { Amount: 25.50m, Currency: "USD" });
+        check("Bakong errorCode 1 (not found) means not paid yet", () =>
+            !BakongKhqrGateway.Parse("""{"responseCode":1,"responseMessage":"Transaction could not be found. Please check and try again.","errorCode":1,"data":null}""").Paid);
+        check("any other Bakong error means 'could not tell', not 'unpaid'", () =>
+            Unavailable(() => BakongKhqrGateway.Parse("""{"responseCode":1,"responseMessage":"Unauthorized","errorCode":6,"data":null}""")));
+        check("an answer that is not JSON means 'could not tell'", () => Unavailable(() => BakongKhqrGateway.Parse("<html>blocked</html>")));
+
+        string? seenPath = null, seenAuth = null, seenBody = null;
+        var fake = new FakeHttp(async request =>
+        {
+            seenPath = request.Method + " " + request.RequestUri!.AbsolutePath;
+            seenAuth = request.Headers.Authorization?.ToString();
+            seenBody = await request.Content!.ReadAsStringAsync();
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(paidJson) };
+        });
+        var client = new BakongKhqrGateway(new HttpClient(fake) { BaseAddress = new Uri(BakongKhqrGateway.DefaultBaseUrl) }, "secret-token");
+        var md5 = new string('a', 32);
+        check("the client posts the MD5 to /v1/check_transaction_by_md5 with the bearer token", () =>
+            client.CheckAsync(md5, CancellationToken.None).Result.Paid
+            && seenPath == "POST /v1/check_transaction_by_md5" && seenAuth == "Bearer secret-token" && seenBody == "{\"md5\":\"" + md5 + "\"}");
+
+        BakongKhqrGateway Answering(HttpStatusCode status) =>
+            new(new HttpClient(new FakeHttp(_ => Task.FromResult(new HttpResponseMessage(status)))) { BaseAddress = new Uri(BakongKhqrGateway.DefaultBaseUrl) }, "t");
+        check("a refused token (401) is reported as 'Bakong unavailable', never as unpaid", () =>
+            Unavailable(() => Answering(HttpStatusCode.Unauthorized).CheckAsync(md5, CancellationToken.None).GetAwaiter().GetResult()));
+        check("a Bakong outage (503) is reported as 'Bakong unavailable'", () =>
+            Unavailable(() => Answering(HttpStatusCode.ServiceUnavailable).CheckAsync(md5, CancellationToken.None).GetAwaiter().GetResult()));
+        var offline = new BakongKhqrGateway(new HttpClient(new FakeHttp(_ => throw new HttpRequestException("no network"))) { BaseAddress = new Uri(BakongKhqrGateway.DefaultBaseUrl) }, "t");
+        check("no network is reported as 'Bakong unavailable'", () => Unavailable(() => offline.CheckAsync(md5, CancellationToken.None).GetAwaiter().GetResult()));
     }
+
+    private static bool Unavailable(Func<object> action)
+    {
+        try { action(); return false; }
+        catch (GatewayUnavailableException) { return true; }
+    }
+}
+
+internal sealed class FakeHttp(Func<HttpRequestMessage, Task<HttpResponseMessage>> answer) : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => answer(request);
 }

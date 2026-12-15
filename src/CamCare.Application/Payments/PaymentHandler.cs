@@ -29,7 +29,7 @@ public sealed class PaymentHandler(
     ICurrentUser user,
     IBookingRepository bookings,
     IPaymentRepository payments,
-    IKhqrGateway gateway,
+    PaymentConfirmer confirmer,
     KhqrMerchant merchant,
     IAuditLog audit,
     IUnitOfWork unitOfWork,
@@ -89,7 +89,9 @@ public sealed class PaymentHandler(
             booking.Currency,
             booking.Code,
             "CamCare",
-            "App",
+            // A short random reference in the terminal field makes every code (and so its MD5) unique,
+            // even two codes for the same booking made in the same millisecond.
+            Guid.NewGuid().ToString("N")[..8].ToUpperInvariant(),
             now,
             expiresAt));
 
@@ -117,50 +119,17 @@ public sealed class PaymentHandler(
 
         if (payment.Status == PaymentStatus.Pending)
         {
-            await ConfirmAsync(payment, booking, cancellationToken);
+            try
+            {
+                await confirmer.ConfirmAsync(payment, booking, cancellationToken);
+            }
+            catch (GatewayUnavailableException)
+            {
+                // Bakong did not answer. Show the payment as it is; the app asks again in a few seconds.
+            }
         }
 
         return Result.Ok(View(payment, booking));
-    }
-
-    /// <summary>
-    /// Asks Bakong about one pending payment and applies the answer: paid moves the booking to paid; an expired code is closed.
-    /// Returns true if anything changed. Used by <see cref="GetAsync"/> and by the background checker.
-    /// </summary>
-    public async Task<bool> ConfirmAsync(Payment payment, Booking booking, CancellationToken cancellationToken)
-    {
-        if (payment.Status != PaymentStatus.Pending || payment.QrMd5 is null)
-        {
-            return false;
-        }
-
-        var now = clock.UtcNow;
-        var check = await gateway.CheckAsync(payment.QrMd5, cancellationToken);
-        if (check.Paid)
-        {
-            payment.Succeed(check.TransactionRef ?? string.Empty, check.Amount ?? 0m, check.Currency ?? string.Empty, now);
-
-            // The database allows a booking to become paid only once a succeeded payment exists,
-            // so the payment is written first, then the booking, in one transaction.
-            await unitOfWork.CheckpointAsync(cancellationToken);
-            if (booking.Status == BookingStatus.PaymentPending)
-            {
-                booking.MarkPaid(hasSucceededPayment: true, now);
-            }
-
-            await audit.RecordAsync(null, "payment.succeeded", "payment", payment.Id, cancellationToken);
-            await unitOfWork.SaveChangesAsync(cancellationToken);
-            return true;
-        }
-
-        if (!payment.IsOpen(now))
-        {
-            payment.Fail();
-            await unitOfWork.SaveChangesAsync(cancellationToken);
-            return true;
-        }
-
-        return false;
     }
 
     private static PaymentView View(Payment p, Booking b) =>

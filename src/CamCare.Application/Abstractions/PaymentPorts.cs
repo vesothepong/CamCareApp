@@ -13,10 +13,23 @@ public interface IPaymentRepository
 
     /// <summary>Pending payments, oldest first, so the checker can ask the gateway about them.</summary>
     Task<IReadOnlyList<Payment>> ListPendingAsync(int limit, CancellationToken cancellationToken);
+
+    Task AddEventAsync(PaymentEvent paymentEvent, CancellationToken cancellationToken);
+
+    Task AddLedgerEntriesAsync(IEnumerable<LedgerEntry> entries, CancellationToken cancellationToken);
 }
 
-/// <summary>What the gateway knows about one KHQR code.</summary>
-public sealed record GatewayCheck(bool Paid, string? TransactionRef, decimal? Amount, string? Currency);
+/// <summary>
+/// What the gateway knows about one KHQR code. For a paid code: the gateway's transaction reference, the amount and currency
+/// that arrived, the account it was paid to, and the raw answer (kept in payment_events).
+/// </summary>
+public sealed record GatewayCheck(bool Paid, string? TransactionRef, decimal? Amount, string? Currency, string? ToAccount = null, string? RawJson = null)
+{
+    public static readonly GatewayCheck NotPaid = new(false, null, null, null);
+}
+
+/// <summary>The gateway could not answer (network, expired token, outage). The payment stays pending and is asked again later.</summary>
+public sealed class GatewayUnavailableException(string message, Exception? inner = null) : Exception(message, inner);
 
 /// <summary>Asks the payment network whether a KHQR code was paid. Implemented by the Bakong client.</summary>
 public interface IKhqrGateway

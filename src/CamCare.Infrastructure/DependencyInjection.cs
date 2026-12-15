@@ -39,6 +39,9 @@ public static class DependencyInjection
         dataSourceBuilder.MapEnum<LineKind>("line_kind");
         dataSourceBuilder.MapEnum<PaymentStatus>("payment_status");
         dataSourceBuilder.MapEnum<PaymentMethod>("payment_method");
+        dataSourceBuilder.MapEnum<LedgerAccount>("ledger_account");
+        dataSourceBuilder.MapEnum<LedgerDirection>("ledger_direction");
+        dataSourceBuilder.MapEnum<LedgerEntryType>("ledger_entry_type");
         services.AddSingleton(dataSourceBuilder.Build());
 
         services.AddScoped<SessionUserInterceptor>();
@@ -55,7 +58,10 @@ public static class DependencyInjection
                 .MapEnum<QuotationStatus>("quotation_status")
                 .MapEnum<LineKind>("line_kind")
                 .MapEnum<PaymentStatus>("payment_status")
-                .MapEnum<PaymentMethod>("payment_method"))
+                .MapEnum<PaymentMethod>("payment_method")
+                .MapEnum<LedgerAccount>("ledger_account")
+                .MapEnum<LedgerDirection>("ledger_direction")
+                .MapEnum<LedgerEntryType>("ledger_entry_type"))
             .AddInterceptors(provider.GetRequiredService<SessionUserInterceptor>()));
 
         services.AddScoped<IBookingRepository, BookingRepository>();
@@ -90,16 +96,24 @@ public static class DependencyInjection
             khqr["MerchantName"] is { Length: > 0 } name ? name : "CamCare",
             khqr["MerchantCity"] is { Length: > 0 } city ? city : "Phnom Penh"));
 
-        if (environment.IsDevelopment())
+        // With a Bakong token, payments are checked with the real Bakong API. Without one, Development uses the simulator
+        // (nothing real is paid; see the dev-only "simulate paid" route) and any other environment refuses to start.
+        var bakongToken = configuration["Payments:Bakong:Token"];
+        if (!string.IsNullOrWhiteSpace(bakongToken))
         {
-            // Until step 8.3 adds the real Bakong client, development confirms payments with the simulator.
+            var baseUrl = configuration["Payments:Bakong:BaseUrl"] is { Length: > 0 } url ? url : BakongKhqrGateway.DefaultBaseUrl;
+            var bakongHttp = new HttpClient { BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/"), Timeout = TimeSpan.FromSeconds(10) };
+            services.AddSingleton<IKhqrGateway>(new BakongKhqrGateway(bakongHttp, bakongToken));
+        }
+        else if (environment.IsDevelopment())
+        {
             services.AddSingleton<SimulatedKhqrGateway>();
             services.AddSingleton<IKhqrGateway>(sp => sp.GetRequiredService<SimulatedKhqrGateway>());
             services.AddSingleton<IPaymentSimulator>(sp => sp.GetRequiredService<SimulatedKhqrGateway>());
         }
         else
         {
-            throw new InvalidOperationException("No Bakong gateway is configured. KHQR payments outside Development need the Bakong client (Phase 8.3).");
+            throw new InvalidOperationException("Payments:Bakong:Token is not set. Set BAKONG_TOKEN (from the Bakong developer portal) in the environment.");
         }
 
         // ----- Security -----
@@ -146,6 +160,12 @@ public static class DependencyInjection
         if (configuration.GetValue("Jobs:BookingTimeouts", true))
         {
             services.AddHostedService<BookingTimeoutWorker>();
+        }
+
+        // Confirms pending KHQR payments every 10 seconds. Set Jobs:PaymentChecks to false on extra servers if you want only one to run it.
+        if (configuration.GetValue("Jobs:PaymentChecks", true))
+        {
+            services.AddHostedService<PaymentCheckWorker>();
         }
         services.AddHealthChecks().AddDbContextCheck<AppDbContext>("database");
         return services;

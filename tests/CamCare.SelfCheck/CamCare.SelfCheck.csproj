@@ -6,5 +6,7 @@
     <ProjectReference Include="..\..\src\CamCare.Application\CamCare.Application.csproj" />
     <!-- The security helpers use only the .NET library, so they are compiled and tested here without the data layer. -->
     <Compile Include="..\..\src\CamCare.Infrastructure\Security\*.cs" LinkBase="Security" />
+    <!-- The Bakong client uses only the .NET library too, so it is tested here against fake Bakong answers. -->
+    <Compile Include="..\..\src\CamCare.Infrastructure\Payments\BakongKhqrGateway.cs" LinkBase="Payments" />
   </ItemGroup>
 </Project>

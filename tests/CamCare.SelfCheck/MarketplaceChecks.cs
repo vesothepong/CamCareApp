@@ -158,7 +158,9 @@ internal static class MarketplaceChecks
         Life(Provider(provider)).AcceptAsync(second.Id, ct).Wait();
         var gateway = new FakeKhqrGateway();
         var payments = new MemPayments(m);
-        PaymentHandler Pay(ICurrentUser u) => new(u, m, payments, gateway, new KhqrMerchant("camcare@devb", "CamCare", "Phnom Penh"), m, m, clock);
+        var merchant = new KhqrMerchant("camcare@devb", "CamCare", "Phnom Penh");
+        var confirmer = new PaymentConfirmer(gateway, payments, merchant, m, m, clock);
+        PaymentHandler Pay(ICurrentUser u) => new(u, m, payments, confirmer, merchant, m, m, clock);
         var due = m.Bookings.Single(b => b.Id == second.Id);
 
         check("the provider cannot start a payment", () => Pay(Provider(provider)).StartKhqrAsync(second.Id, ct).Result.Failure?.Code == "payment.customer_only");
@@ -176,25 +178,56 @@ internal static class MarketplaceChecks
             Pay(Customer(customer)).StartKhqrAsync(second.Id, ct).Result.Value!.Id == firstCode.Id && payments.Count == 1);
         check("before the transfer the payment stays pending", () =>
             Pay(Customer(customer)).GetAsync(firstCode.Id, ct).Result.Value!.Status == PaymentStatus.Pending);
+        gateway.Down = true;
+        check("when Bakong does not answer, the payment simply stays pending", () =>
+            Pay(Customer(customer)).GetAsync(firstCode.Id, ct).Result.Value!.Status == PaymentStatus.Pending);
+        gateway.Down = false;
         check("the provider can see the payment of their booking", () =>
             Pay(Provider(provider)).GetAsync(firstCode.Id, ct).Result.Value!.Qr is not null);
         check("a stranger cannot see the payment", () => Pay(Customer(stranger)).GetAsync(firstCode.Id, ct).Result.Failure?.Kind == ErrorKind.NotFound);
 
         clock.Advance(TimeSpan.FromMinutes(11));
         check("an unpaid code closes when it expires", () => Pay(Customer(customer)).GetAsync(firstCode.Id, ct).Result.Value!.Status == PaymentStatus.Failed);
-        var secondCode = Pay(Customer(customer)).StartKhqrAsync(second.Id, ct).Result.Value!;
+        var codeA = Pay(Customer(customer)).StartKhqrAsync(second.Id, ct).Result.Value!;
         check("a new code stops 2 minutes before the 15-minute hold ends", () =>
-            secondCode.Id != firstCode.Id && secondCode.ExpiresAt == due.StatusChangedAt.AddMinutes(13) && secondCode.Md5 != firstCode.Md5);
+            codeA.Id != firstCode.Id && codeA.ExpiresAt == due.StatusChangedAt.AddMinutes(13) && codeA.Md5 != firstCode.Md5);
 
-        gateway.Report(secondCode.Md5!, due.Total!.Value - 1m, "USD");
-        check("a transfer of the wrong amount does not pay the booking", () =>
-            throws(() => _ = Pay(Customer(customer)).GetAsync(secondCode.Id, ct).GetAwaiter().GetResult(), "payment.mismatch") && due.Status == BookingStatus.PaymentPending);
-        gateway.Report(secondCode.Md5!, due.Total!.Value, "USD");
-        var paid = Pay(Customer(customer)).GetAsync(secondCode.Id, ct).Result.Value!;
-        check("the transfer marks the payment succeeded and the booking paid", () =>
-            paid.Status == PaymentStatus.Succeeded && paid.BookingStatus == BookingStatus.Paid && paid.PaidAt == clock.UtcNow && due.Status == BookingStatus.Paid);
-        check("a paid payment no longer shows the code", () => paid.Qr is null);
+        // A transfer of the wrong amount: the payment fails (staff refund it), the booking still waits, a new code can be made.
+        gateway.Report(codeA.Md5!, due.Total!.Value - 1m, "USD");
+        var wrong = Pay(Customer(customer)).GetAsync(codeA.Id, ct).Result.Value!;
+        check("a transfer of the wrong amount never pays the booking: payment failed, booking still waits", () =>
+            wrong.Status == PaymentStatus.Failed && due.Status == BookingStatus.PaymentPending && payments.Events.Count == 1 && payments.Ledger.Count == 0);
+
+        var codeB = Pay(Customer(customer)).StartKhqrAsync(second.Id, ct).Result.Value!;
+        gateway.Report(codeB.Md5!, due.Total!.Value, "USD", toAccount: "someone@else");
+        check("a transfer to another Bakong account never pays the booking", () =>
+            Pay(Customer(customer)).GetAsync(codeB.Id, ct).Result.Value!.Status == PaymentStatus.Failed && due.Status == BookingStatus.PaymentPending);
+
+        var lastCode = Pay(Customer(customer)).StartKhqrAsync(second.Id, ct).Result.Value!;
+
+        // The customer pays and closes the app: the background checker finds the transfer.
+        gateway.Report(lastCode.Md5!, due.Total!.Value, "USD", toAccount: "CAMCARE@devb");
+        var checker = new CheckPendingPaymentsHandler(payments, m, confirmer);
+        check("the background checker lists the pending payment", () => checker.ListAsync(ct).Result.SequenceEqual([lastCode.Id]));
+        check("the background checker confirms it: payment succeeded, booking paid", () =>
+            checker.ConfirmOneAsync(lastCode.Id, ct).Result == ConfirmOutcome.Paid && due.Status == BookingStatus.Paid);
+        var paid = Pay(Customer(customer)).GetAsync(lastCode.Id, ct).Result.Value!;
+        check("the app then sees it paid, with the time, and the code is hidden", () =>
+            paid.Status == PaymentStatus.Succeeded && paid.BookingStatus == BookingStatus.Paid && paid.PaidAt == clock.UtcNow && paid.Qr is null);
+        check("the gateway's answer is kept once per transfer", () => payments.Events.Count == 3 && payments.Events.Last().GatewayEventId == "bakong:hash-" + lastCode.Md5![..8]);
+        check("the ledger has three lines that balance: received = provider earnings + commission", () =>
+        {
+            var lines = payments.Ledger.Where(l => l.PaymentId == lastCode.Id).ToList();
+            var debit = lines.Where(l => l.Direction == LedgerDirection.Debit).Sum(l => l.Amount);
+            var credit = lines.Where(l => l.Direction == LedgerDirection.Credit).Sum(l => l.Amount);
+            var earning = lines.Single(l => l.EntryType == LedgerEntryType.ProviderEarning);
+            var commission = lines.Single(l => l.EntryType == LedgerEntryType.PlatformCommission);
+            return lines.Count == 3 && debit == due.Total && credit == due.Total
+                && earning.AccountId == provider && earning.Amount == due.Total - due.CommissionAmount
+                && commission.Amount == due.CommissionAmount && lines.All(l => l.BookingId == due.Id);
+        });
         check("a paid booking gets no new code", () => Pay(Customer(customer)).StartKhqrAsync(second.Id, ct).Result.Failure?.Code == "payment.not_due");
+        check("nothing is left for the background checker", () => checker.ListAsync(ct).Result.Count == 0);
         check("the booking code was saved after the payment, as the database requires", () => m.SaveChangesAsync(ct).IsCompletedSuccessfully);
         check("a paid booking cannot be cancelled by the customer here", () =>
             throws(() => _ = Life(Customer(customer)).CancelAsync(second.Id, "Changed plans", ct).GetAwaiter().GetResult(), "booking.cancel_after_payment"));
@@ -428,15 +461,37 @@ internal sealed class FakeKhqrGateway : IKhqrGateway
 {
     private readonly Dictionary<string, GatewayCheck> _reports = new(StringComparer.Ordinal);
 
-    public void Report(string md5, decimal amount, string currency) => _reports[md5] = new GatewayCheck(true, "hash-" + md5[..8], amount, currency);
+    public bool Down { get; set; }
+
+    public void Report(string md5, decimal amount, string currency, string? toAccount = null) =>
+        _reports[md5] = new GatewayCheck(true, "hash-" + md5[..8], amount, currency, toAccount, "{\"responseCode\":0}");
 
     public Task<GatewayCheck> CheckAsync(string md5, CancellationToken cancellationToken) =>
-        Task.FromResult(_reports.TryGetValue(md5, out var r) ? r : new GatewayCheck(false, null, null, null));
+        Down ? throw new GatewayUnavailableException("test: Bakong is down")
+             : Task.FromResult(_reports.TryGetValue(md5, out var r) ? r : GatewayCheck.NotPaid);
 }
 
 internal sealed class MemPayments(MemMarket market) : IPaymentRepository
 {
     public int Count => market.Payments.Count;
+
+    public List<PaymentEvent> Events { get; } = [];
+
+    public List<LedgerEntry> Ledger { get; } = [];
+
+    public Task AddEventAsync(PaymentEvent paymentEvent, CancellationToken cancellationToken)
+    {
+        // Like the unique gateway_event_id column.
+        if (Events.Any(e => e.GatewayEventId == paymentEvent.GatewayEventId))
+        {
+            throw new DomainException("data.duplicate", "payment event recorded twice (database rule, emulated)");
+        }
+
+        Events.Add(paymentEvent);
+        return Task.CompletedTask;
+    }
+
+    public Task AddLedgerEntriesAsync(IEnumerable<LedgerEntry> entries, CancellationToken cancellationToken) { Ledger.AddRange(entries); return Task.CompletedTask; }
 
     public Task AddAsync(Payment payment, CancellationToken cancellationToken) { market.Payments.Add(payment); return Task.CompletedTask; }
 

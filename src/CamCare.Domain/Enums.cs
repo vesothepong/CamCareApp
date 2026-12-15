@@ -41,3 +41,9 @@ public enum BookingStatus
 public enum PaymentStatus { Pending, Succeeded, Failed, Refunded, PartiallyRefunded }
 
 public enum PaymentMethod { Khqr, Card }
+
+public enum LedgerAccount { Customer, Platform, Provider, Gateway }
+
+public enum LedgerDirection { Debit, Credit }
+
+public enum LedgerEntryType { CustomerPayment, PlatformCommission, ProviderEarning, GatewayFee, Refund, Payout }

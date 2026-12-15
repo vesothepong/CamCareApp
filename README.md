@@ -110,13 +110,21 @@ Rules: a code is for the exact booking total and lasts 10 minutes. Codes stop 2 
 
 **Development:** nothing real is paid. After step 1, pretend the transfer arrived with `POST /api/v1/dev/payments/{paymentId}/simulate-paid` (Development only; the try-out does this in step 11). Set `BAKONG_ACCOUNT_ID` in `.env` to print your own account into the codes; otherwise a placeholder is used.
 
-**Not yet (Phase 8.3):** the real Bakong check, a background checker for payments nobody is looking at, and the ledger entries for commission and provider earnings. Outside Development the API refuses to start until the Bakong client is added.
+**Confirming payments (Phase 8.3):** each `GET /payments/{id}` asks Bakong, and a background job asks every 10 seconds about every pending payment, so a booking becomes paid even if the customer closed the app. When Bakong does not answer, the payment simply stays pending and is asked again later. A transfer that arrives with another amount, another currency or to another account never pays the booking: the payment fails, the audit log records `payment.rejected_needs_refund`, and the customer can make a new code. A transfer seen after the booking already ended is kept and logged as `payment.after_booking_ended_needs_refund`. Refunds themselves come later.
+
+**Money record:** each paid booking writes three ledger lines that balance: the total received (gateway, debit) = provider earnings (credit) + platform commission (credit). Bakong's answer is kept in `payment_events`.
+
+**Going live with Bakong:**
+1. Register on the Bakong Open API developer portal of the National Bank of Cambodia and get a token. Tokens expire: renew it in time, or payments stay pending (the API logs "Payment checks paused").
+2. In `.env` set `BAKONG_ACCOUNT_ID` (the account that receives the money, for example yourname@aclb) and `BAKONG_TOKEN`.
+3. Restart. With a token, the real Bakong check replaces the simulator (also in Development), and the "simulate paid" route stops working. Bakong may refuse calls from servers outside Cambodia, so host the API in Cambodia or check this with your bank.
+4. Before opening to customers, make one small real payment (for example a test service priced at $0.10) and check it ends as paid.
 
 ## What has been verified, and what has not
 
 The build environment had no access to NuGet.
 
-- **Compiled and tested:** Domain, Application, the security helpers and SelfCheck: 179 checks pass (Phase 8 adds KHQR codes and the payment flow; Phase 7 adds category admin, services, schedules, availability, the whole booking lifecycle with both price paths, quotation versions, commission and time limits).
+- **Compiled and tested:** Domain, Application, the security helpers and SelfCheck: 194 checks pass (Phase 8 adds KHQR codes, the payment flow, the Bakong client against fake Bakong answers, the background checker and the ledger; Phase 7 adds category admin, services, schedules, availability, the whole booking lifecycle with both price paths, quotation versions, commission and time limits).
 - **Run over real HTTP**, with in-memory stand-ins for the database and JWT: the API layer. Phases 7 and 8 have 54 end-to-end checks (`tests/ApiHarness/e2e.py`), Phase 6 had 45 for sign-in.
 - **The database** (schema plus migrations 002 to 005) passes 72 rule tests, 17 search tests, 5 customer-profile tests and 16 payment tests on PostgreSQL 16. The two hand-written SQL queries in `Repositories.cs` (commission and search) were run against it too.
 - **Written but not compiled here:** `CamCare.Infrastructure` (EF Core mappings and repositories, the JWT issuer, authenticator encryption, the admin seeder, the timeout job), `JwtAuthExtensions.cs` and `OpenApiExtensions.cs`. Build on your Mac first: if anything fails, it will be here. Their warnings-as-errors setting is off.
