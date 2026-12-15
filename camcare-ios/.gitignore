@@ -1,0 +1,7 @@
+# Xcode: personal settings and build output stay on your Mac.
+xcuserdata/
+*.xcuserstate
+DerivedData/
+build/
+*.xcscmblueprint
+.DS_Store
