@@ -1,10 +1,15 @@
 using CamCare.Application.Abstractions;
 using CamCare.Application.Features.Marketplace;
+using CamCare.Domain;
 
 namespace CamCare.Application.Features.Bookings;
 
-/// <summary>What a booking is (the service) and who it is with, for lists and detail pages.</summary>
-public sealed record BookingLabel(string ServiceTitle, string OtherPartyName);
+/// <summary>
+/// What a booking is (the service), who it is with, and where its quotation stands (quote-based bookings only), for
+/// lists and detail pages. The quotation status tells a provider when a customer asked for a new price: the booking
+/// itself stays "quoted" then, so without it the list could not show that the next step is the provider's.
+/// </summary>
+public sealed record BookingLabel(string ServiceTitle, string OtherPartyName, QuotationStatus? QuotationStatus = null);
 
 public interface IBookingLabelSource
 {
@@ -23,6 +28,6 @@ public sealed class BookingLabeler(IBookingLabelSource source, ICurrentUser user
         }
 
         var labels = await source.GetAsync(views.Select(v => v.Id).ToList(), viewerId, language == "km" ? "km" : "en", cancellationToken);
-        return views.Select(v => labels.TryGetValue(v.Id, out var l) ? v with { ServiceTitle = l.ServiceTitle, OtherPartyName = l.OtherPartyName } : v).ToList();
+        return views.Select(v => labels.TryGetValue(v.Id, out var l) ? v with { ServiceTitle = l.ServiceTitle, OtherPartyName = l.OtherPartyName, QuotationStatus = l.QuotationStatus } : v).ToList();
     }
 }

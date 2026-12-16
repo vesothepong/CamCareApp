@@ -558,5 +558,6 @@ internal sealed class MemBookingLabels(MemMarket market) : IBookingLabelSource
             .Where(b => bookingIds.Contains(b.Id) && (b.CustomerId == viewerId || b.ProviderId == viewerId))
             .ToDictionary(b => b.Id, b => new BookingLabel(
                 market.Services.FirstOrDefault(s => s.Id == b.ServiceId)?.TitleEn ?? "Service",
-                b.CustomerId == viewerId ? market.Providers.All.FirstOrDefault(p => p.Id == b.ProviderId)?.BusinessName ?? "CamCare user" : "Customer")));
+                b.CustomerId == viewerId ? market.Providers.All.FirstOrDefault(p => p.Id == b.ProviderId)?.BusinessName ?? "CamCare user" : "Customer",
+                market.Quotations.FirstOrDefault(q => q.BookingId == b.Id)?.Status)));
 }

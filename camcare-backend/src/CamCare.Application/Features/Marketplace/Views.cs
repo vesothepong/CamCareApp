@@ -53,6 +53,9 @@ public sealed record BookingView(
     /// <summary>Who the booking is with: the provider's business name for the customer, the customer's name for the provider.</summary>
     public string? OtherPartyName { get; init; }
 
+    /// <summary>Where the booking's quotation stands (pending, revision_requested, …); null without a quotation. Set with the labels.</summary>
+    public QuotationStatus? QuotationStatus { get; init; }
+
     public static BookingView For(Booking b, Guid viewerId)
     {
         var isProvider = viewerId == b.ProviderId;

@@ -125,6 +125,10 @@ check("a customer cannot send a quotation (403)", s == 403)
 v1id = qv["versions"][0]["id"]
 s, _ = call("POST", f"/api/v1/bookings/{qid}/quotation/{v1id}/decision", {"decision": "request_revision"}, cust)
 check("the customer asks for a revision", s == 200)
+s, lst = call("GET", "/api/v1/bookings?as=provider&pageSize=50", token=prov)
+mine = next((x for x in lst["items"] if x["id"] == qid), {})
+check("the provider's list shows the booking still quoted, with quotationStatus revision_requested (their move)",
+      mine.get("status") == "quoted" and mine.get("quotationStatus") == "revision_requested")
 s, qv = call("POST", f"/api/v1/bookings/{qid}/quotation", {**quote, "lines": lines[:2], "note": "No inspection fee"}, prov)
 check("version 2 (75.00) supersedes version 1", s == 200 and len(qv["versions"]) == 2 and qv["versions"][0]["status"] == "superseded")
 s, b = call("POST", f"/api/v1/bookings/{qid}/quotation/{v1id}/decision", {"decision": "accept"}, cust)

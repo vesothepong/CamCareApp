@@ -110,6 +110,8 @@ The web platform's application form uses three routes besides `POST /provider/ap
 
 An application may only list files under its own applicant's folder (`provider.document_unknown` otherwise), so nobody can attach another person's ID. `tests/ApiHarness/e2e_provider_application.py` checks the whole path over HTTP (15 checks), including reject, fix and send again.
 
+**Quotation status on booking lists (Phase 10.5).** Booking list and detail answers also carry `quotationStatus` for quote-based bookings (`pending`, `revision_requested`, `accepted`, …). When a customer asks for a new price the booking stays `quoted`, so this field is how the provider's list knows the next step is theirs.
+
 ## Payments with KHQR (Phase 8)
 
 A booking that waits for payment can be paid with any Cambodian banking app through Bakong KHQR.

@@ -121,6 +121,7 @@ internal sealed class BookingLabelSource(AppDbContext db) : IBookingLabelSource
                 TitleKm = db.Services.Where(s => s.Id == b.ServiceId).Select(s => s.TitleKm).FirstOrDefault(),
                 Business = db.ProviderApplications.Where(p => p.Id == b.ProviderId).Select(p => p.BusinessName).FirstOrDefault(),
                 Customer = db.Users.Where(u => u.Id == b.CustomerId).Select(u => u.DisplayName).FirstOrDefault(),
+                Quote = db.Quotations.Where(q => q.BookingId == b.Id).Select(q => (QuotationStatus?)q.Status).FirstOrDefault(),
             })
             .ToListAsync(cancellationToken);
 
@@ -128,7 +129,8 @@ internal sealed class BookingLabelSource(AppDbContext db) : IBookingLabelSource
             r => r.Id,
             r => new BookingLabel(
                 (language == "km" && !string.IsNullOrWhiteSpace(r.TitleKm) ? r.TitleKm : r.TitleEn) ?? "Service",
-                (r.IsCustomer ? r.Business : r.Customer) ?? "CamCare user"));
+                (r.IsCustomer ? r.Business : r.Customer) ?? "CamCare user",
+                r.Quote));
     }
 }
 
