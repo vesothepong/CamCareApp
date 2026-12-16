@@ -1,6 +1,6 @@
 import { vi } from 'vitest'
 
-type Handler = (init: RequestInit) => { status: number; body?: unknown }
+type Handler = (init: RequestInit, url: string) => { status: number; body?: unknown }
 
 /** A tiny stand-in for the backend: maps "METHOD /path" to an answer, and records the calls. */
 export function fakeApi(routes: Record<string, Handler>) {
@@ -11,7 +11,7 @@ export function fakeApi(routes: Record<string, Handler>) {
     calls.push({ key, init })
     const handler = routes[key]
     if (!handler) return new Response(JSON.stringify({ title: 'not faked', code: 'test.missing' }), { status: 404 })
-    const { status, body } = handler(init)
+    const { status, body } = handler(init, String(input))
     return new Response(body === undefined ? null : JSON.stringify(body), { status })
   })
   vi.stubGlobal('fetch', fetchMock)

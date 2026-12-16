@@ -92,3 +92,18 @@ one address and the sign-in cookie (step 10.2) works the same as in production. 
   - Create and edit categories: English and Khmer names, how customers book (fixed price or quote after inspection), an optional CamCare fee in place of the standard one, the order, and the documents applicants must upload (the known ones, or a new type typed in).
   - Duplicate names show next to the name field.
   - Retiring asks first and can be undone with Restore. Retired categories are listed last, greyed out.
+
+## Admin: overview, bookings, payments and users (10.10)
+
+- **Overview** (`/admin`), refreshed every minute:
+  - **What needs attention:** applications waiting, requests unanswered after 2 hours (red), problems reported (red), jobs waiting for the customer, unpaid bookings. Each card opens the matching list.
+  - **Money paid:** today, last 7 days and last 30 days, plus CamCare's commission.
+  - **The last 14 days** as columns.
+  - **Bookings in motion** by status, each opening the filtered list.
+  - **People:** customers, verified providers, new accounts this week.
+- **Bookings, Payments and Users** are searchable, filtered and paged lists. The search, filters and page are kept in the address, so a filtered list can be reloaded or shared.
+  - Search matches codes, names, businesses, emails and phone numbers. Local phone numbers like `012 345 678` work.
+  - Lists are a table on wide screens and cards on phones.
+- **Suspend and reinstate** (Users):
+  - Asks first, and explains that a provider also disappears from search.
+  - Not offered for admins, or for yourself.

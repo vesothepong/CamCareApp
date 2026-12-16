@@ -635,5 +635,107 @@
       "custom": "Write a short name, up to 30 letters or numbers.",
       "duplicate": "A category with this name already exists."
     }
+  },
+  "console": {
+    "overviewDescription": "What needs attention, money in and bookings in motion.",
+    "updated": "Updated {{time}}, refreshes every minute.",
+    "attention": "Needs attention",
+    "attentionItems": {
+      "applications": "Provider applications waiting",
+      "late": "Requests unanswered for over 2 hours",
+      "disputes": "Problems reported",
+      "confirm": "Jobs waiting for the customer to confirm",
+      "unpaid": "Bookings waiting for payment"
+    },
+    "money": "Money paid by customers",
+    "moneyTiles": {
+      "today": "Today",
+      "week": "Last 7 days",
+      "month": "Last 30 days",
+      "commission": "CamCare commission, 30 days"
+    },
+    "payments30_one": "{{count}} payment",
+    "payments30_other": "{{count}} payments",
+    "otherCurrency": "In riel: {{today}} today, {{month}} in 30 days, {{commission}} commission.",
+    "daysTitle": "The last 14 days",
+    "daysHelp": "Money paid each day, in {{currency}}. Today is the solid column.",
+    "newBookings_one": "{{count}} new booking",
+    "newBookings_other": "{{count}} new bookings",
+    "inMotion": "Bookings in motion",
+    "inMotionHelp": "{{active}} open, {{today}} new today.",
+    "people": "People",
+    "peopleTiles": {
+      "customers": "Customers",
+      "providers": "Verified providers",
+      "new": "New accounts this week"
+    },
+    "timesNote": "Days and times are Phnom Penh time.",
+    "bookingsDescription": "Every booking, newest first. Search by booking code, customer, provider or phone number.",
+    "paymentsDescription": "Every KHQR payment, newest first, with CamCare's commission on the booking.",
+    "usersDescription": "Every account. Suspend someone to stop them signing in; a suspended provider is hidden from customers.",
+    "searchBookings": "Search code, name or phone",
+    "searchPayments": "Search code, name or bank reference",
+    "searchUsers": "Search name, business, phone or email",
+    "clearSearch": "Clear the search",
+    "statusFilter": "Status",
+    "allStatuses": "All statuses",
+    "allPayments": "All payments",
+    "anyStatus": "Any status",
+    "roleFilter": "Kind of account",
+    "roles": {
+      "all": "All",
+      "customer": "Customers",
+      "provider": "Providers",
+      "admin": "Admins"
+    },
+    "rolesLabel": "Roles",
+    "user": {
+      "active": "Active",
+      "suspended": "Suspended"
+    },
+    "payment": {
+      "succeeded": "Paid",
+      "pending": "Waiting",
+      "failed": "Failed",
+      "refunded": "Refunded",
+      "partially_refunded": "Partly refunded"
+    },
+    "code": "Code",
+    "job": "Job",
+    "provider": "Provider",
+    "when": "Booked for",
+    "total": "Total",
+    "status": "Status",
+    "parties": "Customer → provider",
+    "paidAt": "Paid",
+    "amount": "Amount",
+    "commission": "Commission",
+    "forCustomer": "for {{name}}",
+    "notScheduled": "Time not set",
+    "startedAt": "Started {{when}}",
+    "noBookings": "No bookings found",
+    "noPayments": "No payments found",
+    "noUsers": "No accounts found",
+    "noResultsBody": "Try another search or clear the filters.",
+    "noContact": "No phone or email",
+    "joined": "Joined {{day}}",
+    "suspend": "Suspend",
+    "reinstate": "Reinstate",
+    "suspendName": "Suspend {{name}}",
+    "reinstateName": "Reinstate {{name}}",
+    "suspendTitle": "Suspend {{name}}?",
+    "reinstateTitle": "Reinstate {{name}}?",
+    "suspendBody": "They are signed out everywhere and can't sign in again until you reinstate them. Their bookings stay as they are.",
+    "suspendProviderBody": "They are signed out everywhere, can't sign in, and disappear from search until you reinstate them. Bookings already made stay as they are, so check them in Bookings.",
+    "reinstateBody": "They can sign in again. A provider shows in search again straight away.",
+    "pages": "Pages",
+    "range": "{{from}}–{{to}} of {{total}}",
+    "previous": "Previous page",
+    "next": "Next page",
+    "role": {
+      "customer": "Customer",
+      "provider": "Provider",
+      "admin": "Admin"
+    }
   }
 }

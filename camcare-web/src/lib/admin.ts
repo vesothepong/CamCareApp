@@ -1,3 +1,4 @@
+import type { BookingStatus } from './bookings'
 import { api } from './api'
 import type { DocStatus, ProviderStatus, ProviderType } from './provider'
 
@@ -74,3 +75,84 @@ export function docTypeFallback(docType: string) {
   const words = docType.replace(/[_-]+/g, ' ').trim()
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
+
+// ---------- Admin console (10.10) ----------
+
+
+export type Page<T> = { items: T[]; total: number; page: number; pageSize: number }
+export type PaymentStatus = 'pending' | 'succeeded' | 'failed' | 'refunded' | 'partially_refunded'
+export type UserRole = 'customer' | 'provider' | 'admin'
+export type UserStatus = 'active' | 'suspended' | 'deleted'
+
+export type AdminBooking = {
+  id: string
+  code: string
+  status: BookingStatus
+  bookingType: BookingType
+  serviceTitle: string
+  customerId: string
+  customerName: string
+  providerId: string
+  providerName: string
+  scheduledStart: string | null
+  total: number | null
+  currency: string
+  createdAt: string
+}
+
+export type AdminPayment = {
+  id: string
+  bookingId: string
+  bookingCode: string
+  method: 'khqr' | 'card'
+  status: PaymentStatus
+  amount: number
+  currency: string
+  commission: number | null
+  gatewayRef: string | null
+  customerName: string
+  providerName: string
+  createdAt: string
+  paidAt: string | null
+}
+
+export type AdminUser = {
+  id: string
+  displayName: string
+  phone: string | null
+  email: string | null
+  roles: UserRole[]
+  status: UserStatus
+  providerStatus: ProviderStatus | null
+  businessName: string | null
+  createdAt: string
+}
+
+export type AdminOverview = {
+  attention: { pendingApplications: number; lateRequests: number; disputes: number; awaitingConfirmation: number; paymentPending: number }
+  bookingsByStatus: Partial<Record<BookingStatus, number>>
+  activeBookings: number
+  bookingsToday: number
+  money: { currency: string; paidToday: number; paid7Days: number; paid30Days: number; commission30Days: number; payments30Days: number }[]
+  days: { day: string; currency: string; paid: number; commission: number; bookings: number }[]
+  users: { customers: number; verifiedProviders: number; newSince: number }
+  generatedAt: string
+}
+
+export type ListFilter = { q?: string; status?: string; role?: string; page?: number }
+
+const listQuery = (f: ListFilter) => ({ q: f.q || undefined, status: f.status || undefined, role: f.role || undefined, page: f.page && f.page > 1 ? f.page : undefined, pageSize: 25 })
+
+export const consoleApi = {
+  overview: () => api<AdminOverview>('admin/overview'),
+  bookings: (f: ListFilter) => api<Page<AdminBooking>>('admin/bookings', { query: listQuery(f) }),
+  payments: (f: ListFilter) => api<Page<AdminPayment>>('admin/payments', { query: listQuery(f) }),
+  users: (f: ListFilter) => api<Page<AdminUser>>('admin/users', { query: listQuery(f) }),
+  setUserStatus: (id: string, suspend: boolean) => api<AdminUser>(`admin/users/${id}/status`, { method: 'POST', body: { suspend } }),
+}
+
+export const bookingStatuses: BookingStatus[] = [
+  'requested', 'accepted', 'inspection_scheduled', 'quoted', 'payment_pending', 'paid', 'in_progress', 'awaiting_confirmation',
+  'completed', 'disputed', 'cancelled', 'declined', 'expired', 'rejected', 'refunded',
+]
+export const paymentStatuses: PaymentStatus[] = ['succeeded', 'pending', 'failed', 'refunded', 'partially_refunded']
