@@ -9,6 +9,7 @@ import { navigation, type Area, type NavItem } from './nav'
 import { displayPhone } from '@/lib/phone'
 import { session, useSession, type Me } from '@/lib/session'
 import { useMyApplication } from '@/pages/provider/application/useMyApplication'
+import { useChatLiveBridge, useUnreadChats } from '@/pages/provider/chat/live'
 import { cn } from '@/lib/utils'
 
 /**
@@ -20,9 +21,12 @@ export function AppShell({ area }: { area: Area }) {
   const { t } = useTranslation()
   const items = navigation[area]
   const areaName = t(area === 'provider' ? 'app.provider' : 'app.admin')
+  const unreadChats = useUnreadChats(area === 'provider')
+  const badges: Record<string, number> = { '/provider/chat': unreadChats }
 
   return (
     <div className="min-h-dvh bg-page">
+      {area === 'provider' && <ChatBridge />}
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-4 focus:py-2">
         {t('app.skipToContent')}
       </a>
@@ -36,7 +40,7 @@ export function AppShell({ area }: { area: Area }) {
           <ul className="flex flex-col gap-1">
             {items.map((item) => (
               <li key={item.to}>
-                <SideLink item={item} />
+                <SideLink item={item} badge={badges[item.to]} />
               </li>
             ))}
           </ul>
@@ -71,7 +75,10 @@ export function AppShell({ area }: { area: Area }) {
                   cn('flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 text-[11px] font-medium', isActive ? 'text-primary' : 'text-muted')
                 }
               >
-                <item.icon aria-hidden className="size-[22px]" />
+                <span className="relative">
+                  <item.icon aria-hidden className="size-[22px]" />
+                  {!!badges[item.to] && <Badge count={badges[item.to]} className="absolute -right-2.5 -top-1.5" />}
+                </span>
                 <span className="line-clamp-1">{t(`nav.${item.short ?? item.label}`)}</span>
               </NavLink>
             </li>
@@ -82,7 +89,24 @@ export function AppShell({ area }: { area: Area }) {
   )
 }
 
-function SideLink({ item, onNavigate }: { item: NavItem; onNavigate?: () => void }) {
+/** Opens the live chat connection for the provider area and keeps the unread count fresh. */
+function ChatBridge() {
+  useChatLiveBridge()
+  return null
+}
+
+/** A small count bubble; screen readers hear "3 unread" with the link's name. */
+function Badge({ count, className }: { count: number; className?: string }) {
+  const { t } = useTranslation()
+  return (
+    <span className={cn('grid h-[18px] min-w-[18px] place-items-center rounded-full bg-danger px-1 text-[11px] font-semibold leading-none text-white ring-2 ring-surface', className)}>
+      <span aria-hidden>{count > 99 ? '99+' : count}</span>
+      <span className="sr-only">{t('nav.unread', { count })}</span>
+    </span>
+  )
+}
+
+function SideLink({ item, onNavigate, badge }: { item: NavItem; onNavigate?: () => void; badge?: number }) {
   const { t } = useTranslation()
   return (
     <NavLink
@@ -97,7 +121,8 @@ function SideLink({ item, onNavigate }: { item: NavItem; onNavigate?: () => void
       }
     >
       <item.icon aria-hidden className="size-5" />
-      {t(`nav.${item.label}`)}
+      <span className="flex-1">{t(`nav.${item.label}`)}</span>
+      {!!badge && <Badge count={badge} />}
     </NavLink>
   )
 }

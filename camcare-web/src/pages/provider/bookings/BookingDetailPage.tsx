@@ -1,8 +1,8 @@
-import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, CalendarClock, FileText, Hash, Lock, MapPin, MessageSquareText, User, Wallet } from 'lucide-react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ArrowLeft, CalendarClock, FileText, Hash, Lock, MapPin, MessageCircle, MessageSquareText, User, Wallet } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useLocation, useParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Dialog } from '@/components/ui/dialog'
@@ -10,6 +10,8 @@ import { ErrorState, Skeleton } from '@/components/ui/states'
 import { Spinner } from '@/components/ui/spinner'
 import { StatusPill } from '@/components/ui/status-pill'
 import { ApiError } from '@/lib/api'
+import { chatApi } from '@/lib/chat'
+import { conversationsKey } from '../chat/live'
 import { bookingsApi, canCancel, canQuote, canStartNow, deadline, minutesLeft, pillFor, revisionAsked, statusKey, startEarlyMs, type Booking } from '@/lib/bookings'
 import { day, money, time, type Language } from '@/lib/format'
 import { InspectionDialog, ReasonDialog, useBookingAction, type ActionName } from './actions'
@@ -87,6 +89,7 @@ function Detail({ booking }: { booking: Booking }) {
           </div>
           <StatusPill kind={pillFor(booking.status, booking.quotationStatus)}>{t(statusKey(booking))}</StatusPill>
         </div>
+        <MessageCustomer bookingId={booking.id} />
         <p className="mt-3 text-[15px] text-ink">{t(help)}</p>
         {left && <p className="mt-2 text-[14px] font-medium text-warning">{countdownText(booking, minutesLeft(left, now), t)}</p>}
         {booking.cancelReason && (
@@ -223,6 +226,29 @@ function Item({ icon: Icon, label, value, wide }: { icon: React.ComponentType<{ 
         <dt className="text-[13px] text-muted">{label}</dt>
         <dd className="text-[15px] text-ink break-words">{value}</dd>
       </div>
+    </div>
+  )
+}
+
+/** Opens (or starts) the chat for this booking. */
+function MessageCustomer({ bookingId }: { bookingId: string }) {
+  const { t } = useTranslation()
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const open = useMutation({
+    mutationFn: () => chatApi.openForBooking(bookingId),
+    onSuccess: async (conversation) => {
+      await queryClient.invalidateQueries({ queryKey: conversationsKey })
+      void navigate(`/provider/chat/${conversation.id}`)
+    },
+  })
+  return (
+    <div className="mt-3">
+      <Button variant="secondary" size="sm" className="min-h-11" disabled={open.isPending} onClick={() => open.mutate()}>
+        {open.isPending ? <Spinner /> : <MessageCircle aria-hidden />}
+        {t('chat.messageCustomer')}
+      </Button>
+      {open.error && <p role="alert" className="mt-2 text-[14px] text-danger">{open.error.message}</p>}
     </div>
   )
 }

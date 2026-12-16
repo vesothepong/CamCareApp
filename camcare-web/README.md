@@ -52,3 +52,18 @@ one address and the sign-in cookie (step 10.2) works the same as in production. 
 | 10.9 | Admin: provider applications and categories |
 | 10.10 | Admin: overview, bookings, payments, users |
 | 10.11 | Polish: Khmer review, accessibility and phone checks |
+
+## Chat (10.7)
+
+- **One live connection** to `/hubs/chat` (SignalR) opens while the provider area is on screen (`src/lib/chat.ts`).
+  It only listens: the hub pushes `message` and `read` events, and sending goes through the REST routes.
+  It reconnects by itself and then reloads what it missed; a yellow line shows while it is offline.
+- **Chat tab badge**: the number of unread messages, kept up to date from the live events.
+- **Chat list and conversation**: `/provider/chat` and `/provider/chat/:id`; side by side from 1024 px,
+  separate screens on phones. Messages show oldest first with day headers, "Load earlier messages",
+  photos, quotation cards (linking to the booking), system notes and "Seen" under your last read message.
+- **Sending**: Enter sends, Shift+Enter adds a line. A message shows as "Sending…" until the backend answers;
+  a failed one stays with "Try again" and "Remove". Photos are shrunk to 1600 px JPEG under 5 MB before upload.
+- **Photo links** last 15 minutes; when one stops loading, the chat fetches fresh links (at most once a minute).
+- **Closed chats**: after a booking ends the chat can still be read, but the message box is replaced by a note.
+- **From a booking**: "Message the customer" opens (or starts) that booking's chat.

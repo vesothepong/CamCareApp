@@ -20,7 +20,8 @@
     "menu": "Menu",
     "main": "Main navigation",
     "applicationsShort": "Applications",
-    "servicesShort": "Services"
+    "servicesShort": "Services",
+    "unread": "{{count}} unread"
   },
   "language": {
     "label": "Language",
@@ -443,5 +444,40 @@
       "areas": "Choose the districts you work in",
       "go": "Set up"
     }
+  },
+  "chat": {
+    "title": "Chat",
+    "empty": "No chats yet",
+    "emptyBody": "Customers can message you from your profile or about a booking. Their messages appear here.",
+    "pick": "Choose a chat to read it.",
+    "enquiry": "Question before booking",
+    "booking": "Booking {{code}}",
+    "photo": "Photo",
+    "quotation": "Quotation",
+    "you": "You",
+    "seen": "Seen",
+    "sending": "Sending…",
+    "failed": "Not sent.",
+    "retry": "Try again",
+    "remove": "Remove",
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "earlier": "Load earlier messages",
+    "placeholder": "Write a message",
+    "send": "Send",
+    "sendPhoto": "Send a photo",
+    "photoBad": "This photo could not be read. Try another one.",
+    "photoFailed": "Photo didn't load.",
+    "openPhoto": "Open the photo full size",
+    "closed": "This chat is closed because the booking has ended. You can still read it.",
+    "reconnecting": "Reconnecting… new messages may arrive late.",
+    "back": "All chats",
+    "openBooking": "Open the booking",
+    "messageCustomer": "Message the customer",
+    "say": "Say hello",
+    "sayBody": "Ask about the job, share a photo, or agree on a time.",
+    "enterHint": "Enter sends, Shift+Enter adds a new line.",
+    "quotationCard": "Quotation, version {{n}}",
+    "noMessages": "No messages yet"
   }
 }

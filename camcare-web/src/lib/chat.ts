@@ -1,0 +1,170 @@
+import { HubConnectionBuilder, HubConnectionState, LogLevel, type HubConnection } from '@microsoft/signalr'
+import { api, currentAccessToken } from './api'
+import type { QuotationStatus } from './bookings'
+
+export type MessageKind = 'text' | 'photo' | 'system' | 'quotation'
+
+/** One chat message (REST answers and the live "message" event have the same shape). */
+export type ChatMessage = {
+  id: string
+  conversationId: string
+  senderId: string
+  kind: MessageKind
+  body: string | null
+  /** A private link that stops working after 15 minutes; load the messages again for a fresh one. */
+  photoUrl: string | null
+  quotation: { versionId: string; versionNo: number; total: number; currency: string; status: QuotationStatus; validUntil: string } | null
+  sentAt: string
+  readAt: string | null
+}
+
+export type ReadReceipt = { conversationId: string; readerId: string; messageIds: string[]; readAt: string }
+
+export type ConversationSummary = {
+  id: string
+  bookingId: string | null
+  bookingCode: string | null
+  customerId: string
+  providerId: string
+  otherPartyName: string
+  lastMessage: string | null
+  lastMessageAt: string | null
+  unread: number
+  createdAt: string
+}
+
+export type Conversation = { id: string; bookingId: string | null; customerId: string; providerId: string; canWrite: boolean; createdAt: string }
+
+export const pageSize = 30
+export const maxPhotoBytes = 5 * 1024 * 1024
+
+export const chatApi = {
+  list: () => api<{ items: ConversationSummary[]; total: number }>('conversations', { query: { page: 1, pageSize: 50 } }).then((p) => p.items),
+  /** Newest first, like the backend; pass the oldest sentAt you have for earlier ones. */
+  messages: (id: string, before?: string) => api<ChatMessage[]>(`conversations/${id}/messages`, { query: { limit: pageSize, before } }),
+  send: (id: string, body: string) => api<ChatMessage>(`conversations/${id}/messages`, { method: 'POST', body: { body } }),
+  sendPhoto: (id: string, photo: Blob, caption?: string) => {
+    const form = new FormData()
+    form.append('photo', photo, 'photo.jpg')
+    if (caption) form.append('caption', caption)
+    return api<ChatMessage>(`conversations/${id}/photos`, { method: 'POST', body: form })
+  },
+  markRead: (id: string) => api<ReadReceipt>(`conversations/${id}/read`, { method: 'POST' }),
+  /** The chat of a booking, created the first time either side opens it. */
+  openForBooking: (bookingId: string) => api<Conversation>(`bookings/${bookingId}/conversation`, { method: 'POST' }),
+}
+
+/** Adds messages to a list, replacing ones already there (a fresh photo link, a quotation's new status), oldest first. */
+export function mergeMessages(current: ChatMessage[], incoming: ChatMessage[]) {
+  const byId = new Map(current.map((m) => [m.id, m]))
+  for (const m of incoming) byId.set(m.id, m)
+  return [...byId.values()].sort((a, b) => a.sentAt.localeCompare(b.sentAt))
+}
+
+/** What the chat list shows as the last message. */
+export function previewOf(message: ChatMessage, words: { photo: string; quotation: string }) {
+  if (message.kind === 'photo') return words.photo
+  if (message.kind === 'quotation') return words.quotation
+  return message.body ?? ''
+}
+
+/**
+ * Gets a picked photo ready to send: at most 1600 px on its long side as a JPEG under 5 MB (the iOS app does the same).
+ * Drawing it again also drops the photo's hidden data; the backend cleans it a second time anyway.
+ */
+export async function preparePhoto(file: File): Promise<Blob | null> {
+  if (!file.type.startsWith('image/')) return null
+  try {
+    const bitmap = await createImageBitmap(file)
+    const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height))
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.round(bitmap.width * scale)
+    canvas.height = Math.round(bitmap.height * scale)
+    canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+    for (const quality of [0.8, 0.65, 0.5]) {
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality))
+      if (blob && blob.size <= maxPhotoBytes) return blob
+    }
+    return null
+  } catch {
+    return null
+  }
+}
+
+export type ChatEvent = { type: 'message'; message: ChatMessage } | { type: 'read'; receipt: ReadReceipt } | { type: 'reconnected' }
+type Listener = (event: ChatEvent) => void
+
+/**
+ * The one live connection to /hubs/chat for this browser tab. The hub only pushes ("message" and "read");
+ * sending goes through the REST routes. It reconnects by itself, and tells listeners to catch up afterwards.
+ */
+class LiveChat {
+  private connection: HubConnection | null = null
+  private listeners = new Set<Listener>()
+  private stateListeners = new Set<() => void>()
+  private live = false
+  private wanted = false
+
+  isLive = () => this.live
+
+  subscribe(listener: Listener) {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+
+  onStateChange = (listener: () => void) => {
+    this.stateListeners.add(listener)
+    return () => this.stateListeners.delete(listener)
+  }
+
+  async start() {
+    this.wanted = true
+    if (this.connection) return
+    let connection: HubConnection
+    try {
+      connection = new HubConnectionBuilder()
+        .withUrl(new URL('/hubs/chat', window.location.origin).href, { accessTokenFactory: async () => (await currentAccessToken()) ?? '' })
+        .withAutomaticReconnect([0, 2_000, 5_000, 10_000, 30_000, 30_000, 60_000])
+        .configureLogging(LogLevel.None)
+        .build()
+    } catch {
+      return
+    }
+    connection.on('message', (message: ChatMessage) => this.emit({ type: 'message', message }))
+    connection.on('read', (receipt: ReadReceipt) => this.emit({ type: 'read', receipt }))
+    connection.onreconnecting(() => this.setLive(false))
+    connection.onreconnected(() => {
+      this.setLive(true)
+      this.emit({ type: 'reconnected' })
+    })
+    connection.onclose(() => this.setLive(false))
+    this.connection = connection
+    try {
+      await connection.start()
+      if (this.connection === connection) this.setLive(true)
+    } catch {
+      // The backend may be restarting; try again in a while. Pages still work without live updates.
+      if (this.connection === connection) this.connection = null
+      setTimeout(() => { if (this.wanted && !this.connection) void this.start() }, 15_000)
+    }
+  }
+
+  async stop() {
+    this.wanted = false
+    const connection = this.connection
+    this.connection = null
+    this.setLive(false)
+    if (connection && connection.state !== HubConnectionState.Disconnected) await connection.stop()
+  }
+
+  private setLive(live: boolean) {
+    this.live = live
+    this.stateListeners.forEach((l) => l())
+  }
+
+  private emit(event: ChatEvent) {
+    this.listeners.forEach((l) => l(event))
+  }
+}
+
+export const liveChat = new LiveChat()

@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
@@ -10,7 +11,7 @@ function renderShell(path: string) {
     [{ path: '/provider', element: <AppShell area="provider" />, children: [{ index: true, element: <p>Overview page</p> }, { path: 'bookings', element: <p>Bookings page</p> }] }],
     { initialEntries: [path] },
   )
-  return render(<RouterProvider router={router} />)
+  return render(<QueryClientProvider client={new QueryClient()}><RouterProvider router={router} /></QueryClientProvider>)
 }
 
 describe('AppShell', () => {

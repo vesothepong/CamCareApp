@@ -7,6 +7,8 @@ import { ApplyPage } from '@/pages/provider/application/ApplyPage'
 import { BookingDetailPage } from '@/pages/provider/bookings/BookingDetailPage'
 import { BookingsPage } from '@/pages/provider/bookings/BookingsPage'
 import { OverviewPage } from '@/pages/provider/OverviewPage'
+import { ChatPage } from '@/pages/provider/chat/ChatPage'
+import { ConversationPage } from '@/pages/provider/chat/ConversationPage'
 import { QuotationBuilderPage } from '@/pages/provider/quotations/QuotationBuilderPage'
 import { SetupPage } from '@/pages/provider/setup/SetupPage'
 import { ProviderGate } from '@/pages/provider/application/ProviderGate'
@@ -30,7 +32,7 @@ export const router = createBrowserRouter([
       { path: 'bookings', element: <BookingsPage /> },
       { path: 'bookings/:id', element: <BookingDetailPage /> },
       { path: 'bookings/:id/quotation', element: <QuotationBuilderPage /> },
-      { path: 'chat', element: <ComingSoon titleKey="nav.chat" step="10.7" /> },
+      { path: 'chat', element: <ChatPage />, children: [{ path: ':id', element: <ConversationPage /> }] },
       { path: 'services', element: <SetupPage /> },
       { path: 'earnings', element: <ComingSoon titleKey="nav.earnings" step="10.8" /> },
       { path: 'settings', element: <ComingSoon titleKey="nav.settings" step="10.11" /> },

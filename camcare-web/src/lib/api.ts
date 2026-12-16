@@ -44,6 +44,11 @@ const hooks: Hooks = {
   onUnauthorized: () => {},
 }
 
+/** A valid access token for connections that are not plain requests (the live chat). */
+export function currentAccessToken() {
+  return hooks.accessToken()
+}
+
 export function configureApi(next: Partial<Hooks>) {
   Object.assign(hooks, next)
 }
