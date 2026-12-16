@@ -37,6 +37,11 @@ public sealed class SubmitProviderApplicationHandler(
             return Result.Fail<ApplicationStatusView>(ErrorKind.Unauthorized, "auth.required", "Sign in first.");
         }
 
+        if (command.Documents.Any(d => !ProviderDocumentFiles.BelongsTo(d.FileKey, userId)))
+        {
+            return Result.Fail<ApplicationStatusView>(ErrorKind.Validation, "provider.document_unknown", "Upload each document again, then send the application.");
+        }
+
         var categories = command.CategoryIds.Distinct().ToList();
         if (categories.Count == 0 || await applications.CountActiveCategoriesAsync(categories, cancellationToken) != categories.Count)
         {
@@ -112,4 +117,69 @@ public sealed class ListPendingApplicationsHandler(ICurrentUser current, IProvid
 
         return Result.Ok(await applications.ListPendingAsync(cancellationToken));
     }
+}
+
+public sealed record MyDocumentView(string DocType, DocStatus Status, string? RejectReason, DateTimeOffset UploadedAt);
+
+/// <summary>
+/// A person's own application, as the web platform shows it: where it stands, what was sent, and the admin's reason
+/// when it was rejected (so they can fix it and send it again).
+/// </summary>
+public sealed record MyApplicationView(
+    Guid ProviderId,
+    ProviderStatus Status,
+    string BusinessName,
+    ProviderType Type,
+    string? Bio,
+    IReadOnlyList<Guid> CategoryIds,
+    IReadOnlyList<MyDocumentView> Documents,
+    string? DecisionNote,
+    DateTimeOffset? SubmittedAt,
+    DateTimeOffset? VerifiedAt);
+
+public sealed class GetMyApplicationHandler(ICurrentUser current, IProviderApplicationRepository applications)
+{
+    public async Task<Result<MyApplicationView>> HandleAsync(CancellationToken cancellationToken)
+    {
+        if (current.UserId is not { } userId)
+        {
+            return Result.Fail<MyApplicationView>(ErrorKind.Unauthorized, "auth.required", "Sign in first.");
+        }
+
+        var application = await applications.FindAsync(userId, cancellationToken);
+        if (application is null)
+        {
+            return Result.Fail<MyApplicationView>(ErrorKind.NotFound, "provider.no_application", "You have not applied yet.");
+        }
+
+        // The newest file of each type is the one that counts (a resubmission adds files, it does not replace rows).
+        var documents = application.Documents
+            .GroupBy(d => d.DocType)
+            .Select(g => g.OrderByDescending(d => d.CreatedAt).First())
+            .OrderBy(d => d.DocType, StringComparer.Ordinal)
+            .Select(d => new MyDocumentView(d.DocType, d.Status, d.RejectReason, d.CreatedAt))
+            .ToList();
+        var last = application.Verifications.OrderByDescending(v => v.SubmittedAt).FirstOrDefault();
+
+        return Result.Ok(new MyApplicationView(
+            application.Id,
+            application.Status,
+            application.BusinessName,
+            application.Type,
+            application.Bio,
+            application.Categories.Select(c => c.CategoryId).ToList(),
+            documents,
+            application.Status == ProviderStatus.Rejected ? last?.DecisionNote : null,
+            last?.SubmittedAt,
+            application.VerifiedAt));
+    }
+}
+
+/// <summary>Which documents the chosen categories need, so the form can ask for exactly those.</summary>
+public sealed class RequiredDocumentsHandler(IProviderApplicationRepository applications)
+{
+    public async Task<IReadOnlyList<string>> HandleAsync(IReadOnlyCollection<Guid> categoryIds, CancellationToken cancellationToken) =>
+        categoryIds.Count == 0
+            ? []
+            : (await applications.RequiredDocTypesAsync(categoryIds, cancellationToken)).OrderBy(d => d, StringComparer.Ordinal).ToList();
 }

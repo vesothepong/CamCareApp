@@ -44,6 +44,9 @@ public static class ApplicationRegistration
         services.AddScoped<ConfirmTotpHandler>();
 
         services.AddScoped<SubmitProviderApplicationHandler>();
+        services.AddScoped<UploadProviderDocumentHandler>();
+        services.AddScoped<GetMyApplicationHandler>();
+        services.AddScoped<RequiredDocumentsHandler>();
         services.AddScoped<DecideProviderApplicationHandler>();
         services.AddScoped<ListPendingApplicationsHandler>();
         return services;

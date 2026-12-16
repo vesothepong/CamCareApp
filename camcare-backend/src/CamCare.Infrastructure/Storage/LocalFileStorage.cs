@@ -60,7 +60,10 @@ internal sealed partial class LocalFileStorage(string root, long capBytes, Uri p
     (string Path, string ContentType)? ISignedFileReader.Open(string key, string? expires, string? signature) =>
         Open(key, expires, signature) is { } path ? (path, ContentType(key)) : null;
 
-    public static string ContentType(string key) => key.EndsWith(".png", StringComparison.Ordinal) ? "image/png" : "image/jpeg";
+    public static string ContentType(string key) =>
+        key.EndsWith(".png", StringComparison.Ordinal) ? "image/png"
+        : key.EndsWith(".pdf", StringComparison.Ordinal) ? "application/pdf"
+        : "image/jpeg";
 
     private string PathFor(string key) =>
         KeyPattern().IsMatch(key) ? Path.Combine(root, key.Replace('/', Path.DirectorySeparatorChar)) : throw new ArgumentException("Invalid file key.", nameof(key));
@@ -68,7 +71,8 @@ internal sealed partial class LocalFileStorage(string root, long capBytes, Uri p
     private string Signature(string key, string expires) =>
         Convert.ToHexStringLower(HMACSHA256.HashData(signingKey, Encoding.UTF8.GetBytes(key + "\n" + expires)));
 
-    // Only the names the API itself makes: chat/{32 hex}/{32 hex}.jpg or .png. Nothing else can be read or written.
-    [GeneratedRegex("^chat/[0-9a-f]{32}/[0-9a-f]{32}\\.(jpg|png)$")]
+    // Only the names the API itself makes: chat/{32 hex}/{32 hex}.jpg or .png, and provider-docs/{32 hex}/{32 hex}.jpg,
+    // .png or .pdf (application documents). Nothing else can be read or written.
+    [GeneratedRegex("^(chat/[0-9a-f]{32}/[0-9a-f]{32}\\.(jpg|png)|provider-docs/[0-9a-f]{32}/[0-9a-f]{32}\\.(jpg|png|pdf))$")]
     private static partial Regex KeyPattern();
 }

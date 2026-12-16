@@ -1,0 +1,113 @@
+"""Phase 10.3: applying to become a provider from the web platform, over real HTTP against the API harness."""
+import json, sys, uuid, urllib.request, urllib.error
+
+BASE = "http://127.0.0.1:5099"
+results = []
+
+def call(method, path, body=None, token=None):
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(BASE + path, data=data, method=method)
+    if data is not None: req.add_header("Content-Type", "application/json")
+    if token: req.add_header("Authorization", "Bearer " + token)
+    try:
+        with urllib.request.urlopen(req) as r:
+            raw = r.read(); return r.status, (json.loads(raw) if raw else None)
+    except urllib.error.HTTPError as e:
+        raw = e.read()
+        try: return e.code, json.loads(raw)
+        except Exception: return e.code, raw.decode()
+
+def upload(doc_type, data, token, filename="id.jpg", content_type="image/jpeg"):
+    boundary = "----camcare" + uuid.uuid4().hex
+    body = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{filename}\"\r\nContent-Type: {content_type}\r\n\r\n").encode() + data
+    body += f"\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"docType\"\r\n\r\n{doc_type}\r\n--{boundary}--\r\n".encode()
+    req = urllib.request.Request(BASE + "/api/v1/provider/documents", data=body, method="POST")
+    req.add_header("Content-Type", f"multipart/form-data; boundary={boundary}"); req.add_header("Authorization", "Bearer " + token)
+    try:
+        with urllib.request.urlopen(req) as r: return r.status, json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        raw = e.read()
+        try: return e.code, json.loads(raw)
+        except Exception: return e.code, raw.decode()
+
+def check(name, cond):
+    results.append(bool(cond)); print(("PASS  " if cond else "FAIL  ") + name)
+
+def jpeg_with_gps():
+    def seg(m, p): return bytes([0xFF, m, (len(p)+2) >> 8, (len(p)+2) & 255]) + p
+    tiff = b"II*\x00\x08\x00\x00\x00\x01\x00" + b"\x12\x01\x03\x00\x01\x00\x00\x00\x06\x00\x00\x00" + b"\x00\x00\x00\x00" + b"GPS-SECRET 11.55N 104.92E"
+    return (b"\xFF\xD8" + seg(0xE0, b"JFIF\x00\x01\x01\x00\x00\x01\x00\x01\x00\x00") + seg(0xE1, b"Exif\x00\x00" + tiff)
+            + seg(0xDB, b"\x00" + b"\x01" * 64) + seg(0xC0, b"\x08\x00\x01\x00\x01\x01\x01\x11\x00")
+            + seg(0xDA, b"\x01\x01\x00\x00\x3F\x00") + b"\x12\x34\x56\x78\xFF\xD9")
+
+PDF = b"%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n"
+
+def sign_in(phone):
+    call("POST", "/api/v1/auth/otp/request", {"phone": phone})
+    code = call("GET", "/test/otp/" + urllib.parse.quote(phone))[1]["code"]
+    s, b = call("POST", "/api/v1/auth/otp/verify", {"phone": phone, "code": code})
+    return b["accessToken"]
+
+import urllib.parse
+admin = f"test.{uuid.uuid4()}.admin.pwd+mfa"
+s, cat = call("POST", "/api/v1/admin/categories", {"nameEn": "Water pumps", "defaultBookingType": "quote_based", "sortOrder": 9,
+                                                   "requiredDocuments": ["national_id", "certificate_or_reference"]}, admin)
+check("setup: a category that needs a national ID and a certificate or reference", s == 201)
+
+dara = sign_in("+85511222333")
+sokha = sign_in("+85511222444")
+
+s, b = call("GET", "/api/v1/provider/application", token=dara)
+check("someone who has not applied gets 404 provider.no_application", s == 404 and b.get("code") == "provider.no_application")
+
+s, req = call("GET", f"/api/v1/provider/required-documents?categoryIds={cat['id']}", token=dara)
+check("the form learns which documents the chosen category needs", s == 200 and req == ["certificate_or_reference", "national_id"])
+
+s, id_doc = upload("national_id", jpeg_with_gps(), dara)
+check("a photo of the ID card is stored under the applicant's own folder", s == 200 and id_doc["fileKey"].startswith("provider-docs/") and id_doc["contentType"] == "image/jpeg")
+check("and its hidden location data is removed (smaller than the original, no GPS text)", id_doc["size"] < len(jpeg_with_gps()))
+
+s, cert = upload("certificate_or_reference", PDF, dara, "cert.pdf", "application/pdf")
+check("a PDF certificate is accepted", s == 200 and cert["contentType"] == "application/pdf" and cert["fileKey"].endswith(".pdf"))
+
+s, b = upload("national_id", b"MZ\x90\x00 not a document", dara, "virus.exe", "application/octet-stream")
+check("a file that is neither a photo nor a PDF is refused (422)", s == 422 and b.get("code") == "provider.document_file_type")
+s, b = upload("National ID!", PDF, dara, "x.pdf", "application/pdf")
+check("an invented document type is refused (422)", s == 422 and b.get("code") == "provider.document_type")
+
+s, sokha_id = upload("national_id", PDF, sokha, "sokha.pdf", "application/pdf")
+application = {"businessName": "Dara Water Pumps", "type": "individual", "bio": "Ten years fixing pumps in Phnom Penh.",
+               "categoryIds": [cat["id"]], "documents": [{"docType": "national_id", "fileKey": sokha_id["fileKey"]},
+                                                         {"docType": "certificate_or_reference", "fileKey": cert["fileKey"]}]}
+s, b = call("POST", "/api/v1/provider/application", application, dara)
+check("an application cannot list someone else's uploaded ID (422 provider.document_unknown)", s == 422 and b.get("code") == "provider.document_unknown")
+
+application["documents"][0]["fileKey"] = id_doc["fileKey"]
+s, b = call("POST", "/api/v1/provider/application", application, dara)
+check("with their own files the application is sent and waits (pending)", s == 200 and b["status"] == "pending")
+
+s, mine = call("GET", "/api/v1/provider/application", token=dara)
+check("the applicant sees it pending, with both documents waiting for review",
+      s == 200 and mine["status"] == "pending" and mine["businessName"] == "Dara Water Pumps"
+      and sorted(d["docType"] for d in mine["documents"]) == ["certificate_or_reference", "national_id"]
+      and all(d["status"] == "pending" for d in mine["documents"]) and mine["categoryIds"] == [cat["id"]] and mine["submittedAt"])
+
+s, b = call("POST", f"/api/v1/admin/provider-applications/{mine['providerId']}/decision", {"approve": False, "reason": "The ID photo is blurry."}, admin)
+check("an admin rejects it with a reason", s == 200 and b["status"] == "rejected")
+s, mine = call("GET", "/api/v1/provider/application", token=dara)
+check("the applicant sees the reason, so they can fix it", mine["status"] == "rejected" and mine["decisionNote"] == "The ID photo is blurry.")
+
+s, new_id = upload("national_id", PDF, dara, "id-scan.pdf", "application/pdf")
+application["documents"][0]["fileKey"] = new_id["fileKey"]
+s, b = call("POST", "/api/v1/provider/application", application, dara)
+s, mine = call("GET", "/api/v1/provider/application", token=dara)
+id_now = next(d for d in mine["documents"] if d["docType"] == "national_id")
+check("after a fix it can be sent again: pending, the new ID counts, and the old reason is gone",
+      b["status"] == "pending" and mine["status"] == "pending" and id_now["status"] == "pending" and mine["decisionNote"] is None)
+
+s, b = call("POST", f"/api/v1/admin/provider-applications/{mine['providerId']}/decision", {"approve": True}, admin)
+s, mine = call("GET", "/api/v1/provider/application", token=dara)
+check("once approved the applicant is verified", mine["status"] == "verified" and mine["verifiedAt"])
+
+print(f"\n{sum(results)} of {len(results)} passed")
+sys.exit(0 if all(results) else 1)

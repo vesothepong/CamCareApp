@@ -4,6 +4,7 @@ using CamCare.Application.Features.Providers;
 using CamCare.Domain;
 using CamCare.Domain.Auth;
 using CamCare.Domain.Providers;
+using Microsoft.AspNetCore.Mvc;
 
 namespace CamCare.Api.Endpoints;
 
@@ -33,6 +34,42 @@ public static class ProviderAndAdminEndpoints
             .RequireAuthorization(Policies.Customer)
             .WithTags("Providers")
             .WithName("SubmitProviderApplication");
+
+        // The application form (web platform, step 10.3): documents first, then the application that lists them.
+        v1.MapPost("/provider/documents", async (IFormFile? file, [FromForm] string? docType, UploadProviderDocumentHandler handler, CancellationToken ct) =>
+            {
+                if (file is null || file.Length == 0)
+                {
+                    return Results.ValidationProblem(new Dictionary<string, string[]> { ["file"] = ["Attach the document as the form field 'file'."] });
+                }
+
+                if (file.Length > ProviderDocumentFiles.MaxPdfBytes)
+                {
+                    return Results.Problem(statusCode: StatusCodes.Status413PayloadTooLarge, title: "A document can be at most 8 MB.",
+                        extensions: new Dictionary<string, object?> { ["code"] = "provider.document_too_large" });
+                }
+
+                using var buffer = new MemoryStream((int)file.Length);
+                await file.CopyToAsync(buffer, ct);
+                var result = await handler.HandleAsync(docType ?? string.Empty, buffer.ToArray(), ct);
+                return result.IsSuccess ? Results.Ok(result.Value) : result.Failure!.ToProblem();
+            })
+            .DisableAntiforgery()
+            .RequireAuthorization(Policies.Customer)
+            .WithTags("Providers")
+            .WithName("UploadProviderDocument");
+
+        v1.MapGet("/provider/application", async (GetMyApplicationHandler handler, CancellationToken ct) =>
+                (await handler.HandleAsync(ct)).ToOk())
+            .RequireAuthorization()
+            .WithTags("Providers")
+            .WithName("GetMyProviderApplication");
+
+        v1.MapGet("/provider/required-documents", async ([FromQuery] Guid[]? categoryIds, RequiredDocumentsHandler handler, CancellationToken ct) =>
+                Results.Ok(await handler.HandleAsync(categoryIds ?? [], ct)))
+            .RequireAuthorization()
+            .WithTags("Providers")
+            .WithName("RequiredProviderDocuments");
 
         var admin = v1.MapGroup("/admin").WithTags("Admin");
 

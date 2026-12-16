@@ -393,6 +393,46 @@ internal static class AuthChecks
             w.Decide(admin, user.Id, true);
             return Throws(() => w.Decide(admin, user.Id, true), "provider.not_pending");
         });
+        check("provider: an application may only list the applicant's own uploaded files", () =>
+        {
+            var w = new World();
+            var user = w.AddCustomer();
+            var other = Guid.NewGuid();
+            var result = new SubmitProviderApplicationHandler(new TestUser(user.Id), w.Users, w.Providers, w.Audit, w.Uow, w.Clock).HandleAsync(
+                new SubmitProviderApplicationCommand("Vuthy Air Care", ProviderType.Individual, null,
+                    [new ApplicationDocument("national_id", $"{ProviderDocumentFiles.Prefix(other)}{Guid.NewGuid():N}.pdf")], [MemProviders.CategoryId]), default).GetAwaiter().GetResult();
+            return result.Failure?.Code == "provider.document_unknown" && w.Providers.All.Count == 0
+                && !ProviderDocumentFiles.BelongsTo($"{ProviderDocumentFiles.Prefix(user.Id)}../x.pdf", user.Id)
+                && ProviderDocumentFiles.IsDocType("national_id") && !ProviderDocumentFiles.IsDocType("National ID");
+        });
+        check("provider: documents upload as cleaned photos or PDFs into the applicant's folder", () =>
+        {
+            var storage = new MemStorage();
+            var userId = Guid.NewGuid();
+            var upload = new UploadProviderDocumentHandler(new TestUser(userId), storage);
+            var photo = upload.HandleAsync("national_id", TestImages.JpegWithGps(1), default).GetAwaiter().GetResult().Value!;
+            var pdf = upload.HandleAsync("certificate_or_reference", "%PDF-1.4 test"u8.ToArray(), default).GetAwaiter().GetResult().Value!;
+            var exe = upload.HandleAsync("national_id", [0x4D, 0x5A, 0x90, 0x00], default).GetAwaiter().GetResult();
+            var stored = storage.Files[photo.FileKey].Bytes;
+            return ProviderDocumentFiles.BelongsTo(photo.FileKey, userId) && photo.ContentType == "image/jpeg"
+                && !System.Text.Encoding.ASCII.GetString(stored).Contains("GPS", StringComparison.Ordinal)
+                && pdf.ContentType == "application/pdf" && pdf.FileKey.EndsWith(".pdf", StringComparison.Ordinal)
+                && exe.Failure?.Code == "provider.document_file_type";
+        });
+        check("provider: the applicant reads their status, and the reason after a rejection", () =>
+        {
+            var w = new World();
+            var user = w.AddCustomer();
+            var read = () => new GetMyApplicationHandler(new TestUser(user.Id), w.Providers).HandleAsync(default).GetAwaiter().GetResult();
+            var none = read().Failure?.Code == "provider.no_application";
+            w.Submit(user.Id, ["national_id", "certificate_or_reference"]);
+            var pending = read().Value!;
+            w.Decide(new TestUser(Guid.NewGuid(), [Roles.Admin], [AuthMethods.Mfa]), user.Id, false, "Blurry ID photo");
+            var rejected = read().Value!;
+            return none && pending.Status == ProviderStatus.Pending && pending.Documents.Count == 2 && pending.DecisionNote is null
+                && rejected.Status == ProviderStatus.Rejected && rejected.DecisionNote == "Blurry ID photo"
+                && rejected.Documents.All(d => d.Status == DocStatus.Rejected);
+        });
         check("provider: a draft cannot jump to verified, and suspend and reinstate work", () =>
         {
             var app = ProviderApplication.Start(Guid.NewGuid(), "Air Care", ProviderType.Individual, null, DateTimeOffset.UtcNow);
@@ -592,7 +632,7 @@ internal sealed class World
     public Result<ApplicationStatusView> Submit(Guid userId, string[] docTypes, Guid[]? categories = null) =>
         new SubmitProviderApplicationHandler(new TestUser(userId), Users, Providers, Audit, Uow, Clock).HandleAsync(
             new SubmitProviderApplicationCommand("Vuthy Air Care", ProviderType.Individual, null,
-                docTypes.Select(t => new ApplicationDocument(t, "files/" + t)).ToList(), categories ?? [MemProviders.CategoryId]), default).GetAwaiter().GetResult();
+                docTypes.Select(t => new ApplicationDocument(t, $"{ProviderDocumentFiles.Prefix(userId)}{Guid.NewGuid():N}.pdf")).ToList(), categories ?? [MemProviders.CategoryId]), default).GetAwaiter().GetResult();
 
     public Result<ApplicationStatusView> Decide(ICurrentUser actor, Guid providerId, bool approve, string? reason = null) =>
         new DecideProviderApplicationHandler(actor, Providers, Audit, Uow, Clock).HandleAsync(new DecideProviderApplicationCommand(providerId, approve, reason), default).GetAwaiter().GetResult();

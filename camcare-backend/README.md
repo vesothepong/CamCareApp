@@ -98,6 +98,18 @@ ASPNETCORE_ENVIRONMENT=Development ASPNETCORE_URLS=http://127.0.0.1:5099 Api__Re
 python3 e2e.py
 ```
 
+## Becoming a provider (Phase 10.3)
+
+The web platform's application form uses three routes besides `POST /provider/application`:
+
+| Route | What it does |
+|---|---|
+| `GET /provider/required-documents?categoryIds=…` | The document types the chosen categories need (from `category_document_rules`) |
+| `POST /provider/documents` | One document as multipart/form-data: `file` (JPEG or PNG photo up to 5 MB, or PDF up to 8 MB) and `docType`. Photos are cleaned like chat photos (no hidden location). Stored privately under `provider-docs/{user}/…`; answers `{ fileKey, docType, contentType, size }` |
+| `GET /provider/application` | The person's own application: status, what was sent, each document's review status, and the admin's reason after a rejection. 404 `provider.no_application` before applying |
+
+An application may only list files under its own applicant's folder (`provider.document_unknown` otherwise), so nobody can attach another person's ID. `tests/ApiHarness/e2e_provider_application.py` checks the whole path over HTTP (15 checks), including reject, fix and send again.
+
 ## Payments with KHQR (Phase 8)
 
 A booking that waits for payment can be paid with any Cambodian banking app through Bakong KHQR.
