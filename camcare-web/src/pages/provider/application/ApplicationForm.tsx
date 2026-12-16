@@ -108,7 +108,7 @@ export function ApplicationForm({ previous, onSent }: { previous?: MyApplication
           autoComplete="organization"
           onChange={(e) => setBusinessName(e.target.value)}
         />
-        <fieldset className="flex flex-col gap-2">
+        <fieldset className="flex min-w-0 flex-col gap-2">
           <legend className="mb-1.5 text-[13px] font-medium text-ink">{t('apply.type')}</legend>
           <div className="grid gap-2 sm:grid-cols-2">
             <ChoiceCard type="radio" name="type" checked={type === 'individual'} onChange={() => setType('individual')}
@@ -126,7 +126,7 @@ export function ApplicationForm({ previous, onSent }: { previous?: MyApplication
         ) : categories.isError ? (
           <ErrorState message={(categories.error as Error).message} onRetry={() => void categories.refetch()} />
         ) : (
-          <fieldset>
+          <fieldset className="min-w-0">
             <legend className="sr-only">{t('apply.step2')}</legend>
             <div className="grid gap-2 sm:grid-cols-2">
               {categories.data.map((category) => (

@@ -335,5 +335,113 @@
       "expired": "Expired",
       "superseded": "Replaced"
     }
+  },
+  "setup": {
+    "title": "Services & hours",
+    "tabs": {
+      "services": "Services",
+      "hours": "Working hours",
+      "areas": "Areas",
+      "timeOff": "Days off"
+    },
+    "saved": "Saved.",
+    "save": "Save",
+    "h": "h",
+    "min": "min",
+    "services": {
+      "intro": "What customers can book, and for how much. Fixed-price services are booked straight away; quote-based ones get an inspection or a quotation first.",
+      "add": "Add a service",
+      "empty": "No services yet",
+      "emptyBody": "Add your first service so customers can find and book you.",
+      "limit": "You can list up to {{n}} services.",
+      "active": "Bookable",
+      "inactive": "Hidden",
+      "hide": "Hide from customers",
+      "show": "Let customers book",
+      "edit": "Edit",
+      "fixed": "Fixed price",
+      "quote": "Quote after inspection",
+      "from": "{{price}} · {{duration}}",
+      "quoteDuration": "Visit about {{duration}}",
+      "dialogAdd": "Add a service",
+      "dialogEdit": "Edit service",
+      "category": "Category",
+      "categoryFixed": "A service stays in its category. To offer it elsewhere, add a new service.",
+      "titleEn": "Name in English",
+      "titleEnHint": "For example: \"AC cleaning, one unit\".",
+      "titleKm": "Name in Khmer (optional)",
+      "description": "What's included (optional)",
+      "bookingType": "How customers book it",
+      "fixedHint": "One price. The customer books and pays straight away.",
+      "quoteHint": "You look first, then send a quotation.",
+      "price": "Price",
+      "currency": "Currency",
+      "duration": "How long the job takes",
+      "durationQuote": "How long the visit takes (optional)",
+      "errors": {
+        "title": "Give the service a name.",
+        "price": "Enter a price above 0.",
+        "duration": "Choose how long it takes.",
+        "category": "Choose a category."
+      }
+    },
+    "hours": {
+      "intro": "Customers can only book times inside your hours. Times are Cambodia time.",
+      "closed": "Closed",
+      "open": "Open",
+      "from": "From",
+      "to": "To",
+      "addBlock": "Add hours",
+      "removeBlock": "Remove these hours",
+      "copy": "Copy Monday to all weekdays",
+      "problems": {
+        "order": "Each block must end after it starts.",
+        "short": "A block must be at least 30 minutes.",
+        "overlap": "Two blocks overlap.",
+        "many": "At most 4 blocks a day."
+      },
+      "days": {
+        "monday": "Monday",
+        "tuesday": "Tuesday",
+        "wednesday": "Wednesday",
+        "thursday": "Thursday",
+        "friday": "Friday",
+        "saturday": "Saturday",
+        "sunday": "Sunday"
+      },
+      "fix": "Some days need your attention."
+    },
+    "areas": {
+      "intro": "Choose the districts of Phnom Penh you travel to. Customers in other districts won't see you.",
+      "atLeastOne": "Choose at least one district.",
+      "count": "{{n}} of {{total}} chosen",
+      "all": "Choose all",
+      "none": "Clear"
+    },
+    "timeOff": {
+      "intro": "Days you can't work, for a holiday or a family event. Customers can't book you on these days.",
+      "add": "Add days off",
+      "from": "First day off",
+      "to": "Last day off",
+      "reason": "Note for yourself (optional)",
+      "empty": "No days off planned.",
+      "remove": "Remove",
+      "removeLabel": "Remove days off from {{from}}",
+      "range": "{{from}} – {{to}}",
+      "oneDay": "{{day}}",
+      "errors": {
+        "order": "The last day can't be before the first.",
+        "past": "Choose days from today on.",
+        "long": "Days off can last at most 90 days at once."
+      }
+    },
+    "checklist": {
+      "title": "Finish setting up",
+      "body": "Customers can book you once these are done.",
+      "services": "Add at least one service",
+      "hours": "Set your working hours",
+      "areas": "Choose the districts you work in",
+      "go": "Set up"
+    }
   }
 }

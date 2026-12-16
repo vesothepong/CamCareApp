@@ -249,7 +249,7 @@ function Choice({ label, value, options, onChange, render, buttons }: {
     )
   }
   return (
-    <fieldset>
+    <fieldset className="min-w-0">
       <legend className="mb-1.5 text-[13px] font-medium text-ink">{label}</legend>
       <div className="flex flex-wrap gap-2">
         {options.map((o) => (

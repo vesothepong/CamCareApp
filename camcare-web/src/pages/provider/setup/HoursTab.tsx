@@ -1,0 +1,136 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { Copy, Plus, X } from 'lucide-react'
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { ErrorState, Skeleton } from '@/components/ui/states'
+import { Spinner } from '@/components/ui/spinner'
+import { ApiError } from '@/lib/api'
+import { dayProblem, maxBlocksPerDay, setupApi, weekdays, type HoursBlock, type Schedule, type Weekday } from '@/lib/setup'
+import { cn } from '@/lib/utils'
+import { scheduleKey, useSchedule } from './hooks'
+
+type Week = Record<Weekday, { start: string; end: string }[]>
+
+const short = (time: string) => time.slice(0, 5)
+
+export function toWeek(blocks: HoursBlock[]): Week {
+  const week = Object.fromEntries(weekdays.map((d) => [d, [] as { start: string; end: string }[]])) as Week
+  for (const b of blocks) week[b.weekday]?.push({ start: short(b.start), end: short(b.end) })
+  for (const d of weekdays) week[d].sort((a, b) => a.start.localeCompare(b.start))
+  return week
+}
+
+export function toBlocks(week: Week): HoursBlock[] {
+  return weekdays.flatMap((weekday) => week[weekday].map((b) => ({ weekday, start: `${b.start}:00`, end: `${b.end}:00` })))
+}
+
+export function HoursTab() {
+  const schedule = useSchedule()
+  if (schedule.isPending) return <Skeleton className="h-96 rounded-[var(--radius-card)]" />
+  if (schedule.isError) return <Card><ErrorState message={schedule.error.message} onRetry={() => void schedule.refetch()} /></Card>
+  return <HoursEditor schedule={schedule.data} />
+}
+
+function HoursEditor({ schedule }: { schedule: Schedule }) {
+  const { t } = useTranslation()
+  const queryClient = useQueryClient()
+  const [week, setWeek] = useState<Week>(() => toWeek(schedule.workingHours))
+  const [saved, setSaved] = useState(false)
+  const problems = Object.fromEntries(weekdays.map((d) => [d, dayProblem(week[d])])) as Record<Weekday, ReturnType<typeof dayProblem>>
+  const valid = weekdays.every((d) => !problems[d])
+
+  const save = useMutation({
+    mutationFn: () => setupApi.setHours(toBlocks(week)),
+    onSuccess: (updated) => { queryClient.setQueryData(scheduleKey, updated); setSaved(true) },
+  })
+
+  function change(day: Weekday, blocks: { start: string; end: string }[]) {
+    setSaved(false)
+    setWeek((w) => ({ ...w, [day]: blocks }))
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <p className="max-w-2xl text-[15px] text-muted">{t('setup.hours.intro')}</p>
+        <Button variant="secondary" onClick={() => {
+          setSaved(false)
+          setWeek((w) => ({ ...w, ...Object.fromEntries(['tuesday', 'wednesday', 'thursday', 'friday'].map((d) => [d, w.monday.map((b) => ({ ...b }))])) }))
+        }}>
+          <Copy />{t('setup.hours.copy')}
+        </Button>
+      </div>
+      <Card className="divide-y divide-border/70">
+        {weekdays.map((day) => {
+          const blocks = week[day]
+          const open = blocks.length > 0
+          const problem = problems[day]
+          return (
+            <fieldset key={day} className="flex min-w-0 flex-col gap-3 p-4 sm:flex-row sm:items-start">
+              <legend className="sr-only">{t(`setup.hours.days.${day}`)}</legend>
+              <div className="flex items-center justify-between gap-3 sm:w-48 sm:shrink-0 sm:pt-2">
+                <span aria-hidden className="text-[15px] font-semibold text-ink">{t(`setup.hours.days.${day}`)}</span>
+                <label className="flex min-h-11 cursor-pointer items-center gap-2 text-[14px] text-muted">
+                  <input type="checkbox" className="peer sr-only" checked={open}
+                    onChange={(e) => change(day, e.target.checked ? [{ start: '08:00', end: '17:00' }] : [])} />
+                  <span aria-hidden className={cn('relative h-6 w-11 rounded-full transition-colors peer-focus-visible:ring-3 peer-focus-visible:ring-primary/30', open ? 'bg-primary' : 'bg-border')}>
+                    <span className={cn('absolute top-0.5 size-5 rounded-full bg-white shadow transition-transform', open ? 'translate-x-5.5' : 'translate-x-0.5')} />
+                  </span>
+                  {open ? t('setup.hours.open') : t('setup.hours.closed')}
+                </label>
+              </div>
+              {open && (
+                <div className="flex flex-1 flex-col gap-2">
+                  {blocks.map((block, i) => (
+                    <div key={i} className="flex items-center gap-2">
+                      <TimeInput label={`${t(`setup.hours.days.${day}`)} ${t('setup.hours.from')}`} value={block.start}
+                        onChange={(v) => change(day, blocks.map((b, j) => (j === i ? { ...b, start: v } : b)))} />
+                      <span aria-hidden className="text-muted">–</span>
+                      <TimeInput label={`${t(`setup.hours.days.${day}`)} ${t('setup.hours.to')}`} value={block.end}
+                        onChange={(v) => change(day, blocks.map((b, j) => (j === i ? { ...b, end: v } : b)))} />
+                      <Button variant="ghost" size="icon" aria-label={t('setup.hours.removeBlock')} onClick={() => change(day, blocks.filter((_, j) => j !== i))}>
+                        <X />
+                      </Button>
+                    </div>
+                  ))}
+                  {blocks.length < maxBlocksPerDay && (
+                    <Button variant="link" className="self-start" onClick={() => {
+                      const last = blocks[blocks.length - 1]
+                      change(day, [...blocks, { start: last ? last.end : '13:00', end: last && last.end < '22:00' ? `${String(Math.min(23, Number(last.end.slice(0, 2)) + 2)).padStart(2, '0')}:00` : '17:00' }])
+                    }}>
+                      <Plus />{t('setup.hours.addBlock')}
+                    </Button>
+                  )}
+                  {problem && <p role="alert" className="text-[13px] font-medium text-danger">{t(`setup.hours.problems.${problem}`)}</p>}
+                </div>
+              )}
+            </fieldset>
+          )
+        })}
+      </Card>
+      <SaveBar saved={saved} pending={save.isPending} error={save.error} invalid={!valid ? t('setup.hours.fix') : null} onSave={() => save.mutate()} />
+    </div>
+  )
+}
+
+function TimeInput({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  return (
+    <input type="time" step={900} aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}
+      className="min-h-12 w-full max-w-36 rounded-[var(--radius-field)] border-[1.5px] border-border bg-surface px-3 text-[15px] text-ink focus-visible:border-primary focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-primary/25" />
+  )
+}
+
+/** The bottom of a settings form: one Save button, what went wrong, or that it worked. */
+export function SaveBar({ saved, pending, error, invalid, onSave }: { saved: boolean; pending: boolean; error: unknown; invalid: string | null; onSave: () => void }) {
+  const { t } = useTranslation()
+  return (
+    <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-end">
+      {invalid && <p role="alert" className="text-[14px] font-medium text-danger sm:mr-auto">{invalid}</p>}
+      {!invalid && error instanceof ApiError && <p role="alert" className="text-[14px] font-medium text-danger sm:mr-auto">{error.message}</p>}
+      {saved && !pending && <p role="status" className="text-[14px] font-medium text-success sm:mr-auto">{t('setup.saved')}</p>}
+      <Button className="sm:min-w-40" disabled={pending || !!invalid} onClick={onSave}>{pending ? <Spinner /> : t('setup.save')}</Button>
+    </div>
+  )
+}

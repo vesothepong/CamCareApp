@@ -29,7 +29,7 @@ export function Dialog({
             'sm:inset-x-auto sm:bottom-auto sm:left-1/2 sm:top-1/2 sm:max-w-md sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-[var(--radius-card)]',
           )}
         >
-          <div className="flex items-start justify-between gap-3 p-5 pb-2">
+          <div className="sticky top-0 z-10 flex items-start justify-between gap-3 bg-surface p-5 pb-2">
             <div>
               <DialogPrimitive.Title className="text-[18px] font-semibold text-ink">{title}</DialogPrimitive.Title>
               {description ? (
@@ -43,7 +43,7 @@ export function Dialog({
             </DialogPrimitive.Close>
           </div>
           {children && <div className="px-5 py-3">{children}</div>}
-          {footer && <div className="flex flex-col-reverse gap-2 p-5 pt-3 sm:flex-row sm:justify-end">{footer}</div>}
+          {footer && <div className="sticky bottom-0 flex flex-col-reverse gap-2 border-t border-border/60 bg-surface p-5 pt-3 sm:flex-row sm:justify-end">{footer}</div>}
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>

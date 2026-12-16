@@ -1,4 +1,4 @@
-import { BellRing, CalendarCheck, CalendarDays, CheckCircle2, Hourglass } from 'lucide-react'
+import { BellRing, CalendarCheck, CalendarDays, CheckCircle2, Circle, Hourglass } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -11,6 +11,7 @@ import { BookingCard } from './bookings/BookingCard'
 import { ReasonDialog, useBookingAction } from './bookings/actions'
 import { useNow, useProviderBookings } from './bookings/hooks'
 import { useMyApplication } from './application/useMyApplication'
+import { useSchedule, useServices } from './setup/hooks'
 import { groupBookings } from './bookings/BookingsPage'
 
 /** The provider's start page: what needs answering, what is on today, and a few counts. */
@@ -37,6 +38,8 @@ export function OverviewPage() {
         <h1 className="text-[22px] font-semibold text-ink sm:text-[26px]">{t('overview.hello', { name })}</h1>
         <p className="mt-1 text-[15px] text-muted">{t('overview.today')}</p>
       </div>
+
+      <SetupChecklist />
 
       {bookings.isError ? (
         <Card><ErrorState message={bookings.error.message} onRetry={() => void bookings.refetch()} /></Card>
@@ -108,5 +111,43 @@ function RequestActions({ booking }: { booking: Booking }) {
       <ReasonDialog kind="decline" open={declining} onOpenChange={setDeclining} pending={action.isPending} error={action.error}
         onConfirm={(reason) => action.mutate({ action: 'decline', reason })} />
     </>
+  )
+}
+
+/** Shown until the provider has what customers need to book them: a service, working hours and districts. */
+function SetupChecklist() {
+  const { t } = useTranslation()
+  const services = useServices()
+  const schedule = useSchedule()
+  if (!services.data || !schedule.data) return null
+  const steps = [
+    { key: 'services', done: services.data.some((s) => s.isActive), to: '/provider/services' },
+    { key: 'hours', done: schedule.data.workingHours.length > 0, to: '/provider/services?tab=hours' },
+    { key: 'areas', done: schedule.data.districts.length > 0, to: '/provider/services?tab=areas' },
+  ]
+  if (steps.every((s) => s.done)) return null
+
+  return (
+    <Card className="mb-8 border-primary/40 p-5">
+      <h2 className="text-[17px] font-semibold text-ink">{t('setup.checklist.title')}</h2>
+      <p className="mt-1 text-[14px] text-muted">{t('setup.checklist.body')}</p>
+      <ul className="mt-4 flex flex-col gap-2">
+        {steps.map((step) => (
+          <li key={step.key} className="flex items-center justify-between gap-3">
+            <span className={`flex items-center gap-2.5 text-[15px] ${step.done ? 'text-muted line-through' : 'text-ink'}`}>
+              {step.done
+                ? <CheckCircle2 aria-hidden className="size-5 text-success" />
+                : <Circle aria-hidden className="size-5 text-border" />}
+              {t(`setup.checklist.${step.key}`)}
+            </span>
+            {!step.done && (
+              <Link to={step.to} className="inline-flex min-h-11 shrink-0 items-center whitespace-nowrap text-[14px] font-medium text-primary-dark hover:underline">
+                {t('setup.checklist.go')} →
+              </Link>
+            )}
+          </li>
+        ))}
+      </ul>
+    </Card>
   )
 }
