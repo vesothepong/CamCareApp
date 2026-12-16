@@ -67,3 +67,13 @@ one address and the sign-in cookie (step 10.2) works the same as in production. 
 - **Photo links** last 15 minutes; when one stops loading, the chat fetches fresh links (at most once a minute).
 - **Closed chats**: after a booking ends the chat can still be read, but the message box is replaced by a note.
 - **From a booking**: "Message the customer" opens (or starts) that booking's chat.
+
+## Earnings (10.8)
+
+- `/provider/earnings?month=2026-12` reads `GET /api/v1/provider/earnings`.
+- **Earned / On hold / Under review** cards over all time. Under review only shows when there is some.
+- **Six-month chart**: each column is a button with the amount written on it; the chosen month is solid blue,
+  bold and underlined (not colour alone). The arrows move a month back or forward (never into the future).
+- **Month summary**: paid jobs, your earnings and CamCare's fee for the chosen month.
+- **Paid jobs**: every job paid that month with total, fee, earnings and state; each opens its booking.
+- Months follow Cambodia time, by the moment the customer paid.

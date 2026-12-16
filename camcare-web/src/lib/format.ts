@@ -21,6 +21,11 @@ export function day(date: Date | string, language: Language = 'en'): string {
   return new Intl.DateTimeFormat(locales[language], { timeZone: cambodiaZone, weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(date))
 }
 
+/** "16 Dec" in Cambodia time, for tight rows. */
+export function shortDay(date: Date | string, language: Language = 'en'): string {
+  return new Intl.DateTimeFormat(locales[language], { timeZone: cambodiaZone, day: 'numeric', month: 'short' }).format(new Date(date))
+}
+
 /** "2026-12-18" in Cambodia time, the form the API takes for a day. */
 export function apiDate(date: Date): string {
   const parts = new Intl.DateTimeFormat('en-CA', { timeZone: cambodiaZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date)

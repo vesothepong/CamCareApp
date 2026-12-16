@@ -479,5 +479,40 @@
     "enterHint": "Enter sends, Shift+Enter adds a new line.",
     "quotationCard": "Quotation, version {{n}}",
     "noMessages": "No messages yet"
+  },
+  "earnings": {
+    "title": "Earnings",
+    "description": "What customers paid you, minus CamCare's fee.",
+    "balances": "Your money",
+    "earned": "Earned",
+    "earnedHelp": "From finished jobs.",
+    "onHold": "On hold",
+    "onHoldHelp": "Paid, released when the job is finished and confirmed.",
+    "underReview": "Under review",
+    "underReviewHelp": "A problem was reported or the job was cancelled after payment.",
+    "previous": "Previous month",
+    "next": "Next month",
+    "chart": "Earnings per month, in {{currency}}",
+    "jobs_one": "{{count}} job",
+    "jobs_other": "{{count}} jobs",
+    "monthJobs": "Paid jobs",
+    "monthEarnings": "Your earnings",
+    "monthFee": "CamCare fee",
+    "jobsTitle": "Paid jobs this month",
+    "empty": "No paid jobs this month",
+    "emptyBody": "When a customer pays for a booking, it shows here with your earnings and CamCare's fee.",
+    "paidOn": "paid {{day}}",
+    "ofTotal": "of {{total}} paid",
+    "fee": "fee {{fee}}",
+    "states": {
+      "earned": "Earned",
+      "on_hold": "On hold",
+      "under_review": "Under review",
+      "refunded": "Refunded"
+    },
+    "howTitle": "How your money moves",
+    "how1": "The customer pays the full price to CamCare by KHQR before you start.",
+    "how2": "The money stays on hold while you do the job.",
+    "how3": "When the customer confirms (or 48 hours after you mark it done), it counts as earned, minus CamCare's fee."
   }
 }
