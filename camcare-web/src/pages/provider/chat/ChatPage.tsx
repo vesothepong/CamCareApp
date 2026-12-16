@@ -68,7 +68,7 @@ function ConversationRow({ summary }: { summary: ConversationSummary }) {
           </span>
           {unread && (
             <span className="grid min-w-5 shrink-0 place-items-center rounded-full bg-primary px-1.5 text-[12px] font-semibold text-white">
-              <span className="sr-only">{summary.unread} unread</span>
+              <span className="sr-only">{t('nav.unread', { count: summary.unread })}</span>
               <span aria-hidden>{summary.unread > 99 ? '99+' : summary.unread}</span>
             </span>
           )}

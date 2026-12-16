@@ -19,7 +19,7 @@ export function ProviderSignIn() {
   const [phone, setPhone] = useState<string | null>(null)
 
   return (
-    <AuthLayout footer={<Link to="/admin/sign-in" className="font-medium text-primary-dark hover:underline">{t('auth.adminLink')}</Link>}>
+    <AuthLayout footer={<Link to="/admin/sign-in" className="inline-flex min-h-11 items-center font-medium text-primary-dark hover:underline">{t('auth.adminLink')}</Link>}>
       {phone ? (
         <CodeStep phone={phone} onChangeNumber={() => setPhone(null)} />
       ) : (

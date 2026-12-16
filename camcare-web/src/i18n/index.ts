@@ -17,6 +17,15 @@ export function initialLanguage(): Language {
   return navigator.language.toLowerCase().startsWith('km') ? 'km' : 'en'
 }
 
+/** Whether someone picked a language on this browser (then it wins over the account's saved one). */
+export function hasSavedLanguage() {
+  try {
+    return localStorage.getItem(storageKey) !== null
+  } catch {
+    return false
+  }
+}
+
 export function setLanguage(language: Language) {
   void i18n.changeLanguage(language)
   try {

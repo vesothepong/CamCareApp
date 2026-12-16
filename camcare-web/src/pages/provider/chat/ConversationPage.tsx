@@ -21,10 +21,11 @@ type Outgoing = { key: string; text?: string; photo?: Blob; preview?: string; er
 /** One chat: messages with day headers, photos, quotation cards and "Seen", and a composer for text and photos. */
 export function ConversationPage() {
   const { id = '' } = useParams()
+  const { t } = useTranslation()
   const conversations = useConversations()
   const summary = conversations.data?.find((c) => c.id === id)
   if (conversations.isPending) return <Skeleton className="h-full min-h-96 rounded-[var(--radius-card)]" />
-  if (!summary) return <Card><ErrorState message={conversations.error?.message ?? 'That chat does not exist.'} onRetry={() => void conversations.refetch()} /></Card>
+  if (!summary) return <Card><ErrorState message={conversations.error?.message ?? t('chat.missing')} onRetry={() => void conversations.refetch()} /></Card>
   return <Conversation key={id} summary={summary} />
 }
 
@@ -165,7 +166,7 @@ function Conversation({ summary }: { summary: ConversationSummary }) {
           <p className="truncate text-[13px] text-muted">{summary.bookingCode ? t('chat.booking', { code: summary.bookingCode }) : t('chat.enquiry')}</p>
         </div>
         {summary.bookingId && (
-          <Link to={`/provider/bookings/${summary.bookingId}`} className="inline-flex min-h-11 items-center gap-1.5 rounded-[var(--radius-field)] px-3 text-[14px] font-medium text-primary-dark hover:bg-primary-tint">
+          <Link to={`/provider/bookings/${summary.bookingId}`} aria-label={t('chat.openBooking')} className="inline-flex min-h-11 min-w-11 justify-center items-center gap-1.5 rounded-[var(--radius-field)] px-3 text-[14px] font-medium text-primary-dark hover:bg-primary-tint">
             <FileText aria-hidden className="size-4" /><span className="hidden sm:inline">{t('chat.openBooking')}</span>
           </Link>
         )}

@@ -107,3 +107,23 @@ one address and the sign-in cookie (step 10.2) works the same as in production. 
 - **Suspend and reinstate** (Users):
   - Asks first, and explains that a provider also disappears from search.
   - Not offered for admins, or for yourself.
+
+## Settings and polish (10.11)
+
+**Settings** (`/provider/settings`):
+- **Your business:** the business name, type and kinds of jobs are shown but can't be changed, because CamCare checked them. The description customers read can be changed at any time (`PATCH /provider/profile`).
+- **Your name:** shown to customers in chats.
+- **Language:** used on the website and for the text messages CamCare sends.
+  - It is saved on the account (`PATCH /me`), so a new browser follows it.
+  - A choice made on a browser stays on that browser.
+  - The English/ខ្មែរ switch saves to the account too.
+- **Sign out on all devices:** asks first, then ends every session, this one included.
+
+**Polish checks**, all passing:
+- **Accessibility:** an axe-core scan (WCAG 2.2 AA rules) of every provider and admin page, in English on a computer and in Khmer on a phone.
+  - Fixed: a low-contrast label, the booking details list structure, a link that had no name on phones, and chart buttons whose names now include their visible text.
+- **Phones:** at 360 px wide nothing scrolls sideways, and controls are at least 44 px tall. The sign-in links and the remove button for working hours were made larger.
+- **Khmer:**
+  - Every English text has a Khmer one with the same `{{placeholders}}`; a test checks both files have the same keys.
+  - The last English-only texts are translated: the unread count read aloud in Chat, and the "chat does not exist" message.
+- The "coming in step…" placeholder page is gone: every page in the plan is built.

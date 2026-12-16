@@ -39,7 +39,7 @@ export function AdminSignIn() {
   }
 
   return (
-    <AuthLayout footer={<Link to="/sign-in" className="font-medium text-primary-dark hover:underline">{t('auth.providerLink')}</Link>}>
+    <AuthLayout footer={<Link to="/sign-in" className="inline-flex min-h-11 items-center font-medium text-primary-dark hover:underline">{t('auth.providerLink')}</Link>}>
       <form onSubmit={submit} noValidate className="flex flex-col gap-5">
         <div>
           <h1 className="text-[22px] font-semibold text-ink">{t('auth.adminTitle')}</h1>

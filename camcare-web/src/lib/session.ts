@@ -1,3 +1,4 @@
+import i18n, { hasSavedLanguage, setLanguage } from '@/i18n'
 import { useSyncExternalStore } from 'react'
 import { api, ApiError, configureApi } from './api'
 
@@ -80,9 +81,24 @@ class Session {
     await this.loadMe()
   }
 
+  /** Name and preferred language (used for texts we send); the answer replaces the signed-in person's details. */
+  async updateMe(change: { displayName?: string; language?: 'en' | 'km' }) {
+    const me = await api<Me>('me', { method: 'PATCH', body: change })
+    this.set({ status: 'signedIn', me })
+    return me
+  }
+
+  /** Ends every session of this account (other phones and computers too), then this one. */
+  async signOutEverywhere() {
+    await api('auth/logout-all', { method: 'POST' })
+    await this.signOut()
+  }
+
   private async loadMe() {
     try {
       const me = await api<Me>('me')
+      // A new browser follows the account's language; a choice made on this browser stays.
+      if (!hasSavedLanguage() && (me.language === 'en' || me.language === 'km') && i18n.language !== me.language) setLanguage(me.language)
       this.set({ status: 'signedIn', me })
     } catch (error) {
       if (error instanceof ApiError && error.status === 0) {

@@ -220,12 +220,13 @@ function Actions({ booking, now, quoteBased, pending, onAccept, onStart, onOpen,
 
 function Item({ icon: Icon, label, value, wide }: { icon: React.ComponentType<{ className?: string }>; label: string; value: string; wide?: boolean }) {
   return (
-    <div className={wide ? 'flex gap-3 sm:col-span-2' : 'flex gap-3'}>
-      <span aria-hidden className="mt-0.5 text-primary"><Icon className="size-5" /></span>
-      <div className="min-w-0">
-        <dt className="text-[13px] text-muted">{label}</dt>
-        <dd className="text-[15px] text-ink break-words">{value}</dd>
-      </div>
+    // dt and dd sit directly in the div (as a description list requires); the icon goes in the term.
+    <div className={wide ? 'relative min-w-0 pl-8 sm:col-span-2' : 'relative min-w-0 pl-8'}>
+      <dt className="text-[13px] text-muted">
+        <span aria-hidden className="absolute left-0 top-0.5 text-primary"><Icon className="size-5" /></span>
+        {label}
+      </dt>
+      <dd className="text-[15px] text-ink break-words">{value}</dd>
     </div>
   )
 }

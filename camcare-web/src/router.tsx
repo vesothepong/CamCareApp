@@ -14,13 +14,13 @@ import { AdminUsersPage } from '@/pages/admin/console/UsersPage'
 import { ApplicationsPage } from '@/pages/admin/applications/ApplicationsPage'
 import { ReviewPage } from '@/pages/admin/applications/ReviewPage'
 import { CategoriesPage } from '@/pages/admin/categories/CategoriesPage'
+import { SettingsPage } from '@/pages/provider/settings/SettingsPage'
 import { EarningsPage } from '@/pages/provider/earnings/EarningsPage'
 import { ChatPage } from '@/pages/provider/chat/ChatPage'
 import { ConversationPage } from '@/pages/provider/chat/ConversationPage'
 import { QuotationBuilderPage } from '@/pages/provider/quotations/QuotationBuilderPage'
 import { SetupPage } from '@/pages/provider/setup/SetupPage'
 import { ProviderGate } from '@/pages/provider/application/ProviderGate'
-import { ComingSoon } from '@/pages/ComingSoon'
 import { NotFound } from '@/pages/NotFound'
 
 /**
@@ -43,7 +43,7 @@ export const router = createBrowserRouter([
       { path: 'chat', element: <ChatPage />, children: [{ path: ':id', element: <ConversationPage /> }] },
       { path: 'services', element: <SetupPage /> },
       { path: 'earnings', element: <EarningsPage /> },
-      { path: 'settings', element: <ComingSoon titleKey="nav.settings" step="10.11" /> },
+      { path: 'settings', element: <SettingsPage /> },
     ],
   },
   {

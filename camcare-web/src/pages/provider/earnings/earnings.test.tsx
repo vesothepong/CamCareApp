@@ -79,7 +79,7 @@ describe('earnings page', () => {
     const bars = within(chart).getAllByRole('button')
     expect(bars).toHaveLength(6)
     expect(bars[5]).toHaveAttribute('aria-pressed', 'true')
-    expect(bars[5]).toHaveAccessibleName(`${monthLabel(now, 'en')}: $106.80, 2 jobs`)
+    expect(bars[5]).toHaveAccessibleName(`${monthLabel(now, 'en')}:$107${monthLabel(now, 'en', true)}, $106.80, 2 jobs`)
 
     const jobs = screen.getByRole('region', { name: 'Paid jobs this month' })
     expect(within(jobs).getByText('AC cleaning')).toBeInTheDocument()

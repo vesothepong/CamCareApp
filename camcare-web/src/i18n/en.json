@@ -33,8 +33,6 @@
   "common": {
     "tryAgain": "Try again",
     "loading": "Loading…",
-    "comingSoon": "Coming in step {{step}}",
-    "comingSoonBody": "This page is part of the CamCare web plan and is built in step {{step}}.",
     "notFound": "Page not found",
     "notFoundBody": "The page you opened doesn't exist or has moved.",
     "goHome": "Go to the start page",
@@ -480,7 +478,8 @@
     "sayBody": "Ask about the job, share a photo, or agree on a time.",
     "enterHint": "Enter sends, Shift+Enter adds a new line.",
     "quotationCard": "Quotation, version {{n}}",
-    "noMessages": "No messages yet"
+    "noMessages": "No messages yet",
+    "missing": "That chat does not exist."
   },
   "earnings": {
     "title": "Earnings",
@@ -737,5 +736,32 @@
       "provider": "Provider",
       "admin": "Admin"
     }
+  },
+  "settings": {
+    "title": "Settings",
+    "description": "Your public description, your name and language, and your sign-in.",
+    "business": "Your business",
+    "businessName": "Business name",
+    "type": "Works as",
+    "categories": "Kinds of jobs",
+    "checkedNote": "CamCare checked these when approving you. To change them, contact CamCare support.",
+    "bio": "Description customers read",
+    "bioHint": "What you do, your experience, areas and languages. You can change it at any time.",
+    "saveBio": "Save description",
+    "servicesLink": "Services, hours and areas",
+    "saved": "Saved",
+    "you": "You",
+    "name": "Your name",
+    "nameHint": "Shown to customers in chats next to your business name.",
+    "nameRequired": "Write your name.",
+    "saveName": "Save name",
+    "language": "Language",
+    "languageHint": "Used on this website and for the text messages CamCare sends you.",
+    "security": "Sign-in",
+    "phone": "Phone number",
+    "phoneNote": "You sign in with a code sent to this number. To change it, contact CamCare support.",
+    "signOutEverywhere": "Sign out on all devices",
+    "signOutTitle": "Sign out on all devices?",
+    "signOutBody": "Every phone and computer signed in to your account is signed out, including this one. Use this if you lost a phone or signed in somewhere public."
   }
 }

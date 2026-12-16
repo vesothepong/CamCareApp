@@ -6,7 +6,7 @@ type ChoiceProps = {
   name: string
   checked: boolean
   onChange: (checked: boolean) => void
-  title: string
+  title: React.ReactNode
   description?: string
   icon?: React.ReactNode
   disabled?: boolean

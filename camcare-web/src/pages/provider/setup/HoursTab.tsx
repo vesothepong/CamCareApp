@@ -90,7 +90,7 @@ function HoursEditor({ schedule }: { schedule: Schedule }) {
                       <span aria-hidden className="text-muted">–</span>
                       <TimeInput label={`${t(`setup.hours.days.${day}`)} ${t('setup.hours.to')}`} value={block.end}
                         onChange={(v) => change(day, blocks.map((b, j) => (j === i ? { ...b, end: v } : b)))} />
-                      <Button variant="ghost" size="icon" aria-label={t('setup.hours.removeBlock')} onClick={() => change(day, blocks.filter((_, j) => j !== i))}>
+                      <Button variant="ghost" size="icon" className="shrink-0" aria-label={t('setup.hours.removeBlock')} onClick={() => change(day, blocks.filter((_, j) => j !== i))}>
                         <X />
                       </Button>
                     </div>
@@ -118,7 +118,7 @@ function HoursEditor({ schedule }: { schedule: Schedule }) {
 function TimeInput({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
   return (
     <input type="time" step={900} aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}
-      className="min-h-12 w-full max-w-36 rounded-[var(--radius-field)] border-[1.5px] border-border bg-surface px-3 text-[15px] text-ink focus-visible:border-primary focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-primary/25" />
+      className="min-h-12 w-full min-w-0 max-w-36 flex-1 rounded-[var(--radius-field)] border-[1.5px] border-border bg-surface px-2.5 text-[15px] sm:px-3 text-ink focus-visible:border-primary focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-primary/25" />
   )
 }
 

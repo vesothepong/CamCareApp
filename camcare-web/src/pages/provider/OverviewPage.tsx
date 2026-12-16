@@ -80,7 +80,7 @@ function Kpi({ icon: Icon, label, value, strong }: { icon: React.ComponentType<{
     <li className={`rounded-[var(--radius-card)] border p-4 ${strong ? 'border-primary bg-primary text-white' : 'border-border/70 bg-surface text-ink'}`}>
       <Icon aria-hidden className={`size-5 ${strong ? 'text-white/90' : 'text-primary'}`} />
       <p className="mt-3 text-[28px] font-semibold leading-none tabular-nums">{value ?? <span className="inline-block h-7 w-8 animate-pulse rounded bg-current/10" />}</p>
-      <p className={`mt-1.5 text-[13px] ${strong ? 'text-white/90' : 'text-muted'}`}>{label}</p>
+      <p className={`mt-1.5 text-[13px] ${strong ? 'text-white' : 'text-muted'}`}>{label}</p>
     </li>
   )
 }

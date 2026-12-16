@@ -105,19 +105,21 @@ function MonthChart({ earnings, selected, language, onChoose }: { earnings: Earn
         const height = top > 0 ? Math.max(4, Math.round((m.earnings / top) * 100)) : 4
         return (
           <li key={m.month}>
+            {/* The button's name is its own visible text plus hidden detail, so voice control ("click Dec") works too. */}
             <button type="button" onClick={() => onChoose(m.month)} aria-pressed={active}
-              aria-label={`${monthLabel(m.month, language)}: ${money(m.earnings, currency, language)}, ${t('earnings.jobs', { count: m.jobs })}`}
               className="group flex w-full flex-col items-center gap-1.5 rounded-[var(--radius-field)] px-0.5 pb-1 pt-2 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-primary/30">
-              <span aria-hidden className={cn('text-[11px] tabular-nums sm:text-[12px]', active ? 'font-semibold text-ink' : 'text-muted')}>
+              <span className="sr-only">{monthLabel(m.month, language)}: </span>
+              <span className={cn('text-[11px] tabular-nums sm:text-[12px]', active ? 'font-semibold text-ink' : 'text-muted')}>
                 {compact(m.earnings, currency, language)}
               </span>
               <span aria-hidden className="flex h-32 w-full items-end justify-center">
                 <span style={{ height: `${height}%` }}
                   className={cn('w-full max-w-12 rounded-t-[8px] transition-colors duration-150', active ? 'bg-primary' : 'bg-primary-tint group-hover:bg-primary/40')} />
               </span>
-              <span aria-hidden className={cn('text-[12px] sm:text-[13px]', active ? 'font-semibold text-primary-dark underline underline-offset-4' : 'text-muted')}>
+              <span className={cn('text-[12px] sm:text-[13px]', active ? 'font-semibold text-primary-dark underline underline-offset-4' : 'text-muted')}>
                 {monthLabel(m.month, language, true)}
               </span>
+              <span className="sr-only">, {money(m.earnings, currency, language)}, {t('earnings.jobs', { count: m.jobs })}</span>
             </button>
           </li>
         )
