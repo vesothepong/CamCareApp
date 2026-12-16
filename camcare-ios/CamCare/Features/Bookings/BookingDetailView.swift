@@ -218,15 +218,18 @@ struct BookingDetailView: View {
         await perform { try await APIClient.shared.post("api/v1/bookings/\(booking.id.uuidString)/\(action)") }
     }
 
-    private func perform(_ call: () async throws(APIError) -> Booking) async {
+    /// Runs one booking action. Swift does not carry the API's typed error through these closures, so it is checked here.
+    private func perform(_ call: () async throws -> Booking) async {
         working = true
         defer { working = false }
-        do throws(APIError) {
+        do {
             update(try await call())
             error = nil
             await refresh()
+        } catch let failure as APIError {
+            error = failure.message
         } catch {
-            self.error = error.message
+            self.error = "Something went wrong. Please try again."
         }
     }
 
