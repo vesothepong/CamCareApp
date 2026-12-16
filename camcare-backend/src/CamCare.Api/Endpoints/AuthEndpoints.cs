@@ -15,6 +15,8 @@ public sealed record RefreshBody(string RefreshToken);
 
 public sealed record ConfirmTotpBody(string Code);
 
+public sealed record UpdateMeBody(string? DisplayName, string? Language);
+
 public sealed record TokenResponse(string AccessToken, string TokenType, int ExpiresInSeconds, string RefreshToken, DateTimeOffset RefreshTokenExpiresAt, bool? IsNewUser)
 {
     public static TokenResponse From(SessionTokens tokens, DateTimeOffset now, bool? isNewUser = null) =>
@@ -78,6 +80,10 @@ public static class AuthEndpoints
             var result = await handler.HandleAsync(ct);
             return result.IsSuccess ? Results.Ok(result.Value) : result.Failure!.ToProblem();
         }).WithTags("Authentication").WithName("Me");
+
+        v1.MapPatch("/me", async (UpdateMeBody body, UpdateMeHandler handler, CancellationToken ct) =>
+            (await handler.HandleAsync(new UpdateMeCommand(body.DisplayName, body.Language), ct)).ToOk())
+            .WithTags("Authentication").WithName("UpdateMe");
 
         return v1;
     }

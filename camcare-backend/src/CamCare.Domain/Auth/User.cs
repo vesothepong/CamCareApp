@@ -83,6 +83,22 @@ public sealed class User : Entity
         }
     }
 
+    /// <summary>The person changes their own name or app language (en or km). Null leaves a value as it is.</summary>
+    public void UpdateProfile(string? displayName, string? language, DateTimeOffset now)
+    {
+        if (displayName is not null)
+        {
+            DisplayName = CleanName(displayName);
+        }
+
+        if (language is not null)
+        {
+            Language = language is "en" or "km" ? language : throw new DomainException("user.language", "Choose English (en) or Khmer (km).");
+        }
+
+        UpdatedAt = now;
+    }
+
     public void Suspend(DateTimeOffset now)
     {
         Status = UserStatus.Suspended;

@@ -175,6 +175,31 @@ internal static class AuthChecks
             return done.IsSuccess && w.Refresh(a.RefreshToken).Failure is not null && w.Refresh(b.RefreshToken).Failure is not null;
         });
 
+        // ---------- Profile (the app saves a new customer's name) ----------
+        check("profile: a signed-in customer sets their name and language", () =>
+        {
+            var w = new World();
+            var user = w.AddCustomer();
+            var r = new UpdateMeHandler(new TestUser(user.Id), w.Users, w.Uow, w.Clock).HandleAsync(new UpdateMeCommand("  Dara  ", "en"), default).GetAwaiter().GetResult();
+            return r.IsSuccess && r.Value!.DisplayName == "Dara" && r.Value.Language == "en" && user.DisplayName == "Dara";
+        });
+        check("profile: an empty name or an unknown language is refused", () =>
+        {
+            var w = new World();
+            var user = w.AddCustomer();
+            var handler = new UpdateMeHandler(new TestUser(user.Id), w.Users, w.Uow, w.Clock);
+            bool Refused(UpdateMeCommand c, string code)
+            {
+                try { handler.HandleAsync(c, default).GetAwaiter().GetResult(); return false; }
+                catch (DomainException ex) { return ex.Code == code; }
+            }
+
+            return Refused(new UpdateMeCommand(" ", null), "user.name") && Refused(new UpdateMeCommand(null, "fr"), "user.language") && user.DisplayName == "Vuthy";
+        });
+        check("profile: nobody signed in gets 401", () =>
+            new UpdateMeHandler(new TestUser(null), new World().Users, new World().Uow, new World().Clock)
+                .HandleAsync(new UpdateMeCommand("X", null), default).GetAwaiter().GetResult().Failure?.Kind == ErrorKind.Unauthorized);
+
         // ---------- Passwords and second factor ----------
         check("password: the policy refuses short, repetitive and email-based passwords", () =>
             PasswordPolicy.Check("short", "a@b.com") is not null && PasswordPolicy.Check("aaaaaaaaaaaaaaaa", "a@b.com") is not null

@@ -175,6 +175,24 @@ public sealed class LogoutAllHandler(ICurrentUser user, IRefreshTokenRepository 
 
 public sealed record MeView(Guid Id, string DisplayName, string? Phone, string? Email, IReadOnlyList<string> Roles, string Language, bool MfaEnabled);
 
+public sealed record UpdateMeCommand(string? DisplayName, string? Language);
+
+/// <summary>A signed-in person changes their own name or language, for example right after their first sign-in.</summary>
+public sealed class UpdateMeHandler(ICurrentUser current, IUserRepository users, IUnitOfWork unitOfWork, IClock clock)
+{
+    public async Task<Result<MeView>> HandleAsync(UpdateMeCommand command, CancellationToken cancellationToken)
+    {
+        if (current.UserId is not { } id || await users.FindByIdAsync(id, cancellationToken) is not { CanSignIn: true } user)
+        {
+            return Result.Fail<MeView>(ErrorKind.Unauthorized, "auth.required", "Sign in first.");
+        }
+
+        user.UpdateProfile(command.DisplayName, command.Language, clock.UtcNow);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return Result.Ok(new MeView(user.Id, user.DisplayName, user.Phone, user.Email, user.Roles.Select(Roles.Name).ToList(), user.Language, user.TotpEnabled));
+    }
+}
+
 public sealed class MeHandler(ICurrentUser current, IUserRepository users)
 {
     public async Task<Result<MeView>> HandleAsync(CancellationToken cancellationToken)

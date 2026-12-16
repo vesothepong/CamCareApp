@@ -38,6 +38,7 @@ public static class ApplicationRegistration
         services.AddScoped<LogoutHandler>();
         services.AddScoped<LogoutAllHandler>();
         services.AddScoped<MeHandler>();
+        services.AddScoped<UpdateMeHandler>();
         services.AddScoped<BeginTotpEnrollmentHandler>();
         services.AddScoped<ConfirmTotpHandler>();
 
