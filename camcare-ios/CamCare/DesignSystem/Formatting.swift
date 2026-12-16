@@ -30,6 +30,31 @@ enum Format {
     }
 }
 
+/// Bookings happen in Phnom Penh, so times are always shown in Cambodia time, whatever the phone's time zone.
+enum CambodiaTime {
+    static let zone = TimeZone(identifier: "Asia/Phnom_Penh")!
+
+    static var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        return calendar
+    }
+
+    static func time(_ date: Date) -> String {
+        date.formatted(Date.FormatStyle(timeZone: zone).hour().minute())
+    }
+
+    static func day(_ date: Date) -> String {
+        date.formatted(Date.FormatStyle(timeZone: zone).weekday(.wide).day().month(.wide))
+    }
+
+    /// "2026-12-18", the form the availability route takes.
+    static func apiDate(_ date: Date) -> String {
+        let c = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!)
+    }
+}
+
 /// Phnom Penh's districts (khans), spelled as providers enter them, for the search filter.
 enum PhnomPenh {
     static let districts = [

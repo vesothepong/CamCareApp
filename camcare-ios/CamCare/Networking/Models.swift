@@ -89,3 +89,16 @@ enum ProviderSort: String, CaseIterable, Identifiable, Sendable {
         }
     }
 }
+
+/// A free time for a service (GET /api/v1/services/{id}/availability?date=…).
+struct Slot: Codable, Hashable, Sendable {
+    let start: Date
+    let end: Date
+}
+
+/// POST /api/v1/bookings answers with the new booking's id and code (CC-1000 and up).
+struct BookingCreated: Codable, Sendable {
+    let id: UUID
+    let code: String
+    let status: String
+}

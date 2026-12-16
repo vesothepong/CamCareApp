@@ -4,5 +4,5 @@ import Foundation
 enum Route: Hashable {
     case providers(categoryId: UUID?, title: String)
     case provider(UUID)
-    case book(ServiceInfo, providerName: String)
+    case book(ServiceInfo, providerName: String, districts: [String])
 }

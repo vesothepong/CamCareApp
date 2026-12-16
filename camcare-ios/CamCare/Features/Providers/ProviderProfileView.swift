@@ -70,7 +70,7 @@ struct ProviderProfileView: View {
                     Text("No services listed yet.").font(Fonts.body).foregroundStyle(Palette.muted)
                 }
                 ForEach(p.services) { service in
-                    ServiceRow(service: service, providerName: p.businessName)
+                    ServiceRow(service: service, providerName: p.businessName, districts: p.districts)
                 }
             }
         }
@@ -91,6 +91,7 @@ struct ProviderProfileView: View {
 private struct ServiceRow: View {
     let service: ServiceInfo
     let providerName: String
+    let districts: [String]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -113,7 +114,7 @@ private struct ServiceRow: View {
             }
             .font(Fonts.caption)
             .foregroundStyle(Palette.muted)
-            NavigationLink(value: Route.book(service, providerName: providerName)) {
+            NavigationLink(value: Route.book(service, providerName: providerName, districts: districts)) {
                 Text(service.bookingType == .quoteBased ? "Request a visit" : "Book now")
             }
             .buttonStyle(.primary)

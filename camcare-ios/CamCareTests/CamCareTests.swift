@@ -62,3 +62,18 @@ struct FormatTests {
         #expect(page.items.first?.businessName == "Sokha Clean" && page.items.first?.fromPrice == 25)
     }
 }
+
+struct CambodiaTimeTests {
+    @Test func datesAndTimesAreInPhnomPenhTime() throws {
+        // 18:30 UTC is already the next day in Phnom Penh (UTC+7).
+        let date = try #require(JSONCoding.parseDate("2026-12-17T18:30:00Z"))
+        #expect(CambodiaTime.apiDate(date) == "2026-12-18")
+        #expect(CambodiaTime.time(date).contains("1:30"))
+    }
+
+    @Test func slotsDecode() throws {
+        let json = #"[{"start":"2026-12-18T09:00:00+07:00","end":"2026-12-18T10:00:00+07:00"}]"#
+        let slots = try JSONCoding.decoder.decode([Slot].self, from: Data(json.utf8))
+        #expect(slots.first.map { $0.end.timeIntervalSince($0.start) } == 3600)
+    }
+}

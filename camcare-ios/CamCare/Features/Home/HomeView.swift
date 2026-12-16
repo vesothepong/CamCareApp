@@ -30,8 +30,8 @@ struct HomeView: View {
                 ProviderListView(categoryId: categoryId, title: title)
             case .provider(let id):
                 ProviderProfileView(providerId: id)
-            case .book(let service, _):
-                ComingSoonView(title: service.title, step: "9.4")
+            case .book(let service, let providerName, let districts):
+                BookingFormView(service: service, providerName: providerName, districts: districts)
             }
         }
     }
