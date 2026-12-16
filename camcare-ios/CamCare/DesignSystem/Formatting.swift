@@ -9,25 +9,23 @@ enum Format {
     }
 
     static func rating(_ average: Decimal, count: Int) -> String {
-        count == 0 ? "New" : "\(average.formatted(.number.precision(.fractionLength(1)))) (\(count))"
+        count == 0 ? String(localized: "New") : "\(average.formatted(.number.precision(.fractionLength(1)))) (\(count))"
     }
 
     static func response(_ minutes: Int?) -> String? {
         guard let minutes else { return nil }
-        if minutes < 60 { return "Replies in about \(max(minutes, 1)) min" }
-        return "Replies in about \(minutes / 60) h"
+        if minutes < 60 { return String(localized: "Replies in about \(max(minutes, 1)) min") }
+        return String(localized: "Replies in about \(minutes / 60) h")
     }
 
     static func duration(_ minutes: Int?) -> String? {
         guard let minutes else { return nil }
-        if minutes < 60 { return "\(minutes) min" }
-        return minutes % 60 == 0 ? "\(minutes / 60) h" : "\(minutes / 60) h \(minutes % 60) min"
+        if minutes < 60 { return String(localized: "\(minutes) min") }
+        return minutes % 60 == 0 ? String(localized: "\(minutes / 60) h") : String(localized: "\(minutes / 60) h \(minutes % 60) min")
     }
 
     /// The language the backend should answer in ("km" or "en").
-    static var apiLanguage: String {
-        Locale.current.language.languageCode?.identifier == "km" ? "km" : "en"
-    }
+    static var apiLanguage: String { AppLanguage.current.code }
 }
 
 /// Bookings happen in Phnom Penh, so times are always shown in Cambodia time, whatever the phone's time zone.
@@ -41,11 +39,11 @@ enum CambodiaTime {
     }
 
     static func time(_ date: Date) -> String {
-        date.formatted(Date.FormatStyle(timeZone: zone).hour().minute())
+        date.formatted(Date.FormatStyle(locale: AppLanguage.current.locale, timeZone: zone).hour().minute())
     }
 
     static func day(_ date: Date) -> String {
-        date.formatted(Date.FormatStyle(timeZone: zone).weekday(.wide).day().month(.wide))
+        date.formatted(Date.FormatStyle(locale: AppLanguage.current.locale, timeZone: zone).weekday(.wide).day().month(.wide))
     }
 
     /// "2026-12-18", the form the availability route takes.

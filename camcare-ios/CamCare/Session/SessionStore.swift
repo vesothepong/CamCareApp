@@ -38,11 +38,21 @@ final class SessionStore {
     private var refreshing: Task<SessionTokens?, Never>?
     private static let keychainKey = "tokens"
 
-    init(api: APIClient = .shared) {
-        self.api = api
-        api.accessToken = { [weak self] in await self?.validAccessToken() }
-        api.onSessionExpired = { [weak self] in self?.endLocally() }
+    init(api: APIClient? = nil) {
+        // `.shared` is resolved here, not as a default value: default values are not on the main actor.
+        self.api = api ?? .shared
+        self.api.accessToken = { [weak self] in await self?.validAccessToken() }
+        self.api.onSessionExpired = { [weak self] in self?.endLocally() }
     }
+
+    #if DEBUG
+    /// A store that is already signed in, for Xcode previews. It has its own API client, so it never touches the real session.
+    static func preview(_ me: Me? = nil) -> SessionStore {
+        let store = SessionStore(api: APIClient(baseURL: AppConfig.defaultServer))
+        store.state = .signedIn(me ?? PreviewData.me)
+        return store
+    }
+    #endif
 
     // MARK: Starting up
 
@@ -86,7 +96,7 @@ final class SessionStore {
         // This app is for customers. Providers and admins use the web platform.
         guard me.roles.contains("customer") else {
             await signOut()
-            throw APIError(status: 403, code: "app.customers_only", message: "This app is for customers. Providers and admins sign in on the CamCare website.")
+            throw APIError(status: 403, code: "app.customers_only", message: String(localized: "This app is for customers. Providers and admins sign in on the CamCare website."))
         }
 
         needsName = answer.isNewUser ?? false
@@ -100,6 +110,18 @@ final class SessionStore {
         let me: Me = try await api.patch("api/v1/me", body: Body(displayName: name))
         needsName = false
         state = .signedIn(me)
+    }
+
+    /// Tells the backend which language this phone uses, so texts and notifications from CamCare match it.
+    /// Called when the app opens; it only sends something when the language changed.
+    func syncLanguage() async {
+        guard case .signedIn(let me) = state, !me.displayName.isEmpty else { return }
+        let language = AppLanguage.current.code
+        guard me.language != language else { return }
+        struct Body: Encodable { let language: String }
+        if let updated: Me = try? await api.patch("api/v1/me", body: Body(language: language)) {
+            state = .signedIn(updated)
+        }
     }
 
     // MARK: Signing out

@@ -22,7 +22,7 @@ struct ContentView: View {
                 .badge(chat.unreadTotal)
                 .tag(AppTab.chat)
 
-            NavigationStack { ProfilePlaceholder() }
+            NavigationStack { ProfileView() }
                 .tabItem { Label("Profile", systemImage: "person") }
                 .tag(AppTab.profile)
         }
@@ -30,6 +30,7 @@ struct ContentView: View {
         .environment(chat)
         .task {
             if case .signedIn(let me) = session.state { chat.start(myId: me.id) }
+            await session.syncLanguage()
         }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
@@ -46,29 +47,8 @@ enum AppTab: Hashable {
     case home, bookings, chat, profile
 }
 
-/// Until step 9.8: who is signed in, and a way to sign out.
-private struct ProfilePlaceholder: View {
-    @Environment(SessionStore.self) private var session
-
-    var body: some View {
-        VStack(spacing: 16) {
-            if case .signedIn(let me) = session.state {
-                Text(me.displayName).font(Fonts.title).foregroundStyle(Palette.ink)
-                if let phone = me.phone {
-                    Text(phone).font(Fonts.body).foregroundStyle(Palette.muted)
-                }
-            }
-            Button("Sign out") { Task { await session.signOut() } }
-                .buttonStyle(.secondary)
-                .frame(maxWidth: 220)
-            Text("The full profile comes in step 9.8.").font(Fonts.caption).foregroundStyle(Palette.muted)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Palette.page)
-        .navigationTitle("Profile")
-    }
-}
-
+#if DEBUG
 #Preview {
-    ContentView().environment(SessionStore())
+    ContentView().environment(SessionStore.preview())
 }
+#endif

@@ -300,9 +300,10 @@ final class BookingFormModel {
     private(set) var created: BookingCreated?
     private let api: APIClient
 
-    init(service: ServiceInfo, api: APIClient = .shared) {
+    init(service: ServiceInfo, api: APIClient? = nil) {
         self.service = service
-        self.api = api
+        // `.shared` is resolved here, not as a default value: default values are not on the main actor.
+        self.api = api ?? .shared
         let calendar = CambodiaTime.calendar
         let today = calendar.startOfDay(for: .now)
         days = (0..<14).compactMap { calendar.date(byAdding: .day, value: $0, to: today) }

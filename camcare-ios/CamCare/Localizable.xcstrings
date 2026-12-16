@@ -1,0 +1,2119 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "" : {
+
+    },
+    ", seen" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : ", បានឃើញ"
+          }
+        }
+      }
+    },
+    "·" : {
+
+    },
+    "· Seen" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "· បានឃើញ"
+          }
+        }
+      }
+    },
+    "“%@”" : {
+
+    },
+    "%@ × %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ × %2$@"
+          }
+        }
+      }
+    },
+    "%@ for booking %@." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ សម្រាប់ការកក់ %@។"
+          }
+        }
+      }
+    },
+    "%@ has 2 hours to answer your request for %@. We'll let you know." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ has 2 hours to answer your request for %2$@. We'll let you know."
+          }
+        }
+      }
+    },
+    "%@ works in these districts." : {
+
+    },
+    "%lld" : {
+
+    },
+    "%lld h" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld ម៉ោង"
+          }
+        }
+      }
+    },
+    "%lld h %lld min" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld ម៉ោង %lld នាទី"
+          }
+        }
+      }
+    },
+    "%lld min" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld នាទី"
+          }
+        }
+      }
+    },
+    "%lld providers" : {
+
+    },
+    "%lld stars or more" : {
+
+    },
+    "%lld unread" : {
+
+    },
+    "%lld/2000" : {
+
+    },
+    "%lld+ stars" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld+ ផ្កាយ"
+          }
+        }
+      }
+    },
+    "+855" : {
+
+    },
+    "000000" : {
+
+    },
+    "1 provider" : {
+
+    },
+    "6-digit code" : {
+
+    },
+    "12 345 678" : {
+
+    },
+    "99+" : {
+
+    },
+    "Accept %@" : {
+
+    },
+    "Accept quotation" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ទទួលយកសម្រង់តម្លៃ"
+          }
+        }
+      }
+    },
+    "Accept this quotation? You then pay with KHQR." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ទទួលយកសម្រង់តម្លៃនេះមែនទេ? បន្ទាប់មកអ្នកនឹងទូទាត់តាម KHQR។"
+          }
+        }
+      }
+    },
+    "Accepted" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បានទទួលយក"
+          }
+        }
+      }
+    },
+    "Accepted. You can pay now to confirm the time." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បានទទួលយក។ អ្នកអាចទូទាត់ឥឡូវនេះ ដើម្បីបញ្ជាក់ពេលវេលា។"
+          }
+        }
+      }
+    },
+    "Active" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "កំពុងដំណើរការ"
+          }
+        }
+      }
+    },
+    "Address" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អាសយដ្ឋាន"
+          }
+        }
+      }
+    },
+    "All providers" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកផ្តល់សេវាទាំងអស់"
+          }
+        }
+      }
+    },
+    "Any district" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "គ្រប់ខណ្ឌ"
+          }
+        }
+      }
+    },
+    "Any rating" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "គ្រប់ការវាយតម្លៃ"
+          }
+        }
+      }
+    },
+    "App version" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "កំណែកម្មវិធី"
+          }
+        }
+      }
+    },
+    "Ask a question" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "សួរសំណួរ"
+          }
+        }
+      }
+    },
+    "Ask about the job, share a photo of the problem, or agree on a time." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "សួរអំពីការងារ ផ្ញើរូបថតបញ្ហា ឬព្រមព្រៀងលើពេលវេលា។"
+          }
+        }
+      }
+    },
+    "Ask for a new price" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ស្នើសុំតម្លៃថ្មី"
+          }
+        }
+      }
+    },
+    "Ask the provider for a new price?" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ស្នើសុំតម្លៃថ្មីពីអ្នកផ្តល់សេវាមែនទេ?"
+          }
+        }
+      }
+    },
+    "Best rated" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ការវាយតម្លៃខ្ពស់បំផុត"
+          }
+        }
+      }
+    },
+    "Book" : {
+
+    },
+    "Book a service from the Home tab." : {
+
+    },
+    "Book now" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "កក់ឥឡូវនេះ"
+          }
+        }
+      }
+    },
+    "Booking" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ការកក់"
+          }
+        }
+      }
+    },
+    "Booking %@" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ការកក់ %@"
+          }
+        }
+      }
+    },
+    "Booking code" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "លេខកូដការកក់"
+          }
+        }
+      }
+    },
+    "Bookings" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ការកក់"
+          }
+        }
+      }
+    },
+    "By continuing you agree to CamCare's terms and privacy policy." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ដោយបន្ត អ្នកយល់ព្រមនឹងលក្ខខណ្ឌ និងគោលការណ៍ឯកជនភាពរបស់ CamCare។"
+          }
+        }
+      }
+    },
+    "C" : {
+
+    },
+    "CamCare" : {
+
+    },
+    "CamCare sent an answer the app could not read. Please update the app." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CamCare បានផ្ញើចម្លើយដែលកម្មវិធីមិនអាចអានបាន។ សូមធ្វើបច្ចុប្បន្នភាពកម្មវិធី។"
+          }
+        }
+      }
+    },
+    "CamCare support is looking at the problem you reported." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ក្រុមជំនួយ CamCare កំពុងពិនិត្យបញ្ហាដែលអ្នកបានរាយការណ៍។"
+          }
+        }
+      }
+    },
+    "Can't reach CamCare. Check your internet connection and try again." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មិនអាចភ្ជាប់ទៅ CamCare បានទេ។ សូមពិនិត្យអ៊ីនធឺណិតរបស់អ្នក ហើយព្យាយាមម្តងទៀត។"
+          }
+        }
+      }
+    },
+    "Cancel" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បោះបង់"
+          }
+        }
+      }
+    },
+    "Cancel booking" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បោះបង់ការកក់"
+          }
+        }
+      }
+    },
+    "Cancel this booking?" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បោះបង់ការកក់នេះមែនទេ?"
+          }
+        }
+      }
+    },
+    "Cancelled" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បានបោះបង់"
+          }
+        }
+      }
+    },
+    "Change number" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ប្តូរលេខ"
+          }
+        }
+      }
+    },
+    "Change your name" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ប្តូរឈ្មោះរបស់អ្នក"
+          }
+        }
+      }
+    },
+    "Chat" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ជជែក"
+          }
+        }
+      }
+    },
+    "Choose English or ខ្មែរ in Settings › CamCare › Language. CamCare restarts in the language you pick." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ជ្រើសរើស English ឬ ខ្មែរ នៅក្នុង ការកំណត់ › CamCare › ភាសា។ CamCare នឹងបើកឡើងវិញជាភាសាដែលអ្នកជ្រើសរើស។"
+          }
+        }
+      }
+    },
+    "Close" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បិទ"
+          }
+        }
+      }
+    },
+    "Code works for %lld minutes %lld seconds" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Code works for %1$lld minutes %2$lld seconds"
+          }
+        }
+      }
+    },
+    "Code works for %lld:%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Code works for %1$lld:%2$@"
+          }
+        }
+      }
+    },
+    "Coming in step %@." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "នឹងមកដល់នៅជំហាន %@។"
+          }
+        }
+      }
+    },
+    "Company" : {
+
+    },
+    "Completed" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បានបញ្ចប់"
+          }
+        }
+      }
+    },
+    "Confirm the job" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បញ្ជាក់ការងារ"
+          }
+        }
+      }
+    },
+    "Confirm the job is done" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បញ្ជាក់ថាការងាររួចរាល់"
+          }
+        }
+      }
+    },
+    "Continue" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បន្ត"
+          }
+        }
+      }
+    },
+    "Continue with phone number" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បន្តដោយប្រើលេខទូរស័ព្ទ"
+          }
+        }
+      }
+    },
+    "Dara" : {
+
+    },
+    "Decline" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បដិសេធ"
+          }
+        }
+      }
+    },
+    "Decline quotation" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បដិសេធសម្រង់តម្លៃ"
+          }
+        }
+      }
+    },
+    "Decline this quotation? The booking ends." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បដិសេធសម្រង់តម្លៃនេះមែនទេ? ការកក់នឹងត្រូវបញ្ចប់។"
+          }
+        }
+      }
+    },
+    "Declined" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បានបដិសេធ"
+          }
+        }
+      }
+    },
+    "Details" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ព័ត៌មានលម្អិត"
+          }
+        }
+      }
+    },
+    "District" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ខណ្ឌ"
+          }
+        }
+      }
+    },
+    "Done" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "រួចរាល់"
+          }
+        }
+      }
+    },
+    "Done. Thank you for using CamCare." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "រួចរាល់។ សូមអរគុណដែលបានប្រើ CamCare។"
+          }
+        }
+      }
+    },
+    "Earlier versions (%lld)" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "កំណែមុនៗ (%lld)"
+          }
+        }
+      }
+    },
+    "Enter the code" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បញ្ចូលលេខកូដ"
+          }
+        }
+      }
+    },
+    "Expired" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ផុតកំណត់"
+          }
+        }
+      }
+    },
+    "Fastest reply" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ឆ្លើយតបលឿនបំផុត"
+          }
+        }
+      }
+    },
+    "Filters" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "តម្រង"
+          }
+        }
+      }
+    },
+    "Find a provider" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ស្វែងរកអ្នកផ្តល់សេវា"
+          }
+        }
+      }
+    },
+    "Find a provider near you" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ស្វែងរកអ្នកផ្តល់សេវានៅជិតអ្នក"
+          }
+        }
+      }
+    },
+    "Finished and cancelled bookings appear here." : {
+
+    },
+    "Fixed price" : {
+
+    },
+    "Follow it in the Bookings tab." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "តាមដានវានៅក្នុងផ្ទាំង ការកក់។"
+          }
+        }
+      }
+    },
+    "For example: please bring a ladder." : {
+
+    },
+    "For example: the AC is leaking water and makes a noise." : {
+
+    },
+    "Get a new code" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "យកលេខកូដថ្មី"
+          }
+        }
+      }
+    },
+    "Getting your payment code…" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "កំពុងរៀបចំលេខកូដទូទាត់របស់អ្នក…"
+          }
+        }
+      }
+    },
+    "Hello, %@!" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "សួស្តី %@!"
+          }
+        }
+      }
+    },
+    "Hello!" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "សួស្តី!"
+          }
+        }
+      }
+    },
+    "Home" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ទំព័រដើម"
+          }
+        }
+      }
+    },
+    "House 12, Street 51" : {
+
+    },
+    "House, street and area" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ផ្ទះ ផ្លូវ និងតំបន់"
+          }
+        }
+      }
+    },
+    "How to pay" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "របៀបទូទាត់"
+          }
+        }
+      }
+    },
+    "Individual provider" : {
+
+    },
+    "Inspection booked" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បានកក់ការត្រួតពិនិត្យ"
+          }
+        }
+      }
+    },
+    "Job in progress" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ការងារកំពុងដំណើរការ"
+          }
+        }
+      }
+    },
+    "Job: %@ at %@" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ការងារ៖ %@ នៅម៉ោង %@"
+          }
+        }
+      }
+    },
+    "Keep it" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "រក្សាទុក"
+          }
+        }
+      }
+    },
+    "KHQR %@" : {
+
+    },
+    "KHQR payment code for %@" : {
+
+    },
+    "Language" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ភាសា"
+          }
+        }
+      }
+    },
+    "Later" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ពេលក្រោយ"
+          }
+        }
+      }
+    },
+    "Lowest price" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "តម្លៃទាបបំផុត"
+          }
+        }
+      }
+    },
+    "Message" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "សារ"
+          }
+        }
+      }
+    },
+    "Message %@" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ផ្ញើសារទៅ %@"
+          }
+        }
+      }
+    },
+    "Message a provider from their page, or from one of your bookings." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ផ្ញើសារទៅអ្នកផ្តល់សេវាពីទំព័ររបស់ពួកគេ ឬពីការកក់មួយរបស់អ្នក។"
+          }
+        }
+      }
+    },
+    "My bookings" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ការកក់របស់ខ្ញុំ"
+          }
+        }
+      }
+    },
+    "New" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ថ្មី"
+          }
+        }
+      }
+    },
+    "New price asked" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បានស្នើតម្លៃថ្មី"
+          }
+        }
+      }
+    },
+    "New provider, no reviews yet" : {
+
+    },
+    "No active bookings" : {
+
+    },
+    "No chats yet" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មិនទាន់មានការជជែកនៅឡើយ"
+          }
+        }
+      }
+    },
+    "No connection. We'll keep checking. If you've paid, your payment is safe." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "គ្មានការតភ្ជាប់។ យើងនឹងបន្តពិនិត្យ។ ប្រសិនបើអ្នកបានទូទាត់ហើយ ការទូទាត់របស់អ្នកមានសុវត្ថិភាព។"
+          }
+        }
+      }
+    },
+    "No free times on this day. Try another day." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "គ្មានពេលទំនេរនៅថ្ងៃនេះទេ។ សូមសាកល្បងថ្ងៃផ្សេង។"
+          }
+        }
+      }
+    },
+    "No name yet" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មិនទាន់មានឈ្មោះ"
+          }
+        }
+      }
+    },
+    "No past bookings" : {
+
+    },
+    "No providers found" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "រកមិនឃើញអ្នកផ្តល់សេវា"
+          }
+        }
+      }
+    },
+    "No services listed yet." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មិនទាន់មានសេវាកម្មនៅឡើយ។"
+          }
+        }
+      }
+    },
+    "No services yet. Check back soon." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មិនទាន់មានសេវាកម្មនៅឡើយ។ សូមត្រឡប់មកពិនិត្យម្តងទៀត។"
+          }
+        }
+      }
+    },
+    "Not now" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មិនមែនឥឡូវ"
+          }
+        }
+      }
+    },
+    "Nothing was charged. Get a new code to pay %@." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មិនមានការគិតប្រាក់ទេ។ សូមយកលេខកូដថ្មី ដើម្បីទូទាត់ %@។"
+          }
+        }
+      }
+    },
+    "Open the booking to accept or ask for a new price." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បើកការកក់ ដើម្បីទទួលយក ឬស្នើសុំតម្លៃថ្មី។"
+          }
+        }
+      }
+    },
+    "Opens Settings, where you can choose English or Khmer" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បើកការកំណត់ ដែលអ្នកអាចជ្រើសរើសភាសាអង់គ្លេស ឬខ្មែរ"
+          }
+        }
+      }
+    },
+    "Opens the photo full screen" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បើករូបថតពេញអេក្រង់"
+          }
+        }
+      }
+    },
+    "Opens the provider's profile" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បើកប្រវត្តិរូបរបស់អ្នកផ្តល់សេវា"
+          }
+        }
+      }
+    },
+    "Paid" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បានទូទាត់"
+          }
+        }
+      }
+    },
+    "Paid %@ at %@" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បានទូទាត់ %@ នៅម៉ោង %@"
+          }
+        }
+      }
+    },
+    "Paid. The provider will come at the booked time." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បានទូទាត់។ អ្នកផ្តល់សេវានឹងមកដល់តាមពេលវេលាដែលបានកក់។"
+          }
+        }
+      }
+    },
+    "Past" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "កន្លងមក"
+          }
+        }
+      }
+    },
+    "Pay %@ with KHQR" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ទូទាត់ %@ តាម KHQR"
+          }
+        }
+      }
+    },
+    "Pay with KHQR" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ទូទាត់តាម KHQR"
+          }
+        }
+      }
+    },
+    "Pay within 15 minutes with KHQR to confirm the booking, or the time is released." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "សូមទូទាត់តាម KHQR ក្នុងរយៈពេល ១៥ នាទី ដើម្បីបញ្ជាក់ការកក់ បើមិនដូច្នេះទេ ពេលវេលានេះនឹងត្រូវដោះលែង។"
+          }
+        }
+      }
+    },
+    "Payment received" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បានទទួលការទូទាត់"
+          }
+        }
+      }
+    },
+    "Phone number" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "លេខទូរស័ព្ទ"
+          }
+        }
+      }
+    },
+    "Photo" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "រូបថត"
+          }
+        }
+      }
+    },
+    "Photo didn't load" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មិនអាចបង្ហាញរូបថតបាន"
+          }
+        }
+      }
+    },
+    "Price after inspection" : {
+
+    },
+    "Problem reported" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បានរាយការណ៍បញ្ហា"
+          }
+        }
+      }
+    },
+    "Profile" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ប្រវត្តិរូប"
+          }
+        }
+      }
+    },
+    "Provider" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកផ្តល់សេវា"
+          }
+        }
+      }
+    },
+    "Providers see this name on your bookings and in chat." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកផ្តល់សេវាឃើញឈ្មោះនេះនៅលើការកក់ និងក្នុងការជជែករបស់អ្នក។"
+          }
+        }
+      }
+    },
+    "Quotation" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "សម្រង់តម្លៃ"
+          }
+        }
+      }
+    },
+    "Quotation declined" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បានបដិសេធសម្រង់តម្លៃ"
+          }
+        }
+      }
+    },
+    "Quotation ready" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "សម្រង់តម្លៃរួចរាល់"
+          }
+        }
+      }
+    },
+    "Quotation, version %lld" : {
+
+    },
+    "Rated %@ out of 5, from %lld reviews" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Rated %1$@ out of 5, from %2$lld reviews"
+          }
+        }
+      }
+    },
+    "Rating" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ការវាយតម្លៃ"
+          }
+        }
+      }
+    },
+    "Reason (optional)" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មូលហេតុ (មិនចាំបាច់)"
+          }
+        }
+      }
+    },
+    "Reason: %@" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មូលហេតុ៖ %@"
+          }
+        }
+      }
+    },
+    "Reconnecting… new messages may arrive late." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "កំពុងភ្ជាប់ឡើងវិញ… សារថ្មីអាចមកដល់យឺត។"
+          }
+        }
+      }
+    },
+    "Refunded" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បានសងប្រាក់វិញ"
+          }
+        }
+      }
+    },
+    "Remove" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "លុបចេញ"
+          }
+        }
+      }
+    },
+    "Replaced" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បានជំនួស"
+          }
+        }
+      }
+    },
+    "Replies in about %lld h" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ឆ្លើយតបក្នុងរយៈពេលប្រហែល %lld ម៉ោង"
+          }
+        }
+      }
+    },
+    "Replies in about %lld min" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ឆ្លើយតបក្នុងរយៈពេលប្រហែល %lld នាទី"
+          }
+        }
+      }
+    },
+    "Request a visit" : {
+
+    },
+    "Request booking" : {
+
+    },
+    "Request sent" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បានផ្ញើសំណើ"
+          }
+        }
+      }
+    },
+    "Resend code" : {
+
+    },
+    "Resend in %llds" : {
+
+    },
+    "Reset" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "កំណត់ឡើងវិញ"
+          }
+        }
+      }
+    },
+    "Review the quotation below: accept it, ask for a new price, or decline." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "សូមពិនិត្យសម្រង់តម្លៃខាងក្រោម៖ ទទួលយក ស្នើសុំតម្លៃថ្មី ឬបដិសេធ។"
+          }
+        }
+      }
+    },
+    "Save" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "រក្សាទុក"
+          }
+        }
+      }
+    },
+    "Save or share code" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "រក្សាទុក ឬចែករំលែកលេខកូដ"
+          }
+        }
+      }
+    },
+    "Say hello" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "និយាយសួស្តី"
+          }
+        }
+      }
+    },
+    "Send" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ផ្ញើ"
+          }
+        }
+      }
+    },
+    "Send a photo" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ផ្ញើរូបថត"
+          }
+        }
+      }
+    },
+    "Send code" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ផ្ញើលេខកូដ"
+          }
+        }
+      }
+    },
+    "Send request" : {
+
+    },
+    "Sending…" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "កំពុងផ្ញើ…"
+          }
+        }
+      }
+    },
+    "sent a photo" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បានផ្ញើរូបថត"
+          }
+        }
+      }
+    },
+    "Services" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "សេវាកម្ម"
+          }
+        }
+      }
+    },
+    "Show" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បង្ហាញ"
+          }
+        }
+      }
+    },
+    "Show results" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បង្ហាញលទ្ធផល"
+          }
+        }
+      }
+    },
+    "Sign out" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ចាកចេញ"
+          }
+        }
+      }
+    },
+    "Sign out of CamCare?" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ចាកចេញពី CamCare មែនទេ?"
+          }
+        }
+      }
+    },
+    "Something went wrong (%lld). Please try again." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មានបញ្ហាកើតឡើង (%lld)។ សូមព្យាយាមម្តងទៀត។"
+          }
+        }
+      }
+    },
+    "Something went wrong. Please try again." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មានបញ្ហាកើតឡើង។ សូមព្យាយាមម្តងទៀត។"
+          }
+        }
+      }
+    },
+    "Sort by" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "តម្រៀបតាម"
+          }
+        }
+      }
+    },
+    "Step %lld. %@" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ជំហានទី %lld. %@"
+          }
+        }
+      }
+    },
+    "The app could not prepare this request." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "កម្មវិធីមិនអាចរៀបចំសំណើនេះបានទេ។"
+          }
+        }
+      }
+    },
+    "The code could not be drawn. Close and try again." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មិនអាចបង្កើតលេខកូដបានទេ។ សូមបិទ ហើយព្យាយាមម្តងទៀត។"
+          }
+        }
+      }
+    },
+    "The payment was refunded." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ការទូទាត់ត្រូវបានសងវិញ។"
+          }
+        }
+      }
+    },
+    "The provider answers within 2 hours and may visit to inspect first. You only pay after you accept their quotation." : {
+
+    },
+    "The provider answers within 2 hours. You pay with KHQR after they accept." : {
+
+    },
+    "The provider could not take this job. Try another provider." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកផ្តល់សេវាមិនអាចទទួលការងារនេះបានទេ។ សូមសាកល្បងអ្នកផ្តល់សេវាផ្សេង។"
+          }
+        }
+      }
+    },
+    "The provider didn't answer in time. Nothing was charged." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកផ្តល់សេវាមិនបានឆ្លើយតបទាន់ពេលទេ។ មិនមានការគិតប្រាក់ទេ។"
+          }
+        }
+      }
+    },
+    "The provider has 2 hours to answer. If they don't, the request expires and nothing is charged." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកផ្តល់សេវាមានពេល ២ ម៉ោង ដើម្បីឆ្លើយតប។ បើមិនឆ្លើយទេ សំណើនឹងផុតកំណត់ ហើយមិនមានការគិតប្រាក់ទេ។"
+          }
+        }
+      }
+    },
+    "The provider has started the job." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកផ្តល់សេវាបានចាប់ផ្តើមការងារហើយ។"
+          }
+        }
+      }
+    },
+    "The provider says the job is done. Confirm if you're happy. It confirms by itself after 48 hours." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកផ្តល់សេវាបាននិយាយថាការងាររួចរាល់។ សូមបញ្ជាក់ប្រសិនបើអ្នកពេញចិត្ត។ វានឹងបញ្ជាក់ដោយស្វ័យប្រវត្តិក្រោយ ៤៨ ម៉ោង។"
+          }
+        }
+      }
+    },
+    "The provider will arrange an inspection or send you a quotation." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកផ្តល់សេវានឹងរៀបចំការត្រួតពិនិត្យ ឬផ្ញើសម្រង់តម្លៃមកអ្នក។"
+          }
+        }
+      }
+    },
+    "The provider will be told. Nothing has been charged yet." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកផ្តល់សេវានឹងទទួលបានដំណឹង។ មិនទាន់មានការគិតប្រាក់នៅឡើយទេ។"
+          }
+        }
+      }
+    },
+    "The provider will visit to look at the problem, then send a quotation." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកផ្តល់សេវានឹងមកពិនិត្យបញ្ហា បន្ទាប់មកផ្ញើសម្រង់តម្លៃ។"
+          }
+        }
+      }
+    },
+    "This app is for customers. Providers and admins sign in on the CamCare website." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "កម្មវិធីនេះសម្រាប់អតិថិជន។ អ្នកផ្តល់សេវា និងអ្នកគ្រប់គ្រង សូមចូលនៅលើគេហទំព័រ CamCare។"
+          }
+        }
+      }
+    },
+    "This booking was cancelled." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ការកក់នេះត្រូវបានបោះបង់។"
+          }
+        }
+      }
+    },
+    "This booking was updated. Pull down to refresh." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ការកក់នេះត្រូវបានធ្វើបច្ចុប្បន្នភាព។ សូមទាញចុះក្រោម ដើម្បីផ្ទុកឡើងវិញ។"
+          }
+        }
+      }
+    },
+    "This chat is closed because the booking has ended. You can still read it." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ការជជែកនេះត្រូវបានបិទ ដោយសារការកក់បានបញ្ចប់។ អ្នកនៅតែអាចអានវាបាន។"
+          }
+        }
+      }
+    },
+    "This code has expired" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "លេខកូដនេះបានផុតកំណត់"
+          }
+        }
+      }
+    },
+    "This code was replaced or stopped working. Get a new code to pay." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "លេខកូដនេះត្រូវបានជំនួស ឬឈប់ដំណើរការ។ សូមយកលេខកូដថ្មី ដើម្បីទូទាត់។"
+          }
+        }
+      }
+    },
+    "This page updates by itself as soon as your bank sends the money." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ទំព័រនេះនឹងធ្វើបច្ចុប្បន្នភាពដោយខ្លួនឯង ភ្លាមៗពេលធនាគាររបស់អ្នកផ្ញើប្រាក់។"
+          }
+        }
+      }
+    },
+    "This payment can't be used any more. Pull to refresh the booking to see its status." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ការទូទាត់នេះមិនអាចប្រើបានទៀតទេ។ សូមទាញការកក់ចុះក្រោម ដើម្បីមើលស្ថានភាពរបស់វា។"
+          }
+        }
+      }
+    },
+    "This photo could not be read. Try another one." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មិនអាចអានរូបថតនេះបានទេ។ សូមសាកល្បងរូបផ្សេង។"
+          }
+        }
+      }
+    },
+    "Time to be agreed" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ពេលវេលានឹងព្រមព្រៀងគ្នា"
+          }
+        }
+      }
+    },
+    "Today" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ថ្ងៃនេះ"
+          }
+        }
+      }
+    },
+    "Total" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "សរុប"
+          }
+        }
+      }
+    },
+    "Trusted help for your home in Phnom Penh: AC repair, plumbing, electrical work and cleaning." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ជំនួយដែលអាចទុកចិត្តបានសម្រាប់ផ្ទះរបស់អ្នកនៅភ្នំពេញ៖ ជួសជុលម៉ាស៊ីនត្រជាក់ បំពង់ទឹក ភ្លើង និងសម្អាត។"
+          }
+        }
+      }
+    },
+    "Try again" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ព្យាយាមម្តងទៀត"
+          }
+        }
+      }
+    },
+    "Try another district or fewer filters." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "សាកល្បងខណ្ឌផ្សេង ឬប្រើតម្រងតិចជាងនេះ។"
+          }
+        }
+      }
+    },
+    "Updated" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បានធ្វើបច្ចុប្បន្នភាព"
+          }
+        }
+      }
+    },
+    "Updating" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "កំពុងធ្វើបច្ចុប្បន្នភាព"
+          }
+        }
+      }
+    },
+    "Valid until %@" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មានសុពលភាពរហូតដល់ %@"
+          }
+        }
+      }
+    },
+    "Verified" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បានផ្ទៀងផ្ទាត់"
+          }
+        }
+      }
+    },
+    "View profile" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មើលប្រវត្តិរូប"
+          }
+        }
+      }
+    },
+    "Waiting for payment" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "កំពុងរង់ចាំការទូទាត់"
+          }
+        }
+      }
+    },
+    "Waiting for provider" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "កំពុងរង់ចាំអ្នកផ្តល់សេវា"
+          }
+        }
+      }
+    },
+    "Waiting for you" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "កំពុងរង់ចាំអ្នក"
+          }
+        }
+      }
+    },
+    "Waiting for your payment…" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "កំពុងរង់ចាំការទូទាត់របស់អ្នក…"
+          }
+        }
+      }
+    },
+    "We sent a 6-digit code to %@." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "យើងបានផ្ញើលេខកូដ ៦ ខ្ទង់ទៅ %@។"
+          }
+        }
+      }
+    },
+    "We'll send you a 6-digit code by SMS." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "យើងនឹងផ្ញើលេខកូដ ៦ ខ្ទង់ទៅអ្នកតាម SMS។"
+          }
+        }
+      }
+    },
+    "Welcome to CamCare!" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "សូមស្វាគមន៍មកកាន់ CamCare!"
+          }
+        }
+      }
+    },
+    "What needs fixing at home today?" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "តើមានអ្វីត្រូវជួសជុលនៅផ្ទះថ្ងៃនេះ?"
+          }
+        }
+      }
+    },
+    "What should providers call you?" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "តើអ្នកផ្តល់សេវាគួរហៅអ្នកថាអ្វី?"
+          }
+        }
+      }
+    },
+    "When" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ពេលវេលា"
+          }
+        }
+      }
+    },
+    "Works in" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ធ្វើការនៅ"
+          }
+        }
+      }
+    },
+    "Yesterday" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ម្សិលមិញ"
+          }
+        }
+      }
+    },
+    "You" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នក"
+          }
+        }
+      }
+    },
+    "You declined the quotation." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកបានបដិសេធសម្រង់តម្លៃ។"
+          }
+        }
+      }
+    },
+    "Your booking is confirmed. The provider has been told." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ការកក់របស់អ្នកត្រូវបានបញ្ជាក់។ អ្នកផ្តល់សេវាបានទទួលដំណឹងហើយ។"
+          }
+        }
+      }
+    },
+    "Your bookings stay safe. Sign in again with your phone number." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ការកក់របស់អ្នកនៅតែមានសុវត្ថិភាព។ សូមចូលម្តងទៀតដោយប្រើលេខទូរស័ព្ទរបស់អ្នក។"
+          }
+        }
+      }
+    },
+    "Your name" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ឈ្មោះរបស់អ្នក"
+          }
+        }
+      }
+    },
+    "Your note" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "កំណត់ចំណាំរបស់អ្នក"
+          }
+        }
+      }
+    },
+    "Your phone number" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "លេខទូរស័ព្ទរបស់អ្នក"
+          }
+        }
+      }
+    },
+    "Your sign-in has expired. Please sign in again." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ការចូលរបស់អ្នកបានផុតកំណត់។ សូមចូលម្តងទៀត។"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

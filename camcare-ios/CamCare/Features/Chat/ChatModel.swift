@@ -140,7 +140,7 @@ final class ChatModel {
     func sendPhoto(_ data: Data) async {
         guard let jpeg = PhotoPrep.jpeg(from: data) else {
             var failed = OutgoingMessage(text: nil, photo: nil, preview: nil)
-            failed.failure = "This photo could not be read. Try another one."
+            failed.failure = String(localized: "This photo could not be read. Try another one.")
             outgoing.append(failed)
             return
         }

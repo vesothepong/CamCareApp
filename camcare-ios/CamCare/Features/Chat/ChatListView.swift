@@ -87,7 +87,7 @@ private struct ChatRow: View {
     static func when(_ date: Date) -> String {
         let calendar = CambodiaTime.calendar
         if calendar.isDateInToday(date) { return CambodiaTime.time(date) }
-        if calendar.isDateInYesterday(date) { return "Yesterday" }
+        if calendar.isDateInYesterday(date) { return String(localized: "Yesterday") }
         return CambodiaTime.day(date)
     }
 }

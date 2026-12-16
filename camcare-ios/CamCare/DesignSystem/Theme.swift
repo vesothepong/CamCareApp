@@ -37,7 +37,7 @@ enum Fonts {
     enum Weight { case regular, medium, semibold }
 
     static func app(_ size: CGFloat, _ weight: Weight = .regular, relativeTo style: Font.TextStyle = .body) -> Font {
-        let khmer = Locale.current.language.languageCode?.identifier == "km"
+        let khmer = AppLanguage.current == .khmer
         let family = khmer ? "NotoSansKhmer" : "Poppins"
         let suffix = switch weight {
         case .regular: "Regular"
@@ -47,7 +47,7 @@ enum Fonts {
         return .custom("\(family)-\(suffix)", size: size, relativeTo: style)
     }
 
-    // The design's type scale.
+    // The design's type scale. Fixed at launch: iOS restarts the app when its language changes in Settings.
     static let display = app(28, .semibold, relativeTo: .largeTitle)
     static let title = app(22, .semibold, relativeTo: .title2)
     static let headline = app(16, .semibold, relativeTo: .headline)

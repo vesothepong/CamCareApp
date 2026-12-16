@@ -40,10 +40,11 @@ struct HomeView: View {
 
     private var greeting: String {
         if case .signedIn(let me) = session.state, !me.displayName.isEmpty, !me.displayName.hasPrefix("Customer ") {
-            return "Hello, \(me.displayName.split(separator: " ").first.map(String.init) ?? me.displayName)!"
+            let first = me.displayName.split(separator: " ").first.map(String.init) ?? me.displayName
+            return String(localized: "Hello, \(first)!")
         }
 
-        return "Hello!"
+        return String(localized: "Hello!")
     }
 
     private var searchBox: some View {
@@ -137,8 +138,9 @@ final class HomeModel {
     private(set) var state: State = .loading
     private let api: APIClient
 
-    init(api: APIClient = .shared) {
-        self.api = api
+    init(api: APIClient? = nil) {
+        // `.shared` is resolved here, not as a default value: default values are not on the main actor.
+        self.api = api ?? .shared
     }
 
     func loadIfNeeded() async {
@@ -157,6 +159,8 @@ final class HomeModel {
     }
 }
 
+#if DEBUG
 #Preview {
-    NavigationStack { HomeView() }.environment(SessionStore())
+    NavigationStack { HomeView() }.environment(SessionStore.preview())
 }
+#endif

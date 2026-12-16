@@ -54,9 +54,9 @@ extension View {
 
 /// A text field in the design's style: 48 pt, rounded 12, grey border, red border on error.
 struct AppTextField: View {
-    let label: String
+    let label: LocalizedStringKey
     @Binding var text: String
-    var prompt: String = ""
+    var prompt: LocalizedStringKey = ""
     var error: String?
 
     var body: some View {

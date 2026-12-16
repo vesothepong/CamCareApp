@@ -83,9 +83,9 @@ enum ProviderSort: String, CaseIterable, Identifiable, Sendable {
 
     var label: String {
         switch self {
-        case .rating: "Best rated"
-        case .price: "Lowest price"
-        case .response: "Fastest reply"
+        case .rating: String(localized: "Best rated")
+        case .price: String(localized: "Lowest price")
+        case .response: String(localized: "Fastest reply")
         }
     }
 }

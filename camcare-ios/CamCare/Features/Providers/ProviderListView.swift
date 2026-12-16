@@ -45,8 +45,8 @@ struct ProviderListView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 Chip(text: model.filters.sort.label, on: true) { showingFilters = true }
-                Chip(text: model.filters.district ?? "Any district", on: model.filters.district != nil) { showingFilters = true }
-                Chip(text: model.filters.minRating.map { "\($0)+ stars" } ?? "Any rating", on: model.filters.minRating != nil) { showingFilters = true }
+                Chip(text: model.filters.district ?? String(localized: "Any district"), on: model.filters.district != nil) { showingFilters = true }
+                Chip(text: model.filters.minRating.map { String(localized: "\($0)+ stars") } ?? String(localized: "Any rating"), on: model.filters.minRating != nil) { showingFilters = true }
             }
         }
     }
@@ -174,9 +174,10 @@ final class ProviderListModel {
     private let api: APIClient
     private static let pageSize = 20
 
-    init(categoryId: UUID?, api: APIClient = .shared) {
+    init(categoryId: UUID?, api: APIClient? = nil) {
         self.categoryId = categoryId
-        self.api = api
+        // `.shared` is resolved here, not as a default value: default values are not on the main actor.
+        self.api = api ?? .shared
     }
 
     func loadIfNeeded() async {

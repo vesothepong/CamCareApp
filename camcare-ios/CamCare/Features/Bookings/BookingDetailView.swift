@@ -172,18 +172,18 @@ struct BookingDetailView: View {
 
     private var dialogTitle: String {
         switch pendingDecision {
-        case .accept: "Accept this quotation? You then pay with KHQR."
-        case .requestRevision: "Ask the provider for a new price?"
-        case .reject: "Decline this quotation? The booking ends."
+        case .accept: String(localized: "Accept this quotation? You then pay with KHQR.")
+        case .requestRevision: String(localized: "Ask the provider for a new price?")
+        case .reject: String(localized: "Decline this quotation? The booking ends.")
         case nil: ""
         }
     }
 
     private func dialogButton(_ decision: Decision) -> String {
         switch decision {
-        case .accept: "Accept quotation"
-        case .requestRevision: "Ask for a new price"
-        case .reject: "Decline quotation"
+        case .accept: String(localized: "Accept quotation")
+        case .requestRevision: String(localized: "Ask for a new price")
+        case .reject: String(localized: "Decline quotation")
         }
     }
 
@@ -239,7 +239,7 @@ struct BookingDetailView: View {
         } catch let failure as APIError {
             error = failure.message
         } catch {
-            self.error = "Something went wrong. Please try again."
+            self.error = String(localized: "Something went wrong. Please try again.")
         }
     }
 
@@ -317,13 +317,13 @@ struct QuotationCardView: View {
 
     private var statusText: String {
         switch version.status {
-        case .pending: "Waiting for you"
-        case .accepted: "Accepted"
-        case .revisionRequested: "New price asked"
-        case .rejected: "Declined"
-        case .expired: "Expired"
-        case .superseded: "Replaced"
-        case .unknown: "Updated"
+        case .pending: String(localized: "Waiting for you")
+        case .accepted: String(localized: "Accepted")
+        case .revisionRequested: String(localized: "New price asked")
+        case .rejected: String(localized: "Declined")
+        case .expired: String(localized: "Expired")
+        case .superseded: String(localized: "Replaced")
+        case .unknown: String(localized: "Updated")
         }
     }
 

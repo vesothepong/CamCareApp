@@ -217,8 +217,8 @@ private struct DayHeader: View {
 
     private var label: String {
         let calendar = CambodiaTime.calendar
-        if calendar.isDateInToday(date) { return "Today" }
-        if calendar.isDateInYesterday(date) { return "Yesterday" }
+        if calendar.isDateInToday(date) { return String(localized: "Today") }
+        if calendar.isDateInYesterday(date) { return String(localized: "Yesterday") }
         return CambodiaTime.day(date)
     }
 }
@@ -312,9 +312,9 @@ private struct MessageRow: View {
     }
 
     private var accessibilityText: String {
-        let who = isMine ? "You" : otherName
-        let what = message.kind == .photo ? "sent a photo" : (message.body ?? "")
-        let seen = showSeen ? ", seen" : ""
+        let who = isMine ? String(localized: "You") : otherName
+        let what = message.kind == .photo ? String(localized: "sent a photo") : (message.body ?? "")
+        let seen = showSeen ? String(localized: ", seen") : ""
         return "\(who), \(CambodiaTime.time(message.sentAt)): \(what)\(seen)"
     }
 }
@@ -347,13 +347,13 @@ private struct QuotationBubble: View {
 
     private var statusText: String {
         switch quote.status {
-        case .pending: "Waiting for you"
-        case .accepted: "Accepted"
-        case .revisionRequested: "New price asked"
-        case .rejected: "Declined"
-        case .expired: "Expired"
-        case .superseded: "Replaced"
-        case .unknown: "Updated"
+        case .pending: String(localized: "Waiting for you")
+        case .accepted: String(localized: "Accepted")
+        case .revisionRequested: String(localized: "New price asked")
+        case .rejected: String(localized: "Declined")
+        case .expired: String(localized: "Expired")
+        case .superseded: String(localized: "Replaced")
+        case .unknown: String(localized: "Updated")
         }
     }
 }

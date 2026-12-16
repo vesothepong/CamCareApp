@@ -8,8 +8,8 @@ struct APIError: Error, LocalizedError, Equatable {
 
     var errorDescription: String? { message }
 
-    static let offline = APIError(status: 0, code: "network.offline", message: "Can't reach CamCare. Check your internet connection and try again.")
-    static let unreadable = APIError(status: 0, code: "network.unreadable", message: "CamCare sent an answer the app could not read. Please update the app.")
+    static let offline = APIError(status: 0, code: "network.offline", message: String(localized: "Can't reach CamCare. Check your internet connection and try again."))
+    static let unreadable = APIError(status: 0, code: "network.unreadable", message: String(localized: "CamCare sent an answer the app could not read. Please update the app."))
 }
 
 /// Talks to the CamCare backend. Every screen goes through here, so errors and dates are handled one way.
@@ -72,7 +72,7 @@ final class APIClient {
         do {
             request.httpBody = try JSONCoding.encoder.encode(body)
         } catch {
-            throw APIError(status: 0, code: "request.encode", message: "The app could not prepare this request.")
+            throw APIError(status: 0, code: "request.encode", message: String(localized: "The app could not prepare this request."))
         }
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         return request
@@ -109,7 +109,7 @@ final class APIClient {
         guard (200..<300).contains(status) else {
             if status == 401 && signedIn {
                 onSessionExpired()
-                throw APIError(status: 401, code: "auth.expired", message: "Your sign-in has expired. Please sign in again.")
+                throw APIError(status: 401, code: "auth.expired", message: String(localized: "Your sign-in has expired. Please sign in again."))
             }
 
             throw Self.problem(from: data, status: status)
@@ -141,7 +141,7 @@ final class APIClient {
 
         let problem = try? JSONDecoder().decode(Problem.self, from: data)
         let firstFieldError = problem?.errors?.values.first?.first
-        let message = problem?.detail ?? firstFieldError ?? problem?.title ?? "Something went wrong (\(status)). Please try again."
+        let message = problem?.detail ?? firstFieldError ?? problem?.title ?? String(localized: "Something went wrong (\(status)). Please try again.")
         return APIError(status: status, code: problem?.code ?? "http.\(status)", message: message)
     }
 }

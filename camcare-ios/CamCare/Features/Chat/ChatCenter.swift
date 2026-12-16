@@ -110,8 +110,8 @@ final class ChatCenter {
 
     static func preview(of message: ChatMessage) -> String {
         switch message.kind {
-        case .photo: "Photo"
-        case .quotation: "Quotation"
+        case .photo: String(localized: "Photo")
+        case .quotation: String(localized: "Quotation")
         default: message.body ?? ""
         }
     }

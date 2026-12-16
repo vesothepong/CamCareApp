@@ -3,7 +3,31 @@ import Foundation
 /// Where the app finds the CamCare backend.
 enum AppConfig {
     /// The Simulator reaches the backend on your Mac as localhost (from `docker compose up`).
-    /// A real iPhone needs your Mac's network address instead (step 9.8 adds a setting for it),
-    /// and the live app will use the HTTPS address chosen at deployment (Phase 12).
-    static let apiBaseURL = URL(string: "http://localhost:8080/")!
+    static let defaultServer = URL(string: "http://localhost:8080/")!
+
+    /// UserDefaults key for the address typed on the Profile screen (debug builds only).
+    static let serverKey = "debug.serverAddress"
+
+    /// Read once at launch. In debug builds a real iPhone can use your Mac's network address instead
+    /// (Profile › Developer); the live app will use the HTTPS address chosen at deployment (Phase 12).
+    static let apiBaseURL: URL = {
+        #if DEBUG
+        if let saved = UserDefaults.standard.string(forKey: serverKey), let url = serverURL(from: saved) {
+            return url
+        }
+        #endif
+        return defaultServer
+    }()
+
+    /// Turns what someone typed ("192.168.1.20:8080", "http://my-mac.local:8080") into a server address, or nil.
+    static func serverURL(from typed: String) -> URL? {
+        var text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return nil }
+        if !text.contains("://") { text = "http://" + text }
+        if !text.hasSuffix("/") { text += "/" }
+        guard let url = URL(string: text), let scheme = url.scheme, ["http", "https"].contains(scheme), url.host() != nil else {
+            return nil
+        }
+        return url
+    }
 }

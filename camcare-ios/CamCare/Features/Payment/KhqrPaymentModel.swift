@@ -76,7 +76,7 @@ final class KhqrPaymentModel {
             connectionNote = nil
             apply(fresh)
         } catch where error.code == APIError.offline.code {
-            connectionNote = "No connection. We'll keep checking. If you've paid, your payment is safe."
+            connectionNote = String(localized: "No connection. We'll keep checking. If you've paid, your payment is safe.")
         } catch {
             connectionNote = error.message
         }
@@ -92,7 +92,7 @@ final class KhqrPaymentModel {
             let _: Empty = try await APIClient.shared.post("api/v1/dev/payments/\(payment.id.uuidString)/simulate-paid")
             await check(payment.id)
         } catch {
-            connectionNote = "Simulator: \(error.message)"
+            connectionNote = String(localized: "Simulator: \(error.message)")
         }
     }
     #endif
@@ -111,9 +111,9 @@ final class KhqrPaymentModel {
         case .succeeded:
             phase = .paid(payment)
         case .failed:
-            phase = .failed("This code was replaced or stopped working. Get a new code to pay.")
+            phase = .failed(String(localized: "This code was replaced or stopped working. Get a new code to pay."))
         case .refunded, .partiallyRefunded, .unknown:
-            phase = .failed("This payment can't be used any more. Pull to refresh the booking to see its status.")
+            phase = .failed(String(localized: "This payment can't be used any more. Pull to refresh the booking to see its status."))
         }
     }
 }

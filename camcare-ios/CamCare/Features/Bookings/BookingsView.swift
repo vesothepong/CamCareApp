@@ -2,8 +2,13 @@ import SwiftUI
 
 /// The Bookings tab: active bookings first, past ones in their own list.
 struct BookingsView: View {
-    @State private var model = BookingsModel()
+    @State private var model: BookingsModel
     @State private var showPast = false
+
+    /// Pass a model only for previews; the app always starts with an empty one that loads.
+    init(model: BookingsModel? = nil) {
+        _model = State(initialValue: model ?? BookingsModel())
+    }
 
     var body: some View {
         ScrollView {
@@ -56,14 +61,14 @@ struct BookingCard: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(booking.serviceTitle ?? "Booking").font(Fonts.headline).foregroundStyle(Palette.ink)
+                    Text(booking.serviceTitle ?? String(localized: "Booking")).font(Fonts.headline).foregroundStyle(Palette.ink)
                     Text(booking.otherPartyName ?? "").font(Fonts.caption).foregroundStyle(Palette.muted)
                 }
                 Spacer()
                 StatusPill(text: booking.status.label, kind: booking.status.pillKind)
             }
             HStack(spacing: 12) {
-                Label(booking.scheduledStart.map { "\(CambodiaTime.day($0)), \(CambodiaTime.time($0))" } ?? "Time to be agreed",
+                Label(booking.scheduledStart.map { "\(CambodiaTime.day($0)), \(CambodiaTime.time($0))" } ?? String(localized: "Time to be agreed"),
                       systemImage: "calendar")
                 Spacer()
                 if let total = booking.total {
@@ -86,8 +91,9 @@ final class BookingsModel {
     private(set) var state: LoadState<[Booking]> = .loading
     private let api: APIClient
 
-    init(api: APIClient = .shared) {
-        self.api = api
+    init(api: APIClient? = nil) {
+        // `.shared` is resolved here, not as a default value: default values are not on the main actor.
+        self.api = api ?? .shared
     }
 
     func load() async {
@@ -103,9 +109,28 @@ final class BookingsModel {
         }
     }
 
+    #if DEBUG
+    /// A model that already shows these bookings (for Xcode previews, which are never signed in).
+    static func preview(_ bookings: [Booking]) -> BookingsModel {
+        let model = BookingsModel()
+        model.state = .loaded(bookings)
+        return model
+    }
+    #endif
+
     func replace(_ booking: Booking) {
         guard case .loaded(var list) = state, let i = list.firstIndex(where: { $0.id == booking.id }) else { return }
         list[i] = booking
         state = .loaded(list)
     }
 }
+
+#if DEBUG
+#Preview("My bookings") {
+    NavigationStack { BookingsView(model: .preview(PreviewData.bookings)) }
+}
+
+#Preview("Booking card") {
+    BookingCard(booking: PreviewData.bookings[0]).padding()
+}
+#endif
