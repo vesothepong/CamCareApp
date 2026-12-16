@@ -7,6 +7,7 @@ using Microsoft.Extensions.Options;
 using Npgsql;
 using CamCare.Application.Abstractions;
 using CamCare.Application.Auth;
+using CamCare.Application.Features.Bookings;
 using CamCare.Domain;
 using CamCare.Infrastructure.Auth;
 using CamCare.Infrastructure.Jobs;
