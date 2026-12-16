@@ -5,6 +5,7 @@ struct ProviderProfileView: View {
     let providerId: UUID
 
     @State private var state: LoadState<ProviderProfile> = .loading
+    @State private var asking = false
 
     var body: some View {
         ScrollView {
@@ -19,6 +20,20 @@ struct ProviderProfileView: View {
         }
         .background(Palette.page)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if case .loaded = state {
+                ToolbarItem(placement: .primaryAction) {
+                    Button { asking = true } label: {
+                        Label("Ask a question", systemImage: "bubble.left")
+                    }
+                }
+            }
+        }
+        .navigationDestination(isPresented: $asking) {
+            if case .loaded(let profile) = state {
+                ChatView(opener: .provider(providerId, title: profile.businessName))
+            }
+        }
         .task { if case .loading = state { await load() } }
         .refreshable { await load() }
     }

@@ -48,6 +48,25 @@ final class APIClient {
         try await send(makeRequest(path, method: "POST"), signedIn: true)
     }
 
+    /// Sends one file as multipart/form-data (for chat photos), with any extra text fields.
+    func upload<Response: Decodable>(_ path: String, file: Data, field: String, filename: String, mimeType: String,
+                                     fields: [String: String] = [:]) async throws(APIError) -> Response {
+        var request = makeRequest(path, method: "POST")
+        let boundary = "CamCare-\(UUID().uuidString)"
+        request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        request.timeoutInterval = 60
+
+        var body = Data()
+        for (name, value) in fields {
+            body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"\r\n\r\n\(value)\r\n".utf8))
+        }
+        body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(field)\"; filename=\"\(filename)\"\r\nContent-Type: \(mimeType)\r\n\r\n".utf8))
+        body.append(file)
+        body.append(Data("\r\n--\(boundary)--\r\n".utf8))
+        request.httpBody = body
+        return try await send(request, signedIn: true)
+    }
+
     private func json(_ path: String, method: String, body: some Encodable) throws(APIError) -> URLRequest {
         var request = makeRequest(path, method: method)
         do {

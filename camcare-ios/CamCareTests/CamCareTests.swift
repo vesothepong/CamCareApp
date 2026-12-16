@@ -114,6 +114,7 @@ struct BookingTests {
     }
 }
 
+@MainActor
 struct PaymentTests {
     private let json = """
     {"id":"0193b7a2-0000-7000-8000-000000000020","bookingId":"0193b7a2-0000-7000-8000-000000000010","bookingCode":"CC-1002",
@@ -143,5 +144,57 @@ struct PaymentTests {
     @Test func drawsASquareQRCode() throws {
         let image = try #require(QRCode.image(for: "00020101021229180014camcare@bkrt5303840540575.005802KH6304ABCD"))
         #expect(image.size.width == image.size.height && image.size.width >= 280)
+    }
+}
+
+@MainActor
+struct ChatTests {
+    @Test func messageDecodesTheBackendAnswer() throws {
+        let json = """
+        {"id":"0193b7a2-0000-7000-8000-000000000030","conversationId":"0193b7a2-0000-7000-8000-000000000031",
+        "senderId":"0193b7a2-0000-7000-8000-000000000012","kind":"photo","body":null,
+        "photoUrl":"https://example.r2.cloudflarestorage.com/chat/a.jpg?X-Amz-Signature=abc","quotation":null,
+        "sentAt":"2026-12-16T05:00:00.1234567+00:00","readAt":null}
+        """
+        let message = try JSONCoding.decoder.decode(ChatMessage.self, from: Data(json.utf8))
+        #expect(message.kind == .photo && message.photoUrl?.host() == "example.r2.cloudflarestorage.com")
+        #expect(ChatCenter.preview(of: message) == "Photo")
+    }
+
+    @Test func quotationCardDecodes() throws {
+        let json = """
+        {"id":"0193b7a2-0000-7000-8000-000000000032","conversationId":"0193b7a2-0000-7000-8000-000000000031",
+        "senderId":"0193b7a2-0000-7000-8000-000000000013","kind":"quotation","body":"Includes gas refill",
+        "photoUrl":null,"quotation":{"versionId":"0193b7a2-0000-7000-8000-000000000033","versionNo":2,"total":45.50,
+        "currency":"USD","status":"pending","validUntil":"2026-12-18T00:00:00Z"},"sentAt":"2026-12-16T05:00:00Z","readAt":null}
+        """
+        let message = try JSONCoding.decoder.decode(ChatMessage.self, from: Data(json.utf8))
+        #expect(message.quotation?.versionNo == 2 && message.quotation?.status == .pending)
+    }
+
+    @Test func unknownMessageKindsDoNotBreakTheApp() throws {
+        #expect(try JSONDecoder().decode(MessageKind.self, from: Data(#""voice""#.utf8)) == .unknown)
+    }
+
+    @Test func openersUseTheRightRoute() throws {
+        let booking = try #require(UUID(uuidString: "0193b7a2-0000-7000-8000-000000000010"))
+        let provider = try #require(UUID(uuidString: "0193b7a2-0000-7000-8000-000000000013"))
+        #expect(ChatOpener.booking(booking, title: "A").openPath == "api/v1/bookings/\(booking.uuidString)/conversation")
+        #expect(ChatOpener.provider(provider, title: "A").openPath == "api/v1/providers/\(provider.uuidString)/conversation")
+        let enquiry = ConversationSummary(id: UUID(), bookingId: nil, bookingCode: nil, customerId: UUID(), providerId: provider,
+                                          otherPartyName: "Sokha", lastMessage: nil, lastMessageAt: nil, unread: 0, createdAt: .now)
+        #expect(ChatOpener.summary(enquiry).openPath.hasPrefix("api/v1/providers/"))
+    }
+
+    @Test func photosAreShrunkToJPEG() throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let big = UIGraphicsImageRenderer(size: CGSize(width: 4000, height: 3000), format: format).image { context in
+            UIColor.systemTeal.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 4000, height: 3000))
+        }
+        let data = try #require(PhotoPrep.jpeg(from: big))
+        let image = try #require(UIImage(data: data))
+        #expect(max(image.size.width, image.size.height) <= 1600 && data.count <= PhotoPrep.maxBytes)
     }
 }

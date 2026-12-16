@@ -12,6 +12,7 @@ struct BookingDetailView: View {
     @State private var cancelReason = ""
     @State private var pendingDecision: Decision?
     @State private var paying = false
+    @State private var chatting = false
 
     enum Decision: String, Identifiable {
         case accept, requestRevision = "request_revision", reject
@@ -73,6 +74,9 @@ struct BookingDetailView: View {
         } message: {
             Text("The provider will be told. Nothing has been charged yet.")
         }
+        .navigationDestination(isPresented: $chatting) {
+            ChatView(opener: .booking(booking.id, title: booking.otherPartyName ?? "Provider"))
+        }
         .sheet(isPresented: $paying, onDismiss: { Task { await refresh() } }) {
             NavigationStack {
                 KhqrPaymentView(bookingId: booking.id, serviceTitle: booking.serviceTitle) {
@@ -122,6 +126,12 @@ struct BookingDetailView: View {
                 Button("Confirm the job is done") { Task { await run("confirm") } }
                     .buttonStyle(.primary)
             }
+            Button {
+                chatting = true
+            } label: {
+                Label("Message \(booking.otherPartyName ?? "the provider")", systemImage: "bubble.left")
+            }
+            .buttonStyle(.secondary)
             if booking.status.customerCanCancel {
                 Button("Cancel booking") { askCancel = true }
                     .buttonStyle(.secondary)
