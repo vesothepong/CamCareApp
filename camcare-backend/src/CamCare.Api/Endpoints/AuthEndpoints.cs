@@ -11,13 +11,15 @@ public sealed record VerifyOtpBody(string Phone, string Code, string? DisplayNam
 
 public sealed record LoginBody(string Email, string Password, string? TotpCode);
 
-public sealed record RefreshBody(string RefreshToken);
+/// <summary>The iOS app sends the refresh token here; the web app leaves it out and the cookie is used (see <see cref="WebSession"/>).</summary>
+public sealed record RefreshBody(string? RefreshToken);
 
 public sealed record ConfirmTotpBody(string Code);
 
 public sealed record UpdateMeBody(string? DisplayName, string? Language);
 
-public sealed record TokenResponse(string AccessToken, string TokenType, int ExpiresInSeconds, string RefreshToken, DateTimeOffset RefreshTokenExpiresAt, bool? IsNewUser)
+/// <summary>RefreshToken is null for the web app, which gets it as an HttpOnly cookie instead.</summary>
+public sealed record TokenResponse(string AccessToken, string TokenType, int ExpiresInSeconds, string? RefreshToken, DateTimeOffset RefreshTokenExpiresAt, bool? IsNewUser)
 {
     public static TokenResponse From(SessionTokens tokens, DateTimeOffset now, bool? isNewUser = null) =>
         new(tokens.AccessToken, "Bearer", Math.Max(0, (int)(tokens.AccessTokenExpiresAt - now).TotalSeconds), tokens.RefreshToken, tokens.RefreshTokenExpiresAt, isNewUser);
@@ -44,27 +46,45 @@ public static class AuthEndpoints
             return result.IsSuccess ? Results.Accepted(value: result.Value) : result.Failure!.ToProblem();
         }).WithName("RequestOtp");
 
-        auth.MapPost("/otp/verify", async (VerifyOtpBody body, VerifyOtpHandler handler, IClock clock, CancellationToken ct) =>
+        auth.MapPost("/otp/verify", async (VerifyOtpBody body, VerifyOtpHandler handler, IClock clock, HttpContext http, CancellationToken ct) =>
         {
             var result = await handler.HandleAsync(new VerifyOtpCommand(body.Phone, body.Code, body.DisplayName), ct);
-            return result.IsSuccess ? Results.Ok(TokenResponse.From(result.Value!.Tokens, clock.UtcNow, result.Value.IsNewUser)) : result.Failure!.ToProblem();
+            return result.IsSuccess ? WebSession.TokenAnswer(http, TokenResponse.From(result.Value!.Tokens, clock.UtcNow, result.Value.IsNewUser)) : result.Failure!.ToProblem();
         }).WithName("VerifyOtp");
 
-        auth.MapPost("/login", async (LoginBody body, PasswordLoginHandler handler, IClock clock, CancellationToken ct) =>
+        auth.MapPost("/login", async (LoginBody body, PasswordLoginHandler handler, IClock clock, HttpContext http, CancellationToken ct) =>
         {
             var result = await handler.HandleAsync(new PasswordLoginCommand(body.Email, body.Password, body.TotpCode), ct);
-            return result.IsSuccess ? Results.Ok(TokenResponse.From(result.Value!, clock.UtcNow)) : result.Failure!.ToProblem();
+            return result.IsSuccess ? WebSession.TokenAnswer(http, TokenResponse.From(result.Value!, clock.UtcNow)) : result.Failure!.ToProblem();
         }).WithName("PasswordLogin");
 
-        auth.MapPost("/refresh", async (RefreshBody body, RefreshHandler handler, IClock clock, CancellationToken ct) =>
+        auth.MapPost("/refresh", async (RefreshBody? body, RefreshHandler handler, IClock clock, HttpContext http, CancellationToken ct) =>
         {
-            var result = await handler.HandleAsync(new RefreshCommand(body.RefreshToken), ct);
-            return result.IsSuccess ? Results.Ok(TokenResponse.From(result.Value!, clock.UtcNow)) : result.Failure!.ToProblem();
+            var token = WebSession.RefreshTokenFrom(http.Request, body?.RefreshToken);
+            if (token is null)
+            {
+                return Results.Problem(statusCode: StatusCodes.Status401Unauthorized, title: "Sign in again.",
+                    extensions: new Dictionary<string, object?> { ["code"] = "auth.refresh_missing" });
+            }
+
+            var result = await handler.HandleAsync(new RefreshCommand(token), ct);
+            if (!result.IsSuccess)
+            {
+                WebSession.Clear(http); // a dead cookie is no use; the web app shows sign-in
+                return result.Failure!.ToProblem();
+            }
+
+            return WebSession.TokenAnswer(http, TokenResponse.From(result.Value!, clock.UtcNow));
         }).WithName("RefreshSession");
 
-        auth.MapPost("/logout", async (RefreshBody body, LogoutHandler handler, CancellationToken ct) =>
+        auth.MapPost("/logout", async (RefreshBody? body, LogoutHandler handler, HttpContext http, CancellationToken ct) =>
         {
-            await handler.HandleAsync(new LogoutCommand(body.RefreshToken), ct);
+            if (WebSession.RefreshTokenFrom(http.Request, body?.RefreshToken) is { } token)
+            {
+                await handler.HandleAsync(new LogoutCommand(token), ct);
+            }
+
+            WebSession.Clear(http);
             return Results.NoContent();
         }).WithName("Logout");
 
