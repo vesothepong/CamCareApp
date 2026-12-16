@@ -61,7 +61,8 @@
     "cancelled": "Cancelled",
     "disputed": "Problem reported",
     "refunded": "Refunded",
-    "unknown": "Updated"
+    "unknown": "Updated",
+    "revision_requested": "New price asked"
   },
   "auth": {
     "welcomeTitle": "CamCare for providers",
@@ -218,7 +219,6 @@
       "decline": "Decline",
       "inspection": "Book an inspection",
       "quotation": "Send a quotation",
-      "quotationSoon": "Quotations are built in step 10.5.",
       "start": "Start the job",
       "startFrom": "You can start from {{time}}, one hour before the booked time.",
       "done": "Mark the job done",
@@ -262,7 +262,8 @@
       "rejected": "The customer declined your quotation.",
       "cancelled": "This booking was cancelled.",
       "disputed": "The customer reported a problem. CamCare support will contact you.",
-      "refunded": "The payment was refunded to the customer."
+      "refunded": "The payment was refunded to the customer.",
+      "quoted_revision": "The customer asked for a new price. Send a new version of your quotation."
     },
     "done": {
       "accepted": "Request accepted.",
@@ -271,6 +272,68 @@
       "started": "Job started.",
       "finished": "Job marked done.",
       "cancelled": "Booking cancelled."
+    }
+  },
+  "quotation": {
+    "title": "Quotation",
+    "send": "Send a quotation",
+    "sendNew": "Send a new version",
+    "revisionBanner": "The customer asked for a new price. Change the quotation and send a new version.",
+    "builderTitle": "Quotation for {{service}}",
+    "builderIntro": "List the work and parts. The customer sees every line and accepts, asks for a new price, or declines.",
+    "lines": "What the job includes",
+    "kind": "Type",
+    "kinds": {
+      "labor": "Labour",
+      "material": "Parts and materials",
+      "extra": "Extra",
+      "inspection": "Inspection fee"
+    },
+    "description": "Description",
+    "descriptionPlaceholder": "For example: Replace the drain pipe",
+    "quantity": "Quantity",
+    "unitPrice": "Price each ({{currency}})",
+    "amount": "Amount",
+    "addLine": "Add a line",
+    "removeLine": "Remove line {{n}}",
+    "line": "Line {{n}}",
+    "total": "Total for the customer",
+    "feeNote": "CamCare's fee is taken from this total when the customer pays.",
+    "jobTime": "When you'll do the job",
+    "jobTimeHint": "Cambodia time. The booking moves to this time when the customer accepts.",
+    "date": "Date",
+    "start": "Start time",
+    "hours": "How long",
+    "hoursValue": "{{h}} h",
+    "validFor": "The customer can accept for",
+    "days": "{{n}} days",
+    "day": "1 day",
+    "note": "Note for the customer (optional)",
+    "noteHint": "Anything they should know: warranty, what's not included, parts to buy.",
+    "submit": "Send quotation",
+    "submitNew": "Send version {{n}}",
+    "cancel": "Back to the booking",
+    "errors": {
+      "description": "Describe this line.",
+      "quantity": "Use a number above 0, with at most 2 decimals.",
+      "price": "Use a price of 0 or more, with at most 2 decimals.",
+      "total": "The total must be more than 0.",
+      "time": "Choose a time in the future.",
+      "fix": "Some lines need your attention."
+    },
+    "sent": "Quotation sent. The customer has been told.",
+    "versionTitle": "Version {{n}}",
+    "validUntil": "Valid until {{date}}",
+    "jobOn": "Job: {{date}}, {{time}}",
+    "earlier": "Earlier versions ({{n}})",
+    "noneYet": "No quotation sent yet.",
+    "statuses": {
+      "pending": "Waiting for the customer",
+      "accepted": "Accepted",
+      "revision_requested": "New price asked",
+      "rejected": "Declined",
+      "expired": "Expired",
+      "superseded": "Replaced"
     }
   }
 }

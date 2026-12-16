@@ -2,19 +2,20 @@ import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, CalendarClock, FileText, Hash, Lock, MapPin, MessageSquareText, User, Wallet } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useParams } from 'react-router'
-import { Button } from '@/components/ui/button'
+import { Link, useLocation, useParams } from 'react-router'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Dialog } from '@/components/ui/dialog'
 import { ErrorState, Skeleton } from '@/components/ui/states'
 import { Spinner } from '@/components/ui/spinner'
 import { StatusPill } from '@/components/ui/status-pill'
 import { ApiError } from '@/lib/api'
-import { bookingsApi, canCancel, canStartNow, deadline, minutesLeft, pillFor, startEarlyMs, type Booking } from '@/lib/bookings'
+import { bookingsApi, canCancel, canQuote, canStartNow, deadline, minutesLeft, pillFor, revisionAsked, statusKey, startEarlyMs, type Booking } from '@/lib/bookings'
 import { day, money, time, type Language } from '@/lib/format'
 import { InspectionDialog, ReasonDialog, useBookingAction, type ActionName } from './actions'
 import { countdownText } from './BookingCard'
 import { useNow } from './hooks'
+import { QuotationSummary } from '../quotations/QuotationCard'
 
 export function BookingDetailPage() {
   const { id = '' } = useParams()
@@ -51,8 +52,14 @@ function Detail({ booking }: { booking: Booking }) {
   const { t, i18n } = useTranslation()
   const language = (i18n.language === 'km' ? 'km' : 'en') as Language
   const now = useNow()
+  const location = useLocation()
   const [dialog, setDialog] = useState<ActionName | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>((location.state as { notice?: string } | null)?.notice ?? null)
+  const quotation = useQuery({
+    queryKey: ['quotation', booking.id],
+    queryFn: () => bookingsApi.quotation(booking.id),
+    enabled: booking.bookingType === 'quote_based',
+  })
   const action = useBookingAction(booking, (name) => {
     setDialog(null)
     const done = { accept: 'accepted', decline: 'declined', inspection: 'inspection', start: 'started', done: 'finished', cancel: 'cancelled' }[name]
@@ -64,7 +71,9 @@ function Detail({ booking }: { booking: Booking }) {
   }
 
   const left = deadline(booking)
-  const help = booking.status === 'accepted' ? `bookings.help.accepted_${booking.bookingType === 'quote_based' ? 'quote' : 'fixed'}` : `bookings.help.${booking.status}`
+  const help = revisionAsked(booking) ? 'bookings.help.quoted_revision'
+    : booking.status === 'accepted' ? `bookings.help.accepted_${booking.bookingType === 'quote_based' ? 'quote' : 'fixed'}`
+    : `bookings.help.${booking.status}`
   const quoteBased = booking.bookingType === 'quote_based'
   const inlineError = action.error instanceof ApiError && (dialog === null || dialog === 'start' || dialog === 'accept') ? action.error.message : null
 
@@ -76,7 +85,7 @@ function Detail({ booking }: { booking: Booking }) {
             <h1 className="text-[22px] font-semibold text-ink">{booking.serviceTitle ?? booking.code}</h1>
             <p className="text-[15px] text-muted">{booking.otherPartyName}</p>
           </div>
-          <StatusPill kind={pillFor(booking.status)}>{t(`status.${booking.status}`)}</StatusPill>
+          <StatusPill kind={pillFor(booking.status, booking.quotationStatus)}>{t(statusKey(booking))}</StatusPill>
         </div>
         <p className="mt-3 text-[15px] text-ink">{t(help)}</p>
         {left && <p className="mt-2 text-[14px] font-medium text-warning">{countdownText(booking, minutesLeft(left, now), t)}</p>}
@@ -98,6 +107,16 @@ function Detail({ booking }: { booking: Booking }) {
           language={language}
         />
       </Card>
+
+      {quotation.data && (
+        <section aria-label={t('quotation.title')} className="flex flex-col gap-3">
+          <h2 className="text-[17px] font-semibold text-ink">{t('quotation.title')}</h2>
+          {revisionAsked(booking) && (
+            <p role="status" className="rounded-[var(--radius-field)] bg-primary-tint px-4 py-3 text-[14px] font-medium text-primary-dark">{t('quotation.revisionBanner')}</p>
+          )}
+          <QuotationSummary quotation={quotation.data} />
+        </section>
+      )}
 
       <Card className="p-5 sm:p-6">
         <dl className="grid gap-4 sm:grid-cols-2">
@@ -162,11 +181,13 @@ function Actions({ booking, now, quoteBased, pending, onAccept, onStart, onOpen,
   if (quoteBased && booking.status === 'accepted') {
     buttons.push(<Button key="inspection" onClick={() => onOpen('inspection')}>{t('bookings.actions.inspection')}</Button>)
   }
-  if (quoteBased && (booking.status === 'accepted' || booking.status === 'inspection_scheduled')) {
+  if (canQuote(booking)) {
+    // The main step once accepted is the inspection; after it, or when the customer asks for a new price, the quotation.
+    const main = booking.status === 'inspection_scheduled' || revisionAsked(booking)
     buttons.push(
-      <Button key="quotation" variant={booking.status === 'accepted' ? 'secondary' : 'primary'} disabled title={t('bookings.actions.quotationSoon')}>
-        {t('bookings.actions.quotation')}
-      </Button>,
+      <Link key="quotation" to={`/provider/bookings/${booking.id}/quotation`} className={buttonVariants({ variant: main ? 'primary' : 'secondary' })}>
+        {booking.status === 'quoted' ? t('quotation.sendNew') : t('quotation.send')}
+      </Link>,
     )
   }
   if (booking.status === 'paid') {
@@ -184,14 +205,12 @@ function Actions({ booking, now, quoteBased, pending, onAccept, onStart, onOpen,
   const startHint = booking.status === 'paid' && booking.scheduledStart && !canStartNow(booking, now)
     ? t('bookings.actions.startFrom', { time: time(new Date(new Date(booking.scheduledStart).getTime() - startEarlyMs), language) })
     : null
-  const quoteHint = quoteBased && (booking.status === 'accepted' || booking.status === 'inspection_scheduled') ? t('bookings.actions.quotationSoon') : null
 
   if (buttons.length === 0) return null
   return (
     <div className="mt-5 flex flex-col gap-2">
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">{buttons}</div>
       {startHint && <p className="text-[13px] text-muted">{startHint}</p>}
-      {quoteHint && <p className="text-[13px] text-muted">{quoteHint}</p>}
     </div>
   )
 }

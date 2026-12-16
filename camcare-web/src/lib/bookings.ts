@@ -1,4 +1,4 @@
-import { api } from './api'
+import { api, ApiError } from './api'
 import type { PillKind } from '@/components/ui/status-pill'
 
 export type BookingStatus =
@@ -29,7 +29,42 @@ export type Booking = {
   serviceTitle: string | null
   /** For a provider: the customer's name. */
   otherPartyName: string | null
+  /** Quote-based bookings: where the quotation stands. "revision_requested" means the customer wants a new price. */
+  quotationStatus?: QuotationStatus | null
 }
+
+export type QuotationStatus = 'pending' | 'accepted' | 'revision_requested' | 'rejected' | 'expired' | 'superseded'
+export type LineKind = 'labor' | 'material' | 'extra' | 'inspection'
+
+export type QuotationLine = { kind: LineKind; description: string; quantity: number; unitPrice: number; amount: number }
+
+export type QuotationVersion = {
+  id: string
+  versionNo: number
+  status: QuotationStatus
+  total: number
+  currency: string
+  validUntil: string
+  note: string | null
+  proposedStart: string | null
+  proposedEnd: string | null
+  createdAt: string
+  lines: QuotationLine[]
+}
+
+export type Quotation = { id: string; bookingId: string; status: QuotationStatus; versions: QuotationVersion[] }
+
+export type QuotationBody = {
+  lines: { kind: LineKind; description: string; quantity: number; unitPrice: number }[]
+  validUntil: string
+  note: string | null
+  proposedStart: string
+  proposedEnd: string
+}
+
+// The backend's quotation limits (Quotation.cs, QuotationLine.cs).
+export const maxQuotationLines = 30
+export const maxValidityDays = 14
 
 type BookingPage = { items: Booking[]; total: number; page: number; pageSize: number }
 
@@ -51,6 +86,16 @@ export const bookingsApi = {
   start: (id: string) => api<Booking>(`bookings/${id}/start`, { method: 'POST' }),
   done: (id: string) => api<Booking>(`bookings/${id}/done`, { method: 'POST' }),
   cancel: (id: string, reason: string) => api<Booking>(`bookings/${id}/cancel`, { method: 'POST', body: { reason } }),
+  /** Null when no quotation has been sent yet. */
+  quotation: async (id: string) => {
+    try {
+      return await api<Quotation>(`bookings/${id}/quotation`)
+    } catch (error) {
+      if (error instanceof ApiError && error.code === 'quotation.not_found') return null
+      throw error
+    }
+  },
+  sendQuotation: (id: string, body: QuotationBody) => api<Quotation>(`bookings/${id}/quotation`, { method: 'POST', body }),
 }
 
 export const pastStatuses: BookingStatus[] = ['completed', 'declined', 'expired', 'rejected', 'cancelled', 'refunded']
@@ -60,7 +105,8 @@ export function isPast(b: Booking) {
 }
 
 /** How the status pill looks for the provider: "your move" is the strong blue one. */
-export function pillFor(status: BookingStatus): PillKind {
+export function pillFor(status: BookingStatus, quotationStatus?: QuotationStatus | null): PillKind {
+  if (status === 'quoted' && quotationStatus === 'revision_requested') return 'active'
   switch (status) {
     case 'requested':
     case 'paid':
@@ -86,6 +132,22 @@ export function pillFor(status: BookingStatus): PillKind {
 export function needsProvider(b: Booking) {
   return b.status === 'requested' || b.status === 'paid' || b.status === 'in_progress'
     || (b.bookingType === 'quote_based' && (b.status === 'accepted' || b.status === 'inspection_scheduled'))
+    || revisionAsked(b)
+}
+
+/** The customer asked for a new price: the booking stays "quoted", but the next step is the provider's. */
+export function revisionAsked(b: Booking) {
+  return b.status === 'quoted' && b.quotationStatus === 'revision_requested'
+}
+
+/** A quote-based booking that can get a (new) quotation now. */
+export function canQuote(b: Booking) {
+  return b.bookingType === 'quote_based' && ['accepted', 'inspection_scheduled', 'quoted'].includes(b.status)
+}
+
+/** Amount of one line, rounded to cents the way the backend does it. */
+export function lineAmount(quantity: number, unitPrice: number) {
+  return Math.round(quantity * unitPrice * 100) / 100
 }
 
 /** When the current waiting period ends, if there is one: answering a request, the customer paying, confirming. */
@@ -125,4 +187,9 @@ export function cambodiaIso(date: string, time: string) {
 export function isSameCambodiaDay(iso: string, day: Date) {
   const f = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Phnom_Penh' }).format(d)
   return f(new Date(iso)) === f(day)
+}
+
+/** The status shown on a pill: "New price asked" when the customer wants a new quotation. */
+export function statusKey(b: Booking) {
+  return revisionAsked(b) ? 'status.revision_requested' : `status.${b.status}`
 }

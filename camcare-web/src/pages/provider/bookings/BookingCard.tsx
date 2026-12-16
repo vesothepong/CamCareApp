@@ -3,7 +3,7 @@ import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { StatusPill } from '@/components/ui/status-pill'
-import { deadline, minutesLeft, pillFor, type Booking } from '@/lib/bookings'
+import { deadline, minutesLeft, pillFor, statusKey, type Booking } from '@/lib/bookings'
 import { day, money, time, type Language } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -27,7 +27,7 @@ export function BookingCard({ booking, now, actions }: { booking: Booking; now: 
           </h3>
           <p className="truncate text-[14px] text-muted">{booking.otherPartyName}</p>
         </div>
-        <StatusPill kind={pillFor(booking.status)}>{t(`status.${booking.status}`)}</StatusPill>
+        <StatusPill kind={pillFor(booking.status, booking.quotationStatus)}>{t(statusKey(booking))}</StatusPill>
       </div>
 
       <dl className="mt-3 grid gap-1.5 text-[14px] text-ink sm:grid-cols-2">
