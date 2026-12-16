@@ -19,7 +19,8 @@
     "more": "More",
     "menu": "Menu",
     "main": "Main navigation",
-    "applicationsShort": "Applications"
+    "applicationsShort": "Applications",
+    "servicesShort": "Services"
   },
   "language": {
     "label": "Language",
@@ -164,6 +165,112 @@
       "pending": "Waiting for review",
       "approved": "Approved",
       "rejected": "Not accepted"
+    }
+  },
+  "overview": {
+    "hello": "Hello, {{name}}",
+    "today": "Here's your day.",
+    "kpiRequests": "New requests",
+    "kpiToday": "Jobs today",
+    "kpiWaiting": "Waiting for customers",
+    "kpiDone": "Done this month",
+    "requestsTitle": "Requests to answer",
+    "requestsEmpty": "No new requests. New bookings appear here and in your notifications.",
+    "todayTitle": "Today",
+    "todayEmpty": "Nothing booked for today.",
+    "seeAll": "See all bookings"
+  },
+  "bookings": {
+    "title": "Bookings",
+    "tabs": {
+      "action": "To do",
+      "waiting": "Waiting",
+      "past": "Past"
+    },
+    "empty": {
+      "action": "Nothing needs you right now.",
+      "waiting": "Nobody to wait for.",
+      "past": "Finished, cancelled and declined bookings appear here."
+    },
+    "timeToBeAgreed": "Time to be agreed",
+    "answerWithin": "Answer within {{time}}",
+    "paymentWithin": "Customer pays within {{minutes}} min",
+    "autoConfirmIn": "Confirms by itself in {{time}}",
+    "hours": "{{h}} h {{m}} min",
+    "minutes": "{{m}} min",
+    "refreshing": "Updating…",
+    "back": "Back to bookings",
+    "customer": "Customer",
+    "service": "Service",
+    "when": "When",
+    "address": "Address",
+    "addressHidden": "The exact address appears once you accept.",
+    "note": "Customer's note",
+    "total": "Job total",
+    "youReceive": "You receive",
+    "afterFee": "after CamCare's {{fee}} fee",
+    "afterQuote": "Set by your quotation",
+    "code": "Booking code",
+    "reason": "Reason",
+    "notFound": "This booking doesn't exist or isn't yours.",
+    "actions": {
+      "accept": "Accept",
+      "decline": "Decline",
+      "inspection": "Book an inspection",
+      "quotation": "Send a quotation",
+      "quotationSoon": "Quotations are built in step 10.5.",
+      "start": "Start the job",
+      "startFrom": "You can start from {{time}}, one hour before the booked time.",
+      "done": "Mark the job done",
+      "cancel": "Cancel booking",
+      "keep": "Keep it",
+      "confirmDone": "Mark as done"
+    },
+    "dialogs": {
+      "declineTitle": "Decline this request?",
+      "declineBody": "The customer is told and can book someone else. Nothing is charged.",
+      "declineReason": "Reason for the customer",
+      "declineReasonHint": "For example: \"Fully booked that day\".",
+      "declineConfirm": "Decline request",
+      "cancelTitle": "Cancel this booking?",
+      "cancelBody": "The customer is told. Cancelling often hurts your rating, so only cancel when you must.",
+      "cancelReason": "Reason for the customer",
+      "cancelConfirm": "Cancel booking",
+      "reasonRequired": "Tell the customer why.",
+      "inspectionTitle": "Book an inspection",
+      "inspectionBody": "Visit to look at the problem, then send a quotation. The time is in Cambodia time.",
+      "date": "Date",
+      "startTime": "Start time",
+      "duration": "How long",
+      "inspectionConfirm": "Book inspection",
+      "doneTitle": "Is the job finished?",
+      "doneBody": "The customer is asked to confirm. If they don't answer, it confirms by itself after 48 hours and your earnings are released."
+    },
+    "help": {
+      "requested": "A customer wants this job. Accept or decline before the time runs out, or it expires.",
+      "accepted_fixed": "Accepted. The customer pays with KHQR to confirm the time.",
+      "accepted_quote": "Accepted. Book an inspection to look at the problem, or send a quotation straight away.",
+      "inspection_scheduled": "Inspection booked. After your visit, send the customer a quotation.",
+      "quoted": "Your quotation is with the customer. They can accept it, ask for a new price, or decline.",
+      "payment_pending": "The customer is paying with KHQR. The time is held for 15 minutes.",
+      "paid": "Paid. Go at the booked time and start the job when you arrive.",
+      "in_progress": "Job in progress. Mark it done when you finish.",
+      "awaiting_confirmation": "Waiting for the customer to confirm the job is done.",
+      "completed": "Completed. Thank you!",
+      "declined": "You declined this request.",
+      "expired": "This request expired before it was answered.",
+      "rejected": "The customer declined your quotation.",
+      "cancelled": "This booking was cancelled.",
+      "disputed": "The customer reported a problem. CamCare support will contact you.",
+      "refunded": "The payment was refunded to the customer."
+    },
+    "done": {
+      "accepted": "Request accepted.",
+      "declined": "Request declined.",
+      "inspection": "Inspection booked.",
+      "started": "Job started.",
+      "finished": "Job marked done.",
+      "cancelled": "Booking cancelled."
     }
   }
 }

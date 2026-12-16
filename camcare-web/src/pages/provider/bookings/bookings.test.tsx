@@ -1,0 +1,108 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { createMemoryRouter, RouterProvider } from 'react-router'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import '@/i18n'
+import type { Booking } from '@/lib/bookings'
+import { booking } from '@/test/bookingData'
+import { fakeApi, sampleMe, tokens } from '@/test/fakeApi'
+
+afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers() })
+
+const verified = { providerId: 'p1', status: 'verified', businessName: 'Sokha Cool Air', type: 'individual', bio: null, categoryIds: [], documents: [], decisionNote: null, submittedAt: null, verifiedAt: '2026-12-01T00:00:00Z' }
+
+function provider(list: Booking[], routes: Parameters<typeof fakeApi>[0] = {}) {
+  return fakeApi({
+    'POST /api/v1/auth/refresh': () => ({ status: 200, body: tokens }),
+    'GET /api/v1/me': () => ({ status: 200, body: sampleMe(['customer', 'provider']) }),
+    'GET /api/v1/provider/application': () => ({ status: 200, body: verified }),
+    'GET /api/v1/bookings': () => ({ status: 200, body: { items: list, total: list.length, page: 1, pageSize: 50 } }),
+    ...Object.fromEntries(list.map((b) => [`GET /api/v1/bookings/${b.id}`, () => ({ status: 200, body: b })])),
+    ...routes,
+  })
+}
+
+async function renderApp(path: string) {
+  vi.resetModules()
+  const { session } = await import('@/lib/session')
+  const { router } = await import('@/router')
+  const memory = createMemoryRouter(router.routes, { initialEntries: [path] })
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><RouterProvider router={memory} /></QueryClientProvider>)
+  await session.restore()
+  return memory
+}
+
+describe('provider bookings', () => {
+  it('shows new requests on the overview, and accepts one with one tap', async () => {
+    const request = booking({ createdAt: new Date(Date.now() - 30 * 60_000).toISOString() })
+    const { calls } = provider([request], {
+      'POST /api/v1/bookings/b1/accept': () => ({ status: 200, body: { ...request, status: 'payment_pending', serviceTitle: null, otherPartyName: null } }),
+    })
+    await renderApp('/provider')
+    expect(await screen.findByRole('heading', { name: 'Standard clean' })).toBeInTheDocument()
+    expect(screen.getByText(/Answer within 1 h 30 min/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Accept' }))
+    await waitFor(() => expect(calls.some((c) => c.key === 'POST /api/v1/bookings/b1/accept')).toBe(true))
+  })
+
+  it('asks for a reason before declining, and sends it', async () => {
+    const { calls } = provider([booking()], {
+      'POST /api/v1/bookings/b1/decline': () => ({ status: 200, body: booking({ status: 'declined', cancelReason: 'Fully booked that day' }) }),
+    })
+    await renderApp('/provider/bookings/b1')
+    await userEvent.click(await screen.findByRole('button', { name: 'Decline' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Decline request' }))
+    expect(await screen.findByText('Tell the customer why.')).toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText('Reason for the customer'), 'Fully booked that day')
+    await userEvent.click(screen.getByRole('button', { name: 'Decline request' }))
+    expect(await screen.findByText('Request declined.')).toBeInTheDocument()
+    const sent = calls.find((c) => c.key === 'POST /api/v1/bookings/b1/decline')!
+    expect(JSON.parse(String(sent.init.body))).toEqual({ reason: 'Fully booked that day' })
+  })
+
+  it('hides the exact address until the request is accepted', async () => {
+    provider([booking()])
+    await renderApp('/provider/bookings/b1')
+    expect(await screen.findByText(/The exact address appears once you accept/)).toBeInTheDocument()
+  })
+
+  it('books an inspection in Cambodia time for a quote-based request', async () => {
+    const accepted = booking({ status: 'accepted', bookingType: 'quote_based', total: null, addressLine: 'House 12, St 51' })
+    const { calls } = provider([accepted], {
+      'POST /api/v1/bookings/b1/inspection': () => ({ status: 200, body: { ...accepted, status: 'inspection_scheduled' } }),
+    })
+    await renderApp('/provider/bookings/b1')
+    await userEvent.click(await screen.findByRole('button', { name: 'Book an inspection' }))
+    const date = screen.getByLabelText('Date')
+    await userEvent.clear(date)
+    await userEvent.type(date, '2026-12-20')
+    const start = screen.getByLabelText('Start time')
+    await userEvent.clear(start)
+    await userEvent.type(start, '14:00')
+    await userEvent.click(screen.getByRole('button', { name: '90 min' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Book inspection' }))
+    await waitFor(() => expect(calls.some((c) => c.key === 'POST /api/v1/bookings/b1/inspection')).toBe(true))
+    const body = JSON.parse(String(calls.find((c) => c.key === 'POST /api/v1/bookings/b1/inspection')!.init.body))
+    expect(body).toEqual({ start: '2026-12-20T14:00:00+07:00', end: '2026-12-20T15:30:00+07:00' })
+  })
+
+  it('keeps "Start the job" off until an hour before, and says when it opens', async () => {
+    const later = new Date(Date.now() + 5 * 60 * 60_000).toISOString()
+    provider([booking({ status: 'paid', scheduledStart: later, addressLine: 'House 12' })])
+    await renderApp('/provider/bookings/b1')
+    expect(await screen.findByRole('button', { name: 'Start the job' })).toBeDisabled()
+    expect(screen.getByText(/You can start from/)).toBeInTheDocument()
+  })
+
+  it('sorts bookings into tabs', async () => {
+    provider([booking({ id: 'r1' }), booking({ id: 'p1', status: 'payment_pending', serviceTitle: 'Pipe repair' }), booking({ id: 'c1', status: 'completed', serviceTitle: 'Old job' })])
+    await renderApp('/provider/bookings')
+    expect(await screen.findByRole('heading', { name: 'Standard clean' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Pipe repair' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('tab', { name: /Waiting/ }))
+    expect(await screen.findByRole('heading', { name: 'Pipe repair' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('tab', { name: /Past/ }))
+    expect(await screen.findByRole('heading', { name: 'Old job' })).toBeInTheDocument()
+  })
+})

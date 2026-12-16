@@ -7,7 +7,8 @@ import { LanguageSwitch } from './LanguageSwitch'
 import { Logo } from './Logo'
 import { navigation, type Area, type NavItem } from './nav'
 import { displayPhone } from '@/lib/phone'
-import { session, useSession } from '@/lib/session'
+import { session, useSession, type Me } from '@/lib/session'
+import { useMyApplication } from '@/pages/provider/application/useMyApplication'
 import { cn } from '@/lib/utils'
 
 /**
@@ -142,28 +143,35 @@ function MoreMenu({ items, area }: { items: NavItem[]; area: Area }) {
 
 /** Who is signed in, and signing out. */
 function Account({ area }: { area: Area }) {
-  const { t } = useTranslation()
   const state = useSession()
   const navigate = useNavigate()
   if (state.status !== 'signedIn') return null
   const { me } = state
+  return <AccountRow area={area} me={me} onSignOut={async () => {
+    await session.signOut()
+    navigate(area === 'admin' ? '/admin/sign-in' : '/sign-in', { replace: true })
+  }} />
+}
+
+function AccountRow({ area, me, onSignOut }: { area: Area; me: Me; onSignOut: () => Promise<void> }) {
+  const { t } = useTranslation()
+  // In the provider area the business name is the one that matters; the application is already loaded by the gate.
+  const application = useMyApplication(area === 'provider')
+  const name = (area === 'provider' && application.data?.businessName) || me.displayName
   const detail = me.email ?? (me.phone ? displayPhone(me.phone) : '')
 
   return (
     <div className="flex items-center gap-3">
       <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-primary-tint text-[15px] font-semibold text-primary-dark">
-        {(me.displayName || '?').charAt(0).toUpperCase()}
+        {(name || '?').charAt(0).toUpperCase()}
       </span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[14px] font-medium text-ink">{me.displayName}</p>
+        <p className="truncate text-[14px] font-medium text-ink">{name}</p>
         {detail && <p className="truncate text-[12px] text-muted">{detail}</p>}
       </div>
       <button
         type="button"
-        onClick={async () => {
-          await session.signOut()
-          navigate(area === 'admin' ? '/admin/sign-in' : '/sign-in', { replace: true })
-        }}
+        onClick={() => void onSignOut()}
         className="grid size-11 shrink-0 place-items-center rounded-full text-muted hover:bg-neutral-tint hover:text-ink"
         aria-label={t('common.signOut')}
         title={t('common.signOut')}

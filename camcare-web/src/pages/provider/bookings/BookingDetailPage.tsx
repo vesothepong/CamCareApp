@@ -1,0 +1,209 @@
+import { useQuery } from '@tanstack/react-query'
+import { ArrowLeft, CalendarClock, FileText, Hash, Lock, MapPin, MessageSquareText, User, Wallet } from 'lucide-react'
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Link, useParams } from 'react-router'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { Dialog } from '@/components/ui/dialog'
+import { ErrorState, Skeleton } from '@/components/ui/states'
+import { Spinner } from '@/components/ui/spinner'
+import { StatusPill } from '@/components/ui/status-pill'
+import { ApiError } from '@/lib/api'
+import { bookingsApi, canCancel, canStartNow, deadline, minutesLeft, pillFor, startEarlyMs, type Booking } from '@/lib/bookings'
+import { day, money, time, type Language } from '@/lib/format'
+import { InspectionDialog, ReasonDialog, useBookingAction, type ActionName } from './actions'
+import { countdownText } from './BookingCard'
+import { useNow } from './hooks'
+
+export function BookingDetailPage() {
+  const { id = '' } = useParams()
+  const { t, i18n } = useTranslation()
+  const booking = useQuery({
+    queryKey: ['booking', id, i18n.language],
+    queryFn: () => bookingsApi.get(id, i18n.language),
+    refetchInterval: 30_000,
+  })
+
+  return (
+    <div className="mx-auto max-w-3xl">
+      <Link to="/provider/bookings" className="mb-4 inline-flex min-h-11 items-center gap-2 text-[15px] font-medium text-primary-dark hover:underline">
+        <ArrowLeft aria-hidden className="size-4" />
+        {t('bookings.back')}
+      </Link>
+      {booking.isPending ? (
+        <div className="flex flex-col gap-4"><Skeleton className="h-44 rounded-[var(--radius-card)]" /><Skeleton className="h-64 rounded-[var(--radius-card)]" /></div>
+      ) : booking.isError ? (
+        <Card>
+          <ErrorState
+            message={booking.error instanceof ApiError && booking.error.status === 404 ? t('bookings.notFound') : booking.error.message}
+            onRetry={() => void booking.refetch()}
+          />
+        </Card>
+      ) : (
+        <Detail booking={booking.data} />
+      )}
+    </div>
+  )
+}
+
+function Detail({ booking }: { booking: Booking }) {
+  const { t, i18n } = useTranslation()
+  const language = (i18n.language === 'km' ? 'km' : 'en') as Language
+  const now = useNow()
+  const [dialog, setDialog] = useState<ActionName | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  const action = useBookingAction(booking, (name) => {
+    setDialog(null)
+    const done = { accept: 'accepted', decline: 'declined', inspection: 'inspection', start: 'started', done: 'finished', cancel: 'cancelled' }[name]
+    setNotice(t(`bookings.done.${done}`))
+  })
+  const run = (name: ActionName, extra: { reason?: string; start?: string; end?: string } = {}) => {
+    setNotice(null)
+    action.mutate({ action: name, ...extra })
+  }
+
+  const left = deadline(booking)
+  const help = booking.status === 'accepted' ? `bookings.help.accepted_${booking.bookingType === 'quote_based' ? 'quote' : 'fixed'}` : `bookings.help.${booking.status}`
+  const quoteBased = booking.bookingType === 'quote_based'
+  const inlineError = action.error instanceof ApiError && (dialog === null || dialog === 'start' || dialog === 'accept') ? action.error.message : null
+
+  return (
+    <div className="flex flex-col gap-4">
+      <Card className="p-5 sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="text-[22px] font-semibold text-ink">{booking.serviceTitle ?? booking.code}</h1>
+            <p className="text-[15px] text-muted">{booking.otherPartyName}</p>
+          </div>
+          <StatusPill kind={pillFor(booking.status)}>{t(`status.${booking.status}`)}</StatusPill>
+        </div>
+        <p className="mt-3 text-[15px] text-ink">{t(help)}</p>
+        {left && <p className="mt-2 text-[14px] font-medium text-warning">{countdownText(booking, minutesLeft(left, now), t)}</p>}
+        {booking.cancelReason && (
+          <p className="mt-2 text-[14px] text-muted">{t('bookings.reason')}: {booking.cancelReason}</p>
+        )}
+
+        {notice && <p role="status" className="mt-4 rounded-[var(--radius-field)] bg-success-tint px-3.5 py-2.5 text-[14px] font-medium text-success">{notice}</p>}
+        {inlineError && <p role="alert" className="mt-4 rounded-[var(--radius-field)] bg-danger-tint px-3.5 py-2.5 text-[14px] font-medium text-danger">{inlineError}</p>}
+
+        <Actions
+          booking={booking}
+          now={now}
+          quoteBased={quoteBased}
+          pending={action.isPending}
+          onAccept={() => run('accept')}
+          onStart={() => run('start')}
+          onOpen={(name) => { action.reset(); setDialog(name) }}
+          language={language}
+        />
+      </Card>
+
+      <Card className="p-5 sm:p-6">
+        <dl className="grid gap-4 sm:grid-cols-2">
+          <Item icon={User} label={t('bookings.customer')} value={booking.otherPartyName ?? '—'} />
+          <Item icon={FileText} label={t('bookings.service')} value={booking.serviceTitle ?? '—'} />
+          <Item icon={CalendarClock} label={t('bookings.when')}
+            value={booking.scheduledStart ? `${day(booking.scheduledStart, language)}, ${time(booking.scheduledStart, language)}${booking.scheduledEnd ? `–${time(booking.scheduledEnd, language)}` : ''}` : t('bookings.timeToBeAgreed')} />
+          <Item icon={booking.addressLine ? MapPin : Lock} label={t('bookings.address')}
+            value={booking.addressLine ? `${booking.addressLine}, ${booking.addressDistrict}` : `${booking.addressDistrict}. ${t('bookings.addressHidden')}`} />
+          {booking.problemDescription && <Item icon={MessageSquareText} label={t('bookings.note')} value={booking.problemDescription} wide />}
+          <Item icon={Wallet} label={t('bookings.youReceive')}
+            value={booking.providerEarnings !== null && booking.total !== null
+              ? `${money(booking.providerEarnings, booking.currency, language)} (${t('bookings.total')} ${money(booking.total, booking.currency, language)}, ${t('bookings.afterFee', { fee: money(booking.commissionAmount ?? 0, booking.currency, language) })})`
+              : booking.total !== null ? money(booking.total, booking.currency, language) : t('bookings.afterQuote')} />
+          <Item icon={Hash} label={t('bookings.code')} value={booking.code} />
+        </dl>
+      </Card>
+
+      <ReasonDialog kind="decline" open={dialog === 'decline'} onOpenChange={(o) => setDialog(o ? 'decline' : null)}
+        onConfirm={(reason) => run('decline', { reason })} pending={action.isPending} error={action.error} />
+      <ReasonDialog kind="cancel" open={dialog === 'cancel'} onOpenChange={(o) => setDialog(o ? 'cancel' : null)}
+        onConfirm={(reason) => run('cancel', { reason })} pending={action.isPending} error={action.error} />
+      <InspectionDialog open={dialog === 'inspection'} onOpenChange={(o) => setDialog(o ? 'inspection' : null)}
+        onConfirm={(start, end) => run('inspection', { start, end })} pending={action.isPending} error={action.error} />
+      <Dialog
+        open={dialog === 'done'}
+        onOpenChange={(o) => setDialog(o ? 'done' : null)}
+        title={t('bookings.dialogs.doneTitle')}
+        description={t('bookings.dialogs.doneBody')}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setDialog(null)}>{t('bookings.actions.keep')}</Button>
+            <Button disabled={action.isPending} onClick={() => run('done')}>{action.isPending ? <Spinner /> : t('bookings.actions.confirmDone')}</Button>
+          </>
+        }
+      >
+        {action.error instanceof ApiError && <p role="alert" className="text-[13px] font-medium text-danger">{action.error.message}</p>}
+      </Dialog>
+    </div>
+  )
+}
+
+function Actions({ booking, now, quoteBased, pending, onAccept, onStart, onOpen, language }: {
+  booking: Booking
+  now: Date
+  quoteBased: boolean
+  pending: boolean
+  onAccept: () => void
+  onStart: () => void
+  onOpen: (name: ActionName) => void
+  language: Language
+}) {
+  const { t } = useTranslation()
+  const buttons: React.ReactNode[] = []
+
+  if (booking.status === 'requested') {
+    buttons.push(
+      <Button key="accept" onClick={onAccept} disabled={pending}>{pending ? <Spinner /> : t('bookings.actions.accept')}</Button>,
+      <Button key="decline" variant="secondary" onClick={() => onOpen('decline')}>{t('bookings.actions.decline')}</Button>,
+    )
+  }
+  if (quoteBased && booking.status === 'accepted') {
+    buttons.push(<Button key="inspection" onClick={() => onOpen('inspection')}>{t('bookings.actions.inspection')}</Button>)
+  }
+  if (quoteBased && (booking.status === 'accepted' || booking.status === 'inspection_scheduled')) {
+    buttons.push(
+      <Button key="quotation" variant={booking.status === 'accepted' ? 'secondary' : 'primary'} disabled title={t('bookings.actions.quotationSoon')}>
+        {t('bookings.actions.quotation')}
+      </Button>,
+    )
+  }
+  if (booking.status === 'paid') {
+    buttons.push(
+      <Button key="start" onClick={onStart} disabled={pending || !canStartNow(booking, now)}>{pending ? <Spinner /> : t('bookings.actions.start')}</Button>,
+    )
+  }
+  if (booking.status === 'in_progress') {
+    buttons.push(<Button key="done" onClick={() => onOpen('done')}>{t('bookings.actions.done')}</Button>)
+  }
+  if (canCancel(booking) && booking.status !== 'requested') {
+    buttons.push(<Button key="cancel" variant="ghost" className="text-danger hover:bg-danger-tint" onClick={() => onOpen('cancel')}>{t('bookings.actions.cancel')}</Button>)
+  }
+
+  const startHint = booking.status === 'paid' && booking.scheduledStart && !canStartNow(booking, now)
+    ? t('bookings.actions.startFrom', { time: time(new Date(new Date(booking.scheduledStart).getTime() - startEarlyMs), language) })
+    : null
+  const quoteHint = quoteBased && (booking.status === 'accepted' || booking.status === 'inspection_scheduled') ? t('bookings.actions.quotationSoon') : null
+
+  if (buttons.length === 0) return null
+  return (
+    <div className="mt-5 flex flex-col gap-2">
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">{buttons}</div>
+      {startHint && <p className="text-[13px] text-muted">{startHint}</p>}
+      {quoteHint && <p className="text-[13px] text-muted">{quoteHint}</p>}
+    </div>
+  )
+}
+
+function Item({ icon: Icon, label, value, wide }: { icon: React.ComponentType<{ className?: string }>; label: string; value: string; wide?: boolean }) {
+  return (
+    <div className={wide ? 'flex gap-3 sm:col-span-2' : 'flex gap-3'}>
+      <span aria-hidden className="mt-0.5 text-primary"><Icon className="size-5" /></span>
+      <div className="min-w-0">
+        <dt className="text-[13px] text-muted">{label}</dt>
+        <dd className="text-[15px] text-ink break-words">{value}</dd>
+      </div>
+    </div>
+  )
+}

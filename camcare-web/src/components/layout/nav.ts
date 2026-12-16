@@ -21,7 +21,7 @@ export const navigation: Record<Area, NavItem[]> = {
     { to: '/provider', label: 'overview', icon: LayoutDashboard, primary: true },
     { to: '/provider/bookings', label: 'bookings', icon: CalendarCheck, primary: true },
     { to: '/provider/chat', label: 'chat', icon: MessageCircle, primary: true },
-    { to: '/provider/services', label: 'services', icon: Wrench, primary: true },
+    { to: '/provider/services', label: 'services', short: 'servicesShort', icon: Wrench, primary: true },
     { to: '/provider/earnings', label: 'earnings', icon: Banknote },
     { to: '/provider/settings', label: 'settings', icon: Settings },
   ],

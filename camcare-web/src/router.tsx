@@ -4,6 +4,9 @@ import { AppShell } from '@/components/layout/AppShell'
 import { AdminSignIn } from '@/pages/auth/AdminSignIn'
 import { ProviderSignIn } from '@/pages/auth/ProviderSignIn'
 import { ApplyPage } from '@/pages/provider/application/ApplyPage'
+import { BookingDetailPage } from '@/pages/provider/bookings/BookingDetailPage'
+import { BookingsPage } from '@/pages/provider/bookings/BookingsPage'
+import { OverviewPage } from '@/pages/provider/OverviewPage'
 import { ProviderGate } from '@/pages/provider/application/ProviderGate'
 import { ComingSoon } from '@/pages/ComingSoon'
 import { NotFound } from '@/pages/NotFound'
@@ -21,8 +24,9 @@ export const router = createBrowserRouter([
     path: '/provider',
     element: <RequireArea area="provider"><ProviderGate><AppShell area="provider" /></ProviderGate></RequireArea>,
     children: [
-      { index: true, element: <ComingSoon titleKey="nav.overview" step="10.4" /> },
-      { path: 'bookings', element: <ComingSoon titleKey="nav.bookings" step="10.4" /> },
+      { index: true, element: <OverviewPage /> },
+      { path: 'bookings', element: <BookingsPage /> },
+      { path: 'bookings/:id', element: <BookingDetailPage /> },
       { path: 'chat', element: <ComingSoon titleKey="nav.chat" step="10.7" /> },
       { path: 'services', element: <ComingSoon titleKey="nav.services" step="10.6" /> },
       { path: 'earnings', element: <ComingSoon titleKey="nav.earnings" step="10.8" /> },
