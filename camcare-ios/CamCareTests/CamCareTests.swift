@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import Testing
 @testable import CamCare
 
@@ -110,5 +111,37 @@ struct BookingTests {
         var fresh = old
         fresh.serviceTitle = nil
         #expect(fresh.keepingLabels(of: old).serviceTitle == "Standard clean")
+    }
+}
+
+struct PaymentTests {
+    private let json = """
+    {"id":"0193b7a2-0000-7000-8000-000000000020","bookingId":"0193b7a2-0000-7000-8000-000000000010","bookingCode":"CC-1002",
+    "status":"pending","amount":75.00,"currency":"USD","qr":"00020101021229180014camcare@bkrt520459995303840540575.005802KH6304ABCD",
+    "md5":"0f343b0931126a20f133d67c2b018a3b","expiresAt":"2026-12-16T01:10:00.1234567+00:00","paidAt":null,"bookingStatus":"payment_pending"}
+    """
+
+    @Test func decodesTheBackendAnswer() throws {
+        let payment = try JSONCoding.decoder.decode(KhqrPayment.self, from: Data(json.utf8))
+        #expect(payment.status == .pending && payment.amount == 75 && payment.bookingStatus == .paymentPending)
+        #expect(payment.qr != nil && payment.paidAt == nil)
+    }
+
+    @Test func countsDownAndExpires() throws {
+        let payment = try JSONCoding.decoder.decode(KhqrPayment.self, from: Data(json.utf8))
+        let expires = try #require(payment.expiresAt)
+        #expect(payment.secondsLeft(at: expires.addingTimeInterval(-90)) == 90)
+        #expect(!payment.isExpired(at: expires.addingTimeInterval(-1)))
+        #expect(payment.isExpired(at: expires.addingTimeInterval(5)) && payment.secondsLeft(at: expires.addingTimeInterval(5)) == 0)
+    }
+
+    @Test func unknownPaymentStatusesDoNotBreakTheApp() throws {
+        #expect(try JSONDecoder().decode(PaymentStatus.self, from: Data(#""on_hold""#.utf8)) == .unknown)
+        #expect(try JSONDecoder().decode(PaymentStatus.self, from: Data(#""partially_refunded""#.utf8)) == .partiallyRefunded)
+    }
+
+    @Test func drawsASquareQRCode() throws {
+        let image = try #require(QRCode.image(for: "00020101021229180014camcare@bkrt5303840540575.005802KH6304ABCD"))
+        #expect(image.size.width == image.size.height && image.size.width >= 280)
     }
 }

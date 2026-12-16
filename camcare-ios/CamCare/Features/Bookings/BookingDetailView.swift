@@ -11,6 +11,7 @@ struct BookingDetailView: View {
     @State private var askCancel = false
     @State private var cancelReason = ""
     @State private var pendingDecision: Decision?
+    @State private var paying = false
 
     enum Decision: String, Identifiable {
         case accept, requestRevision = "request_revision", reject
@@ -72,6 +73,13 @@ struct BookingDetailView: View {
         } message: {
             Text("The provider will be told. Nothing has been charged yet.")
         }
+        .sheet(isPresented: $paying, onDismiss: { Task { await refresh() } }) {
+            NavigationStack {
+                KhqrPaymentView(bookingId: booking.id, serviceTitle: booking.serviceTitle) {
+                    Task { await refresh() }
+                }
+            }
+        }
         .confirmationDialog(dialogTitle, isPresented: Binding(get: { pendingDecision != nil }, set: { if !$0 { pendingDecision = nil } }),
                             titleVisibility: .visible, presenting: pendingDecision) { decision in
             Button(dialogButton(decision), role: decision == .reject ? .destructive : nil) {
@@ -103,10 +111,12 @@ struct BookingDetailView: View {
     @ViewBuilder private var actions: some View {
         VStack(spacing: 10) {
             if booking.status == .paymentPending {
-                Button("Pay with KHQR") {}
-                    .buttonStyle(.primary)
-                    .disabled(true)
-                Text("Payment opens in step 9.6.").font(Fonts.caption).foregroundStyle(Palette.muted)
+                Button {
+                    paying = true
+                } label: {
+                    Label("Pay \(booking.total.map { Format.money($0, booking.currency) } ?? "") with KHQR", systemImage: "qrcode")
+                }
+                .buttonStyle(.primary)
             }
             if booking.status == .awaitingConfirmation {
                 Button("Confirm the job is done") { Task { await run("confirm") } }

@@ -214,3 +214,39 @@ struct Quotation: Codable, Sendable {
     let status: QuotationStatus
     let versions: [QuotationVersion]
 }
+
+// MARK: Payments
+
+enum PaymentStatus: String, Codable, Sendable {
+    case pending, succeeded, failed, refunded
+    case partiallyRefunded = "partially_refunded"
+    case unknown
+
+    init(from decoder: Decoder) throws {
+        self = PaymentStatus(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+    }
+}
+
+/// A KHQR payment for one booking (POST /bookings/{id}/payments/khqr and GET /payments/{id}).
+/// `qr` is the KHQR text to draw as a QR code; the backend only sends it while the payment is pending.
+struct KhqrPayment: Codable, Identifiable, Hashable, Sendable {
+    let id: UUID
+    let bookingId: UUID
+    let bookingCode: String
+    let status: PaymentStatus
+    let amount: Decimal
+    let currency: String
+    let qr: String?
+    let md5: String?
+    let expiresAt: Date?
+    let paidAt: Date?
+    let bookingStatus: BookingStatus
+
+    /// Seconds the code still works, never below zero.
+    func secondsLeft(at now: Date) -> Int {
+        guard let expiresAt else { return 0 }
+        return max(0, Int(expiresAt.timeIntervalSince(now).rounded(.up)))
+    }
+
+    func isExpired(at now: Date) -> Bool { status == .pending && secondsLeft(at: now) == 0 }
+}
