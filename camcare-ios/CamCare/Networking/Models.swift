@@ -102,3 +102,115 @@ struct BookingCreated: Codable, Sendable {
     let code: String
     let status: String
 }
+
+/// Where a booking is in its life (the backend's booking_status).
+enum BookingStatus: String, Codable, Sendable, CaseIterable {
+    case requested, accepted, quoted, paid, completed, declined, expired, rejected, cancelled, disputed, refunded
+    case inspectionScheduled = "inspection_scheduled"
+    case paymentPending = "payment_pending"
+    case inProgress = "in_progress"
+    case awaitingConfirmation = "awaiting_confirmation"
+    case unknown
+
+    init(from decoder: Decoder) throws {
+        self = BookingStatus(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+    }
+
+    /// Finished one way or another: shown under "Past".
+    var isPast: Bool {
+        switch self {
+        case .completed, .declined, .expired, .rejected, .cancelled, .refunded: true
+        default: false
+        }
+    }
+
+    /// Either side can still cancel (the backend allows it until the booking is paid).
+    var customerCanCancel: Bool {
+        switch self {
+        case .requested, .accepted, .inspectionScheduled, .quoted, .paymentPending: true
+        default: false
+        }
+    }
+}
+
+/// A booking as the customer sees it (GET /api/v1/bookings and /bookings/{id}).
+struct Booking: Codable, Identifiable, Hashable, Sendable {
+    let id: UUID
+    let code: String
+    let status: BookingStatus
+    let bookingType: BookingType
+    let serviceId: UUID
+    let providerId: UUID
+    let addressLine: String?
+    let addressDistrict: String
+    let problemDescription: String?
+    let scheduledStart: Date?
+    let scheduledEnd: Date?
+    let total: Decimal?
+    let currency: String
+    let cancelReason: String?
+    let createdAt: Date
+    let statusChangedAt: Date
+    var serviceTitle: String?
+    var otherPartyName: String?
+
+    /// Lifecycle actions answer without the labels; keep the ones we already had.
+    func keepingLabels(of old: Booking) -> Booking {
+        var copy = self
+        copy.serviceTitle = serviceTitle ?? old.serviceTitle
+        copy.otherPartyName = otherPartyName ?? old.otherPartyName
+        return copy
+    }
+}
+
+struct BookingPage: Codable, Sendable {
+    let items: [Booking]
+    let total: Int
+}
+
+enum QuotationStatus: String, Codable, Sendable {
+    case pending, accepted, rejected, expired, superseded
+    case revisionRequested = "revision_requested"
+    case unknown
+
+    init(from decoder: Decoder) throws {
+        self = QuotationStatus(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+    }
+}
+
+enum LineKind: String, Codable, Sendable {
+    case labor, material, extra, inspection, unknown
+
+    init(from decoder: Decoder) throws {
+        self = LineKind(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .unknown
+    }
+}
+
+struct QuotationLine: Codable, Hashable, Sendable {
+    let kind: LineKind
+    let description: String
+    let quantity: Decimal
+    let unitPrice: Decimal
+    let amount: Decimal
+}
+
+struct QuotationVersion: Codable, Identifiable, Hashable, Sendable {
+    let id: UUID
+    let versionNo: Int
+    let status: QuotationStatus
+    let total: Decimal
+    let currency: String
+    let validUntil: Date
+    let note: String?
+    let proposedStart: Date?
+    let proposedEnd: Date?
+    let createdAt: Date
+    let lines: [QuotationLine]
+}
+
+/// GET /api/v1/bookings/{id}/quotation: every version, oldest first.
+struct Quotation: Codable, Sendable {
+    let id: UUID
+    let status: QuotationStatus
+    let versions: [QuotationVersion]
+}

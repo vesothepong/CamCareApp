@@ -38,5 +38,7 @@ struct RootView: View {
             }
         }
         .animation(.default, value: session.state)
+        // The palette is light-only for now; keep system sheets and alerts light too, so nothing is half dark.
+        .preferredColorScheme(.light)
     }
 }

@@ -10,7 +10,7 @@ struct ContentView: View {
                 .tabItem { Label("Home", systemImage: "house") }
                 .tag(AppTab.home)
 
-            NavigationStack { ComingSoonView(title: "My bookings", step: "9.5") }
+            NavigationStack { BookingsView() }
                 .tabItem { Label("Bookings", systemImage: "calendar") }
                 .tag(AppTab.bookings)
 

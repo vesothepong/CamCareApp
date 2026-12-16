@@ -77,3 +77,38 @@ struct CambodiaTimeTests {
         #expect(slots.first.map { $0.end.timeIntervalSince($0.start) } == 3600)
     }
 }
+
+struct BookingTests {
+    @Test func bookingDecodesWithLabelsAndStatus() throws {
+        let json = """
+        {"id":"0193b7a2-0000-7000-8000-000000000010","code":"CC-1003","status":"payment_pending","bookingType":"quote_based",
+        "serviceId":"0193b7a2-0000-7000-8000-000000000011","customerId":"0193b7a2-0000-7000-8000-000000000012",
+        "providerId":"0193b7a2-0000-7000-8000-000000000013","addressLine":"St 51","addressDistrict":"Daun Penh",
+        "problemDescription":null,"scheduledStart":"2026-12-18T09:00:00+07:00","scheduledEnd":"2026-12-18T11:00:00+07:00",
+        "total":75.00,"currency":"USD","commissionAmount":null,"providerEarnings":null,"cancelReason":null,
+        "createdAt":"2026-12-16T01:00:00.1234567+00:00","statusChangedAt":"2026-12-16T01:05:00+00:00",
+        "serviceTitle":"AC repair","otherPartyName":"Sokha Cool Air"}
+        """
+        let booking = try JSONCoding.decoder.decode(Booking.self, from: Data(json.utf8))
+        #expect(booking.status == .paymentPending && booking.status.customerCanCancel && !booking.status.isPast)
+        #expect(booking.serviceTitle == "AC repair" && booking.total == 75)
+    }
+
+    @Test func unknownStatusesDoNotBreakTheApp() throws {
+        let status = try JSONDecoder().decode(BookingStatus.self, from: Data(#""something_new""#.utf8))
+        #expect(status == .unknown)
+    }
+
+    @Test func labelsSurviveAnActionAnswer() throws {
+        let json = """
+        {"id":"0193b7a2-0000-7000-8000-000000000010","code":"CC-1003","status":"cancelled","bookingType":"fixed_price",
+        "serviceId":"0193b7a2-0000-7000-8000-000000000011","providerId":"0193b7a2-0000-7000-8000-000000000013",
+        "addressDistrict":"Daun Penh","currency":"USD","createdAt":"2026-12-16T01:00:00Z","statusChangedAt":"2026-12-16T01:05:00Z"}
+        """
+        var old = try JSONCoding.decoder.decode(Booking.self, from: Data(json.utf8))
+        old.serviceTitle = "Standard clean"
+        var fresh = old
+        fresh.serviceTitle = nil
+        #expect(fresh.keepingLabels(of: old).serviceTitle == "Standard clean")
+    }
+}
