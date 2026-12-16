@@ -180,3 +180,103 @@ struct ComingSoonView: View {
     .padding()
     .background(Palette.page)
 }
+
+/// A round badge with the first letter of a name, until providers can upload photos.
+struct Avatar: View {
+    let name: String
+    let size: CGFloat
+
+    var body: some View {
+        Text(name.first.map { String($0).uppercased() } ?? "?")
+            .font(Fonts.app(size * 0.4, .semibold, relativeTo: .title))
+            .foregroundStyle(Palette.primaryDark)
+            .frame(width: size, height: size)
+            .background(Palette.primaryTint, in: .circle)
+            .accessibilityHidden(true)
+    }
+}
+
+/// The small blue check shown next to verified providers (every listed provider is verified).
+struct VerifiedBadge: View {
+    var body: some View {
+        Image(systemName: "checkmark")
+            .font(.system(size: 9, weight: .bold))
+            .foregroundStyle(.white)
+            .frame(width: 18, height: 18)
+            .background(Palette.primary, in: .circle)
+            .accessibilityLabel("Verified")
+    }
+}
+
+struct RatingLine: View {
+    let average: Decimal
+    let count: Int
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: count == 0 ? "sparkles" : "star.fill")
+                .font(.system(size: 12))
+                .foregroundStyle(count == 0 ? Palette.primary : Color(hex: 0xE8A300))
+                .accessibilityHidden(true)
+            Text(Format.rating(average, count: count)).font(Fonts.label).foregroundStyle(Palette.ink)
+        }
+        .accessibilityLabel(count == 0 ? "New provider, no reviews yet" : "Rated \(average.formatted(.number.precision(.fractionLength(1)))) out of 5, from \(count) reviews")
+    }
+}
+
+/// A filter pill (44 pt tall, as the design system asks for touch targets).
+struct Chip: View {
+    let text: String
+    let on: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(text)
+                .font(Fonts.label)
+                .padding(.horizontal, 16)
+                .frame(minHeight: 44)
+                .foregroundStyle(on ? Color.white : Palette.ink)
+                .background(on ? Palette.primary : Palette.surface, in: .capsule)
+                .overlay(Capsule().stroke(on ? Palette.primary : Palette.border, lineWidth: 1.5))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Places its children in rows, wrapping to the next row when one is full.
+struct FlowLayout: Layout {
+    var spacing: CGFloat = 8
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? .infinity
+        var x: CGFloat = 0, y: CGFloat = 0, rowHeight: CGFloat = 0, widest: CGFloat = 0
+        for view in subviews {
+            let size = view.sizeThatFits(.unspecified)
+            if x > 0 && x + size.width > width {
+                x = 0
+                y += rowHeight + spacing
+                rowHeight = 0
+            }
+            x += size.width + spacing
+            rowHeight = max(rowHeight, size.height)
+            widest = max(widest, x - spacing)
+        }
+        return CGSize(width: widest, height: y + rowHeight)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX, y = bounds.minY, rowHeight: CGFloat = 0
+        for view in subviews {
+            let size = view.sizeThatFits(.unspecified)
+            if x > bounds.minX && x + size.width > bounds.maxX {
+                x = bounds.minX
+                y += rowHeight + spacing
+                rowHeight = 0
+            }
+            view.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
+            x += size.width + spacing
+            rowHeight = max(rowHeight, size.height)
+        }
+    }
+}

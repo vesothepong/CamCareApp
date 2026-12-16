@@ -35,3 +35,30 @@ struct DateParsingTests {
         #expect(JSONCoding.parseDate("tomorrow") == nil)
     }
 }
+
+struct FormatTests {
+    @Test func money() {
+        #expect(Format.money(25, "USD") == "$25.00")
+        #expect(Format.money(100000, "KHR").hasSuffix("៛"))
+    }
+
+    @Test func ratingShowsNewWithoutReviews() {
+        #expect(Format.rating(0, count: 0) == "New")
+        #expect(Format.rating(4.75, count: 12) == "4.8 (12)")
+    }
+
+    @Test func responseAndDuration() {
+        #expect(Format.response(nil) == nil)
+        #expect(Format.response(25) == "Replies in about 25 min")
+        #expect(Format.duration(90) == "1 h 30 min")
+    }
+
+    @Test func providerListDecodesTheBackendAnswer() throws {
+        let json = """
+        {"items":[{"providerId":"0193b7a2-0000-7000-8000-000000000001","businessName":"Sokha Clean","ratingAvg":4.5,"ratingCount":3,
+        "fromPrice":25.00,"currency":"USD","serviceCount":2,"avgResponseMinutes":null}],"total":1,"page":1,"pageSize":20}
+        """
+        let page = try JSONCoding.decoder.decode(ProviderPage.self, from: Data(json.utf8))
+        #expect(page.items.first?.businessName == "Sokha Clean" && page.items.first?.fromPrice == 25)
+    }
+}

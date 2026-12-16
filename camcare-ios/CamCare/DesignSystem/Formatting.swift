@@ -1,0 +1,39 @@
+import Foundation
+
+/// How money, ratings and times read across the app.
+enum Format {
+    static func money(_ amount: Decimal, _ currency: String) -> String {
+        currency == "KHR"
+            ? amount.formatted(.number.precision(.fractionLength(0))) + " ៛"
+            : amount.formatted(.currency(code: currency).locale(Locale(identifier: "en_US")))
+    }
+
+    static func rating(_ average: Decimal, count: Int) -> String {
+        count == 0 ? "New" : "\(average.formatted(.number.precision(.fractionLength(1)))) (\(count))"
+    }
+
+    static func response(_ minutes: Int?) -> String? {
+        guard let minutes else { return nil }
+        if minutes < 60 { return "Replies in about \(max(minutes, 1)) min" }
+        return "Replies in about \(minutes / 60) h"
+    }
+
+    static func duration(_ minutes: Int?) -> String? {
+        guard let minutes else { return nil }
+        if minutes < 60 { return "\(minutes) min" }
+        return minutes % 60 == 0 ? "\(minutes / 60) h" : "\(minutes / 60) h \(minutes % 60) min"
+    }
+
+    /// The language the backend should answer in ("km" or "en").
+    static var apiLanguage: String {
+        Locale.current.language.languageCode?.identifier == "km" ? "km" : "en"
+    }
+}
+
+/// Phnom Penh's districts (khans), spelled as providers enter them, for the search filter.
+enum PhnomPenh {
+    static let districts = [
+        "Boeng Keng Kang", "Chamkar Mon", "Chbar Ampov", "Chroy Changvar", "Dangkao", "Daun Penh",
+        "Kambol", "Mean Chey", "Pou Senchey", "Prampir Makara", "Prek Pnov", "Russey Keo", "Sen Sok", "Toul Kork",
+    ]
+}

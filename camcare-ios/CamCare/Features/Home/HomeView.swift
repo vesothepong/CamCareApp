@@ -24,6 +24,16 @@ struct HomeView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task { await model.loadIfNeeded() }
         .refreshable { await model.load() }
+        .navigationDestination(for: Route.self) { route in
+            switch route {
+            case .providers(let categoryId, let title):
+                ProviderListView(categoryId: categoryId, title: title)
+            case .provider(let id):
+                ProviderProfileView(providerId: id)
+            case .book(let service, _):
+                ComingSoonView(title: service.title, step: "9.4")
+            }
+        }
     }
 
     @Environment(SessionStore.self) private var session
@@ -37,18 +47,19 @@ struct HomeView: View {
     }
 
     private var searchBox: some View {
-        // Search opens in step 9.3.
-        HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass").foregroundStyle(Palette.muted).accessibilityHidden(true)
-            Text("Search AC repair, plumbing…").font(Fonts.body).foregroundStyle(Palette.muted)
-            Spacer()
+        NavigationLink(value: Route.providers(categoryId: nil, title: "All providers")) {
+            HStack(spacing: 10) {
+                Image(systemName: "magnifyingglass").foregroundStyle(Palette.muted).accessibilityHidden(true)
+                Text("Find a provider near you").font(Fonts.body).foregroundStyle(Palette.muted)
+                Spacer()
+            }
+            .padding(.horizontal, 14)
+            .frame(minHeight: Metrics.controlHeight)
+            .background(Palette.surface, in: .rect(cornerRadius: Metrics.fieldRadius))
+            .overlay(RoundedRectangle(cornerRadius: Metrics.fieldRadius).stroke(Palette.border, lineWidth: 1.5))
         }
-        .padding(.horizontal, 14)
-        .frame(minHeight: Metrics.controlHeight)
-        .background(Palette.surface, in: .rect(cornerRadius: Metrics.fieldRadius))
-        .overlay(RoundedRectangle(cornerRadius: Metrics.fieldRadius).stroke(Palette.border, lineWidth: 1.5))
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Search services")
+        .buttonStyle(.plain)
+        .accessibilityLabel("Find a provider")
     }
 
     @ViewBuilder private var content: some View {
@@ -63,7 +74,10 @@ struct HomeView: View {
         case .loaded(let categories):
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
                 ForEach(categories) { category in
-                    CategoryTile(category: category)
+                    NavigationLink(value: Route.providers(categoryId: category.id, title: category.name)) {
+                        CategoryTile(category: category)
+                    }
+                    .buttonStyle(.plain)
                 }
             }
         }
@@ -135,7 +149,7 @@ final class HomeModel {
     func load() async {
         if case .loaded = state {} else { state = .loading }
         do throws(APIError) {
-            let categories: [Category] = try await api.get("api/v1/categories")
+            let categories: [Category] = try await api.get("api/v1/categories", query: [URLQueryItem(name: "lang", value: Format.apiLanguage)])
             state = .loaded(categories)
         } catch {
             state = .failed(error.message)
