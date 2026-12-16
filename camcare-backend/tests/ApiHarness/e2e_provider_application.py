@@ -124,5 +124,16 @@ s, b = call("POST", f"/api/v1/admin/provider-applications/{mine['providerId']}/d
 s, mine = call("GET", "/api/v1/provider/application", token=dara)
 check("once approved the applicant is verified", mine["status"] == "verified" and mine["verifiedAt"])
 
+# Settings (Phase 10.11): the description can change without a new review
+prov_tok = f"test.{mine['providerId']}.customer+provider.otp"
+s, b = call("PATCH", "/api/v1/provider/profile", {"bio": "  Pumps, pipes and water tanks since 2015.  "}, prov_tok)
+s2, pub = call("GET", f"/api/v1/providers/{mine['providerId']}")
+check("a provider changes their description; it is trimmed, shows on the public profile, and the status stays verified",
+      s == 200 and b["bio"] == "Pumps, pipes and water tanks since 2015." and b["status"] == "verified" and s2 == 200 and pub.get("bio") == b["bio"])
+s, b = call("PATCH", "/api/v1/provider/profile", {"bio": "x" * 2001}, prov_tok)
+check("a description over 2000 characters is refused (422 provider.bio)", s == 422 and b.get("code") == "provider.bio")
+s, b = call("PATCH", "/api/v1/provider/profile", {"bio": "Hi"}, f"test.{uuid.uuid4()}.customer.otp")
+check("a customer cannot change a provider profile (403)", s == 403)
+
 print(f"\n{sum(results)} of {len(results)} passed")
 sys.exit(0 if all(results) else 1)

@@ -183,3 +183,27 @@ public sealed class RequiredDocumentsHandler(IProviderApplicationRepository appl
             ? []
             : (await applications.RequiredDocTypesAsync(categoryIds, cancellationToken)).OrderBy(d => d, StringComparer.Ordinal).ToList();
 }
+
+public sealed record UpdateProviderProfileCommand(string? Bio);
+
+/// <summary>A provider changes the description on their public profile (Settings).</summary>
+public sealed class UpdateProviderProfileHandler(ICurrentUser current, IProviderApplicationRepository applications, IUnitOfWork unitOfWork, IClock clock, GetMyApplicationHandler reload)
+{
+    public async Task<Result<MyApplicationView>> HandleAsync(UpdateProviderProfileCommand command, CancellationToken cancellationToken)
+    {
+        if (current.UserId is not { } userId || !current.IsInRole(Roles.Provider))
+        {
+            return Result.Fail<MyApplicationView>(ErrorKind.Forbidden, "auth.provider_required", "Only providers can do this.");
+        }
+
+        var application = await applications.FindAsync(userId, cancellationToken);
+        if (application is null)
+        {
+            return Result.Fail<MyApplicationView>(ErrorKind.NotFound, "provider.no_application", "You have not applied yet.");
+        }
+
+        application.UpdateBio(command.Bio, clock.UtcNow);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return await reload.HandleAsync(cancellationToken);
+    }
+}

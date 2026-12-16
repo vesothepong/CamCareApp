@@ -14,6 +14,8 @@ public sealed record SubmitApplicationBody(string BusinessName, ProviderType Typ
 
 public sealed record DecisionBody(bool Approve, string? Reason);
 
+public sealed record UpdateProviderProfileBody(string? Bio);
+
 public static class ProviderAndAdminEndpoints
 {
     public static RouteGroupBuilder MapProviderAndAdminEndpoints(this RouteGroupBuilder v1)
@@ -64,6 +66,12 @@ public static class ProviderAndAdminEndpoints
             .RequireAuthorization()
             .WithTags("Providers")
             .WithName("GetMyProviderApplication");
+
+        v1.MapPatch("/provider/profile", async (UpdateProviderProfileBody body, UpdateProviderProfileHandler handler, CancellationToken ct) =>
+                (await handler.HandleAsync(new UpdateProviderProfileCommand(body.Bio), ct)).ToOk())
+            .WithTags("Provider")
+            .RequireAuthorization(Policies.Provider)
+            .WithName("UpdateMyProviderProfile");
 
         v1.MapGet("/provider/required-documents", async ([FromQuery] Guid[]? categoryIds, RequiredDocumentsHandler handler, CancellationToken ct) =>
                 Results.Ok(await handler.HandleAsync(categoryIds ?? [], ct)))

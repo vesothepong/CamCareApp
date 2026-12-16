@@ -203,6 +203,24 @@ public sealed class ProviderApplication : Entity
         Move(ProviderStatus.Rejected, now);
     }
 
+    public const int MaxBioLength = 2000;
+
+    /// <summary>
+    /// The description customers read on the profile. It can change at any time without a new review; the business name
+    /// and documents cannot, because an admin checked them.
+    /// </summary>
+    public void UpdateBio(string? bio, DateTimeOffset now)
+    {
+        var cleaned = string.IsNullOrWhiteSpace(bio) ? null : bio.Trim();
+        if (cleaned is { Length: > MaxBioLength })
+        {
+            throw new DomainException("provider.bio", $"Keep the description under {MaxBioLength} characters.");
+        }
+
+        Bio = cleaned;
+        UpdatedAt = now;
+    }
+
     public void Suspend(DateTimeOffset now) => Move(ProviderStatus.Suspended, now);
 
     public void Reinstate(DateTimeOffset now) => Move(ProviderStatus.Verified, now);

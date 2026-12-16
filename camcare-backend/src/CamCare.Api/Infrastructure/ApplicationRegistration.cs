@@ -50,6 +50,7 @@ public static class ApplicationRegistration
         services.AddScoped<RequiredDocumentsHandler>();
         services.AddScoped<DecideProviderApplicationHandler>();
         services.AddScoped<ApplicationReviewHandler>();
+        services.AddScoped<UpdateProviderProfileHandler>();
         services.AddScoped<CamCare.Application.Features.Admin.AdminOverviewHandler>();
         services.AddScoped<CamCare.Application.Features.Admin.AdminListsHandler>();
         services.AddScoped<CamCare.Application.Features.Admin.SetUserStatusHandler>();

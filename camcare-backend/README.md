@@ -120,6 +120,13 @@ An application may only list files under its own applicant's folder (`provider.d
 
 Identity documents are private, so every opening is written to the audit log as `provider.application_viewed`.
 
+**Provider settings (Phase 10.11).** `PATCH /api/v1/provider/profile` `{ "bio": "…" }` changes the description on the provider's public profile:
+- It is trimmed; empty clears it; the limit is 2000 characters (422 `provider.bio`).
+- It needs no new review.
+- The business name, type and documents can't be changed here, because an admin checked them.
+
+`PATCH /api/v1/me` `{ "displayName", "language" }` (already there) keeps the person's name and preferred language.
+
 ## Admin console (Phase 10.10)
 
 Every route below needs an admin signed in with a second factor.
