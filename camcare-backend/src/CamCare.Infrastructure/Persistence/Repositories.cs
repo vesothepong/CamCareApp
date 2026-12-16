@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
 using CamCare.Application.Abstractions;
 using CamCare.Application.Common;
+using CamCare.Application.Features.Bookings;
 using CamCare.Domain;
 using CamCare.Domain.Bookings;
 using CamCare.Domain.Catalog;
@@ -103,6 +104,31 @@ internal sealed class ScheduleRepository(AppDbContext db) : IScheduleRepository
         db.ServiceAreas.RemoveRange(existing.Where(e => !wanted.ContainsKey(e.District.ToUpperInvariant())));
         var kept = existing.Select(e => e.District.ToUpperInvariant()).ToHashSet();
         await db.ServiceAreas.AddRangeAsync(areas.Where(a => !kept.Contains(a.District.ToUpperInvariant())), cancellationToken);
+    }
+}
+
+internal sealed class BookingLabelSource(AppDbContext db) : IBookingLabelSource
+{
+    public async Task<IReadOnlyDictionary<Guid, BookingLabel>> GetAsync(IReadOnlyCollection<Guid> bookingIds, Guid viewerId, string language, CancellationToken cancellationToken)
+    {
+        var rows = await db.Bookings.AsNoTracking()
+            .Where(b => bookingIds.Contains(b.Id) && (b.CustomerId == viewerId || b.ProviderId == viewerId))
+            .Select(b => new
+            {
+                b.Id,
+                IsCustomer = b.CustomerId == viewerId,
+                TitleEn = db.Services.Where(s => s.Id == b.ServiceId).Select(s => s.TitleEn).FirstOrDefault(),
+                TitleKm = db.Services.Where(s => s.Id == b.ServiceId).Select(s => s.TitleKm).FirstOrDefault(),
+                Business = db.ProviderApplications.Where(p => p.Id == b.ProviderId).Select(p => p.BusinessName).FirstOrDefault(),
+                Customer = db.Users.Where(u => u.Id == b.CustomerId).Select(u => u.DisplayName).FirstOrDefault(),
+            })
+            .ToListAsync(cancellationToken);
+
+        return rows.ToDictionary(
+            r => r.Id,
+            r => new BookingLabel(
+                (language == "km" && !string.IsNullOrWhiteSpace(r.TitleKm) ? r.TitleKm : r.TitleEn) ?? "Service",
+                (r.IsCustomer ? r.Business : r.Customer) ?? "CamCare user"));
     }
 }
 

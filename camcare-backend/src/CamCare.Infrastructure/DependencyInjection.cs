@@ -83,6 +83,7 @@ public static class DependencyInjection
         services.AddScoped<IAuditLog, AuditLog>();
         services.AddScoped<IPaymentRepository, PaymentRepository>();
         services.AddScoped<IChatRepository, ChatRepository>();
+        services.AddScoped<IBookingLabelSource, BookingLabelSource>();
         services.AddScoped<IAttachmentRepository, AttachmentRepository>();
 
         // ----- Payments (KHQR) -----

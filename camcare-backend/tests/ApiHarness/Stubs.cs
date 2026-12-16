@@ -92,6 +92,7 @@ namespace CamCare.Infrastructure
             services.AddSingleton<IProviderDirectory>(market);
             services.AddSingleton<IAuditLog>(market);
             services.AddSingleton<IUnitOfWork>(market);
+            services.AddSingleton<CamCare.Application.Features.Bookings.IBookingLabelSource>(new MemBookingLabels(market));
             services.AddSingleton<IProviderApplicationRepository>(new HarnessProviders(market));
             services.AddSingleton<ICatalogReadStore>(sp => new MarketCategoryList(market));
             services.AddSingleton<IUserRepository>(users);

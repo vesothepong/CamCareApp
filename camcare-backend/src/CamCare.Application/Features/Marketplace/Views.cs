@@ -47,6 +47,12 @@ public sealed record BookingView(
     DateTimeOffset CreatedAt,
     DateTimeOffset StatusChangedAt)
 {
+    /// <summary>The service's title, in the language asked for. Set on the booking list and detail routes.</summary>
+    public string? ServiceTitle { get; init; }
+
+    /// <summary>Who the booking is with: the provider's business name for the customer, the customer's name for the provider.</summary>
+    public string? OtherPartyName { get; init; }
+
     public static BookingView For(Booking b, Guid viewerId)
     {
         var isProvider = viewerId == b.ProviderId;

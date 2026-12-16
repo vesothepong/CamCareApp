@@ -306,6 +306,17 @@ internal static class MarketplaceChecks
             Life(Customer(customer)).GetQuotationAsync(quoteReq.Id, ct).Result.Value!.Status == QuotationStatus.Accepted
             && Life(Customer(stranger)).GetQuotationAsync(quoteReq.Id, ct).Result.Failure?.Kind == ErrorKind.NotFound);
 
+        // ---- Booking labels: service title and who the booking is with ----
+        var labeler = new BookingLabeler(new MemBookingLabels(m), Customer(customer));
+        var labelled = labeler.ApplyAsync([Life(Customer(customer)).GetAsync(quoteReq.Id, ct).Result.Value!], "en", ct).Result.Single();
+        check("the customer's booking shows the service title and the provider's business name", () =>
+            labelled.ServiceTitle == m.Services.Single(s => s.Id == labelled.ServiceId).TitleEn && labelled.OtherPartyName == m.Providers.All.Single(p => p.Id == provider).BusinessName);
+        var providerView = new BookingLabeler(new MemBookingLabels(m), Provider(provider))
+            .ApplyAsync([Life(Provider(provider)).GetAsync(quoteReq.Id, ct).Result.Value!], "en", ct).Result.Single();
+        check("the provider sees the customer instead", () => providerView.OtherPartyName == "Customer");
+        check("a stranger gets no labels for someone else's booking", () =>
+            new BookingLabeler(new MemBookingLabels(m), Customer(stranger)).ApplyAsync([labelled with { ServiceTitle = null, OtherPartyName = null }], "en", ct).Result.Single().ServiceTitle is null);
+
         // ---- Lists, search and profiles ----
         check("the provider's list shows their bookings only", () =>
         {
@@ -537,4 +548,15 @@ internal sealed class MemPayments(MemMarket market) : IPaymentRepository
 
     public Task<IReadOnlyList<Payment>> ListPendingAsync(int limit, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<Payment>>(market.Payments.Where(p => p.Status == PaymentStatus.Pending).OrderBy(p => p.CreatedAt).Take(limit).ToList());
+}
+
+/// <summary>In-memory labels: the service's English title and the provider's business name (or "Customer" for providers).</summary>
+internal sealed class MemBookingLabels(MemMarket market) : IBookingLabelSource
+{
+    public Task<IReadOnlyDictionary<Guid, BookingLabel>> GetAsync(IReadOnlyCollection<Guid> bookingIds, Guid viewerId, string language, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyDictionary<Guid, BookingLabel>>(market.Bookings
+            .Where(b => bookingIds.Contains(b.Id) && (b.CustomerId == viewerId || b.ProviderId == viewerId))
+            .ToDictionary(b => b.Id, b => new BookingLabel(
+                market.Services.FirstOrDefault(s => s.Id == b.ServiceId)?.TitleEn ?? "Service",
+                b.CustomerId == viewerId ? market.Providers.All.FirstOrDefault(p => p.Id == b.ProviderId)?.BusinessName ?? "CamCare user" : "Customer")));
 }

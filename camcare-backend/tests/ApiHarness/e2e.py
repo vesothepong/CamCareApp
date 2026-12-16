@@ -135,6 +135,10 @@ check("accepting version 2: payment_pending, 75.00, job time from the quotation"
 s, v = call("GET", f"/api/v1/bookings/{qid}", token=prov)
 check("the category's 10% override applies: commission 7.50", v["commissionAmount"] == 7.5)
 
+s, lst = call("GET", "/api/v1/bookings", token=cust)
+row = next((b for b in lst["items"] if b["id"] == qid), None)
+check("the customer's booking list carries the service title and the provider's name", s == 200 and bool(row and row["serviceTitle"] and row["otherPartyName"]))
+
 # Paying with KHQR (Phase 8)
 s, b = call("POST", f"/api/v1/bookings/{qid}/payments/khqr", token=prov)
 check("a provider cannot start a payment (403: customers only)", s == 403)
