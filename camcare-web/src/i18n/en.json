@@ -21,7 +21,8 @@
     "main": "Main navigation",
     "applicationsShort": "Applications",
     "servicesShort": "Services",
-    "unread": "{{count}} unread"
+    "unread": "{{count}} unread",
+    "waiting": "{{count}} waiting"
   },
   "language": {
     "label": "Language",
@@ -39,7 +40,8 @@
     "goHome": "Go to the start page",
     "signIn": "Sign in",
     "signOut": "Sign out",
-    "close": "Close"
+    "close": "Close",
+    "cancel": "Cancel"
   },
   "pwa": {
     "updateReady": "A new version of CamCare is ready.",
@@ -514,5 +516,124 @@
     "how1": "The customer pays the full price to CamCare by KHQR before you start.",
     "how2": "The money stays on hold while you do the job.",
     "how3": "When the customer confirms (or 48 hours after you mark it done), it counts as earned, minus CamCare's fee."
+  },
+  "review": {
+    "title": "Provider applications",
+    "description": "Check each applicant's documents, then approve or reject. Aim to decide within 2 working days.",
+    "empty": "All caught up",
+    "emptyBody": "No applications are waiting. New ones appear here as soon as they are sent.",
+    "waiting_one": "{{count}} application waiting, oldest first",
+    "waiting_other": "{{count}} applications waiting, oldest first",
+    "documents_one": "{{count}} document",
+    "documents_other": "{{count}} documents",
+    "sent": "sent {{day}}",
+    "sentAt": "Sent {{day}}, {{time}}",
+    "today": "Today",
+    "days_one": "{{count}} day",
+    "days_other": "{{count}} days",
+    "back": "Back to applications",
+    "next": "Next application",
+    "status": {
+      "draft": "Draft",
+      "pending": "Waiting for review",
+      "verified": "Approved",
+      "rejected": "Rejected",
+      "suspended": "Suspended"
+    },
+    "doc": {
+      "pending": "To check",
+      "approved": "Approved",
+      "rejected": "Rejected"
+    },
+    "decision": {
+      "approved": "Approved {{day}}",
+      "rejected": "Rejected {{day}}",
+      "pending": "Waiting"
+    },
+    "applicant": "Applicant",
+    "offers": "Offers",
+    "about": "About their work",
+    "noBio": "Nothing written.",
+    "history": "History",
+    "toCheck": "Documents to check",
+    "toCheckHelp": "Compare the name and photo with the business details. Links stay open for 10 minutes; reload the page for new ones.",
+    "earlier_one": "Show {{count}} earlier document",
+    "earlier_other": "Show {{count}} earlier documents",
+    "open": "Open {{name}} full size",
+    "openFull": "Open full size",
+    "pdf": "PDF file",
+    "noPreview": "No preview. Open it to check.",
+    "uploaded": "Uploaded {{day}}",
+    "decideHint": "Decide once you have checked every document.",
+    "approve": "Approve",
+    "reject": "Reject",
+    "approveTitle": "Approve {{name}}?",
+    "approveBody": "They can add their services and take bookings straight away. Customers will see them in search.",
+    "rejectTitle": "Reject {{name}}?",
+    "rejectBody": "Tell them what to fix. They see your reason and can send the application again.",
+    "quickReasons": "Common reasons",
+    "reasons": {
+      "blurry": "A document photo is blurry or cut off.",
+      "missing": "A required document is missing or is the wrong one.",
+      "mismatch": "The name on the documents does not match the application."
+    },
+    "reason": "Reason for the applicant",
+    "reasonHint": "Be specific and polite: it is shown to them as written.",
+    "reasonRequired": "Write a reason so they know what to fix.",
+    "approvedNotice": "{{name}} is approved.",
+    "rejectedNotice": "{{name}} was rejected and can see your reason."
+  },
+  "categories": {
+    "title": "Categories",
+    "description": "The kinds of jobs customers can book, the documents providers must send, and CamCare's fee.",
+    "add": "New category",
+    "addTitle": "New category",
+    "editTitle": "Edit {{name}}",
+    "edit": "Edit",
+    "editName": "Edit {{name}}",
+    "save": "Save changes",
+    "create": "Create category",
+    "empty": "No categories yet",
+    "emptyBody": "Add the first kind of job, for example AC repair.",
+    "retired": "Retired",
+    "noKhmer": "No Khmer name yet",
+    "types": {
+      "fixed_price": "Fixed price",
+      "quote_based": "Quote after inspection"
+    },
+    "typeHelp": {
+      "fixed_price": "Customers book and pay a set price, like a standard clean.",
+      "quote_based": "The provider checks the job first and sends a price, like a repair."
+    },
+    "standardFee": "Standard CamCare fee",
+    "fee": "{{percent}}% CamCare fee",
+    "order": "Order {{n}}",
+    "documents": "Required documents",
+    "documentsHint": "Applicants who choose this category must upload each of these.",
+    "retire": "Retire",
+    "retireName": "Retire {{name}}",
+    "restore": "Restore",
+    "restoreName": "Restore {{name}}",
+    "retireTitle": "Retire {{name}}?",
+    "retireBody": "Customers can no longer book it and new applicants can't choose it. Bookings already made carry on. You can restore it later.",
+    "nameEn": "Name in English",
+    "nameKm": "Name in Khmer",
+    "nameKmHint": "Shown to people using the app in Khmer.",
+    "type": "How customers book it",
+    "feeLabel": "CamCare fee (%)",
+    "feeHint": "Leave empty for the standard fee.",
+    "orderLabel": "Order",
+    "orderHint": "Lower numbers show first.",
+    "customDoc": "Another document",
+    "addDoc": "Add",
+    "errors": {
+      "nameEn": "Give an English name of up to 100 characters.",
+      "nameKm": "Keep the Khmer name under 100 characters.",
+      "sortOrder": "Use a whole number.",
+      "commission": "Use a number from 0 to 100, with at most 2 decimals.",
+      "documents": "Choose at least one document.",
+      "custom": "Write a short name, up to 30 letters or numbers.",
+      "duplicate": "A category with this name already exists."
+    }
   }
 }

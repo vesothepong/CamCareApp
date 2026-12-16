@@ -9,6 +9,8 @@ import { navigation, type Area, type NavItem } from './nav'
 import { displayPhone } from '@/lib/phone'
 import { session, useSession, type Me } from '@/lib/session'
 import { useMyApplication } from '@/pages/provider/application/useMyApplication'
+import { useQuery } from '@tanstack/react-query'
+import { adminApi, pendingKey } from '@/lib/admin'
 import { useChatLiveBridge, useUnreadChats } from '@/pages/provider/chat/live'
 import { cn } from '@/lib/utils'
 
@@ -22,7 +24,8 @@ export function AppShell({ area }: { area: Area }) {
   const items = navigation[area]
   const areaName = t(area === 'provider' ? 'app.provider' : 'app.admin')
   const unreadChats = useUnreadChats(area === 'provider')
-  const badges: Record<string, number> = { '/provider/chat': unreadChats }
+  const pendingApplications = useQuery({ queryKey: pendingKey, queryFn: adminApi.pendingApplications, enabled: area === 'admin', refetchInterval: 60_000 })
+  const badges: Record<string, number> = { '/provider/chat': unreadChats, '/admin/applications': pendingApplications.data?.length ?? 0 }
 
   return (
     <div className="min-h-dvh bg-page">
@@ -77,7 +80,7 @@ export function AppShell({ area }: { area: Area }) {
               >
                 <span className="relative">
                   <item.icon aria-hidden className="size-[22px]" />
-                  {!!badges[item.to] && <Badge count={badges[item.to]} className="absolute -right-2.5 -top-1.5" />}
+                  {!!badges[item.to] && <Badge count={badges[item.to]} label={badgeLabels[item.to]} className="absolute -right-2.5 -top-1.5" />}
                 </span>
                 <span className="line-clamp-1">{t(`nav.${item.short ?? item.label}`)}</span>
               </NavLink>
@@ -96,12 +99,14 @@ function ChatBridge() {
 }
 
 /** A small count bubble; screen readers hear "3 unread" with the link's name. */
-function Badge({ count, className }: { count: number; className?: string }) {
+const badgeLabels: Record<string, string> = { '/provider/chat': 'nav.unread', '/admin/applications': 'nav.waiting' }
+
+function Badge({ count, label = 'nav.unread', className }: { count: number; label?: string; className?: string }) {
   const { t } = useTranslation()
   return (
     <span className={cn('grid h-[18px] min-w-[18px] place-items-center rounded-full bg-danger px-1 text-[11px] font-semibold leading-none text-white ring-2 ring-surface', className)}>
       <span aria-hidden>{count > 99 ? '99+' : count}</span>
-      <span className="sr-only">{t('nav.unread', { count })}</span>
+      <span className="sr-only">{t(label, { count })}</span>
     </span>
   )
 }
@@ -122,7 +127,7 @@ function SideLink({ item, onNavigate, badge }: { item: NavItem; onNavigate?: () 
     >
       <item.icon aria-hidden className="size-5" />
       <span className="flex-1">{t(`nav.${item.label}`)}</span>
-      {!!badge && <Badge count={badge} />}
+      {!!badge && <Badge count={badge} label={badgeLabels[item.to]} />}
     </NavLink>
   )
 }

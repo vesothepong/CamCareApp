@@ -77,3 +77,18 @@ one address and the sign-in cookie (step 10.2) works the same as in production. 
 - **Month summary**: paid jobs, your earnings and CamCare's fee for the chosen month.
 - **Paid jobs**: every job paid that month with total, fee, earnings and state; each opens its booking.
 - Months follow Cambodia time, by the moment the customer paid.
+
+## Admin: provider applications and categories (10.9)
+
+- **Applications queue** (`/admin/applications`): waiting applications, oldest first, with how long each has waited
+  (amber from 2 days, the target). The menu shows how many are waiting.
+- **Review** (`/admin/applications/:id`):
+  - Shows who applied (phone and email link straight to a call or mail), what they offer and what they wrote.
+  - Document previews: photos inline, PDFs as a card. Each opens full size in a new tab. Links last 10 minutes, so the page fetches fresh ones every 8.
+  - Documents from earlier submissions are folded away, and the history shows past decisions and reasons.
+  - **Approve** asks for a confirmation. **Reject** needs a reason; three common reasons can be tapped in. The applicant sees the reason exactly as written.
+  - After deciding, "Next application" opens the next one in the queue.
+- **Categories** (`/admin/categories`):
+  - Create and edit categories: English and Khmer names, how customers book (fixed price or quote after inspection), an optional CamCare fee in place of the standard one, the order, and the documents applicants must upload (the known ones, or a new type typed in).
+  - Duplicate names show next to the name field.
+  - Retiring asks first and can be undone with Restore. Retired categories are listed last, greyed out.

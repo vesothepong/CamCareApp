@@ -7,6 +7,9 @@ import { ApplyPage } from '@/pages/provider/application/ApplyPage'
 import { BookingDetailPage } from '@/pages/provider/bookings/BookingDetailPage'
 import { BookingsPage } from '@/pages/provider/bookings/BookingsPage'
 import { OverviewPage } from '@/pages/provider/OverviewPage'
+import { ApplicationsPage } from '@/pages/admin/applications/ApplicationsPage'
+import { ReviewPage } from '@/pages/admin/applications/ReviewPage'
+import { CategoriesPage } from '@/pages/admin/categories/CategoriesPage'
 import { EarningsPage } from '@/pages/provider/earnings/EarningsPage'
 import { ChatPage } from '@/pages/provider/chat/ChatPage'
 import { ConversationPage } from '@/pages/provider/chat/ConversationPage'
@@ -44,8 +47,9 @@ export const router = createBrowserRouter([
     element: <RequireArea area="admin"><AppShell area="admin" /></RequireArea>,
     children: [
       { index: true, element: <ComingSoon titleKey="nav.overview" step="10.10" /> },
-      { path: 'applications', element: <ComingSoon titleKey="nav.applications" step="10.9" /> },
-      { path: 'categories', element: <ComingSoon titleKey="nav.categories" step="10.9" /> },
+      { path: 'applications', element: <ApplicationsPage /> },
+      { path: 'applications/:id', element: <ReviewPage /> },
+      { path: 'categories', element: <CategoriesPage /> },
       { path: 'bookings', element: <ComingSoon titleKey="nav.bookings" step="10.10" /> },
       { path: 'payments', element: <ComingSoon titleKey="nav.payments" step="10.10" /> },
       { path: 'users', element: <ComingSoon titleKey="nav.users" step="10.10" /> },
