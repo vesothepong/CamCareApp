@@ -1,18 +1,24 @@
-import { createBrowserRouter, Navigate } from 'react-router'
+import { createBrowserRouter } from 'react-router'
+import { RedirectIfSignedIn, RequireArea, StartRedirect } from '@/components/auth/guards'
 import { AppShell } from '@/components/layout/AppShell'
+import { AdminSignIn } from '@/pages/auth/AdminSignIn'
+import { Join } from '@/pages/auth/Join'
+import { ProviderSignIn } from '@/pages/auth/ProviderSignIn'
 import { ComingSoon } from '@/pages/ComingSoon'
 import { NotFound } from '@/pages/NotFound'
 
 /**
- * Every page of the web platform. Until sign-in arrives (step 10.2) the start page opens the provider area,
- * and nothing is protected yet; each placeholder names the step that builds it.
+ * Every page of the web platform. /provider is for providers, /admin for admins who signed in with their
+ * authenticator; everyone else is sent to the matching sign-in page. Placeholders name the step that builds them.
  */
 export const router = createBrowserRouter([
-  { path: '/', element: <Navigate to="/provider" replace /> },
-  { path: '/sign-in', element: <ComingSoonPage titleKey="common.signIn" step="10.2" /> },
+  { path: '/', element: <StartRedirect /> },
+  { path: '/sign-in', element: <RedirectIfSignedIn><ProviderSignIn /></RedirectIfSignedIn> },
+  { path: '/admin/sign-in', element: <RedirectIfSignedIn><AdminSignIn /></RedirectIfSignedIn> },
+  { path: '/join', element: <Join /> },
   {
     path: '/provider',
-    element: <AppShell area="provider" />,
+    element: <RequireArea area="provider"><AppShell area="provider" /></RequireArea>,
     children: [
       { index: true, element: <ComingSoon titleKey="nav.overview" step="10.4" /> },
       { path: 'bookings', element: <ComingSoon titleKey="nav.bookings" step="10.4" /> },
@@ -24,7 +30,7 @@ export const router = createBrowserRouter([
   },
   {
     path: '/admin',
-    element: <AppShell area="admin" />,
+    element: <RequireArea area="admin"><AppShell area="admin" /></RequireArea>,
     children: [
       { index: true, element: <ComingSoon titleKey="nav.overview" step="10.10" /> },
       { path: 'applications', element: <ComingSoon titleKey="nav.applications" step="10.9" /> },
@@ -36,11 +42,3 @@ export const router = createBrowserRouter([
   },
   { path: '*', element: <NotFound /> },
 ])
-
-function ComingSoonPage(props: { titleKey: string; step: string }) {
-  return (
-    <div className="mx-auto max-w-xl p-6">
-      <ComingSoon {...props} />
-    </div>
-  )
-}

@@ -1,11 +1,13 @@
 import * as Dialog from '@radix-ui/react-dialog'
-import { Menu, X } from 'lucide-react'
+import { LogOut, Menu, X } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { NavLink, Outlet } from 'react-router'
+import { NavLink, Outlet, useNavigate } from 'react-router'
 import { LanguageSwitch } from './LanguageSwitch'
 import { Logo } from './Logo'
 import { navigation, type Area, type NavItem } from './nav'
+import { displayPhone } from '@/lib/phone'
+import { session, useSession } from '@/lib/session'
 import { cn } from '@/lib/utils'
 
 /**
@@ -38,15 +40,16 @@ export function AppShell({ area }: { area: Area }) {
             ))}
           </ul>
         </nav>
-        <div className="border-t border-border/70 p-4">
+        <div className="flex flex-col gap-3 border-t border-border/70 p-4">
           <LanguageSwitch />
+          <Account area={area} />
         </div>
       </aside>
 
       {/* Top bar, below 1024px */}
       <header className="sticky top-0 z-20 flex items-center justify-between border-b border-border/70 bg-surface/95 px-4 py-2.5 backdrop-blur lg:hidden">
         <Logo area={areaName} />
-        <MoreMenu items={items} />
+        <MoreMenu items={items} area={area} />
       </header>
 
       <main id="main" tabIndex={-1} className="pb-24 lg:pb-0 lg:pl-64 focus:outline-none">
@@ -99,7 +102,7 @@ function SideLink({ item, onNavigate }: { item: NavItem; onNavigate?: () => void
 }
 
 /** On phones: every page and the language switch, in a panel from the right. */
-function MoreMenu({ items }: { items: NavItem[] }) {
+function MoreMenu({ items, area }: { items: NavItem[]; area: Area }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
 
@@ -127,11 +130,46 @@ function MoreMenu({ items }: { items: NavItem[] }) {
               ))}
             </ul>
           </nav>
-          <div className="border-t border-border/70 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+          <div className="flex flex-col gap-3 border-t border-border/70 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
             <LanguageSwitch />
+            <Account area={area} />
           </div>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
+  )
+}
+
+/** Who is signed in, and signing out. */
+function Account({ area }: { area: Area }) {
+  const { t } = useTranslation()
+  const state = useSession()
+  const navigate = useNavigate()
+  if (state.status !== 'signedIn') return null
+  const { me } = state
+  const detail = me.email ?? (me.phone ? displayPhone(me.phone) : '')
+
+  return (
+    <div className="flex items-center gap-3">
+      <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-primary-tint text-[15px] font-semibold text-primary-dark">
+        {(me.displayName || '?').charAt(0).toUpperCase()}
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-[14px] font-medium text-ink">{me.displayName}</p>
+        {detail && <p className="truncate text-[12px] text-muted">{detail}</p>}
+      </div>
+      <button
+        type="button"
+        onClick={async () => {
+          await session.signOut()
+          navigate(area === 'admin' ? '/admin/sign-in' : '/sign-in', { replace: true })
+        }}
+        className="grid size-11 shrink-0 place-items-center rounded-full text-muted hover:bg-neutral-tint hover:text-ink"
+        aria-label={t('common.signOut')}
+        title={t('common.signOut')}
+      >
+        <LogOut aria-hidden className="size-5" />
+      </button>
+    </div>
   )
 }

@@ -6,7 +6,11 @@ import './i18n'
 import './index.css'
 import { UpdatePrompt } from '@/components/UpdatePrompt'
 import { ApiError } from '@/lib/api'
+import { session } from '@/lib/session'
 import { router } from '@/router'
+
+// Is there still a session cookie from an earlier visit? The guards show a spinner until this answers.
+void session.restore()
 
 const queryClient = new QueryClient({
   defaultOptions: {

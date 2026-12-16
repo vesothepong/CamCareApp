@@ -13,7 +13,7 @@ export const buttonVariants = cva(
         secondary: 'border border-primary bg-surface text-primary-dark hover:bg-primary-tint active:bg-primary-tint',
         ghost: 'text-ink hover:bg-neutral-tint active:bg-neutral-tint',
         danger: 'bg-danger text-white hover:bg-[#8f1c13]',
-        link: 'text-primary-dark underline-offset-4 hover:underline px-0 min-h-0',
+        link: 'text-primary-dark underline-offset-4 hover:underline disabled:bg-transparent',
       },
       size: {
         md: 'min-h-11 px-5 text-[15px]',
@@ -21,6 +21,8 @@ export const buttonVariants = cva(
         icon: 'size-11',
       },
     },
+    // Text links keep a 44px tall tap area but no side padding, so they line up with the text around them.
+    compoundVariants: [{ variant: 'link', class: 'px-0' }],
     defaultVariants: { variant: 'primary', size: 'md' },
   },
 )

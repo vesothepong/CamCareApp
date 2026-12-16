@@ -58,7 +58,8 @@ export function buildUrl(path: string, query?: Options['query']): string {
 
 export async function api<T>(path: string, options: Options = {}): Promise<T> {
   const { method = 'GET', body, query, signal, auth = true } = options
-  const headers: Record<string, string> = { Accept: 'application/json' }
+  // Tells the backend this is the web app, so sign-in keeps the refresh token in an HttpOnly cookie (step 10.2).
+  const headers: Record<string, string> = { Accept: 'application/json', 'X-CamCare-Client': 'web' }
   let payload: BodyInit | undefined
 
   if (body instanceof FormData) {

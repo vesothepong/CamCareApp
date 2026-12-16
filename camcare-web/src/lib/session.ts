@@ -1,0 +1,153 @@
+import { useSyncExternalStore } from 'react'
+import { api, ApiError, configureApi } from './api'
+
+/** The signed-in person, as GET /api/v1/me returns them. */
+export type Me = {
+  id: string
+  displayName: string
+  phone: string | null
+  email: string | null
+  roles: string[]
+  language: string
+  mfaEnabled: boolean
+}
+
+export type SessionState = { status: 'checking' } | { status: 'signedOut'; reason?: 'expired' } | { status: 'signedIn'; me: Me }
+
+type Tokens = { accessToken: string; expiresInSeconds: number; isNewUser?: boolean | null }
+
+/**
+ * Who is signed in on this browser.
+ * The access token lives only in this module's memory (15 minutes). The refresh token is an HttpOnly cookie set by the
+ * backend, so this code never sees it: opening the page or a new tab just asks /auth/refresh, and the cookie answers.
+ */
+class Session {
+  private state: SessionState = { status: 'checking' }
+  private listeners = new Set<() => void>()
+  private accessToken: string | null = null
+  private expiresAt = 0
+  private refreshing: Promise<boolean> | null = null
+
+  constructor() {
+    configureApi({
+      accessToken: () => this.validAccessToken(),
+      onUnauthorized: () => this.end('expired'),
+    })
+  }
+
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+
+  snapshot = () => this.state
+
+  /** On page load: is there still a session cookie? */
+  async restore() {
+    if (await this.refresh()) {
+      await this.loadMe()
+    } else {
+      this.set({ status: 'signedOut' })
+    }
+  }
+
+  // Providers (and customers who want to become one) sign in with their phone number.
+  async requestCode(phone: string) {
+    await api<{ expiresInSeconds: number }>('auth/otp/request', { method: 'POST', body: { phone }, auth: false })
+  }
+
+  async verifyCode(phone: string, code: string) {
+    this.keep(await api<Tokens>('auth/otp/verify', { method: 'POST', body: { phone, code }, auth: false }))
+    await this.loadMe()
+  }
+
+  /** Admins: email and password, then the authenticator code when the backend asks for it (auth.mfa_required). */
+  async signInWithPassword(email: string, password: string, totpCode?: string) {
+    this.keep(await api<Tokens>('auth/login', { method: 'POST', body: { email, password, totpCode: totpCode || null }, auth: false }))
+    await this.loadMe()
+  }
+
+  async signOut() {
+    try {
+      await api('auth/logout', { method: 'POST', body: {}, auth: false })
+    } catch {
+      // Signing out on this browser goes ahead even if the server could not be reached.
+    }
+    this.end()
+  }
+
+  async reloadMe() {
+    await this.loadMe()
+  }
+
+  private async loadMe() {
+    try {
+      const me = await api<Me>('me')
+      this.set({ status: 'signedIn', me })
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 0) {
+        // Offline right after the cookie worked: keep trying quietly instead of signing out.
+        this.set({ status: 'signedOut' })
+        return
+      }
+      this.end()
+    }
+  }
+
+  private keep(tokens: Tokens) {
+    this.accessToken = tokens.accessToken
+    this.expiresAt = Date.now() + tokens.expiresInSeconds * 1000
+  }
+
+  /** A token good for at least another 30 seconds, refreshing first if needed. One refresh at a time: the backend
+   * treats a refresh token used twice as stolen and ends every session. */
+  private async validAccessToken(): Promise<string | null> {
+    if (this.accessToken && this.expiresAt - Date.now() > 30_000) return this.accessToken
+    if (this.state.status !== 'signedIn' && this.state.status !== 'checking') return null
+    return (await this.refresh()) ? this.accessToken : null
+  }
+
+  private refresh(): Promise<boolean> {
+    this.refreshing ??= (async () => {
+      try {
+        this.keep(await api<Tokens>('auth/refresh', { method: 'POST', body: {}, auth: false }))
+        return true
+      } catch {
+        this.accessToken = null
+        return false
+      } finally {
+        this.refreshing = null
+      }
+    })()
+    return this.refreshing
+  }
+
+  private end(reason?: 'expired') {
+    const wasSignedIn = this.state.status === 'signedIn'
+    this.accessToken = null
+    this.expiresAt = 0
+    this.set({ status: 'signedOut', reason: wasSignedIn ? reason : undefined })
+  }
+
+  private set(next: SessionState) {
+    this.state = next
+    this.listeners.forEach((listener) => listener())
+  }
+}
+
+export const session = new Session()
+
+export function useSession(): SessionState {
+  return useSyncExternalStore(session.subscribe, session.snapshot)
+}
+
+export function hasRole(me: Me, role: 'admin' | 'provider' | 'customer') {
+  return me.roles.map((r) => r.toLowerCase()).includes(role)
+}
+
+/** Where someone lands after signing in. */
+export function homeFor(me: Me): string {
+  if (hasRole(me, 'admin')) return '/admin'
+  if (hasRole(me, 'provider')) return '/provider'
+  return '/join'
+}
