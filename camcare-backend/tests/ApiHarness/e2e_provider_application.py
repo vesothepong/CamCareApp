@@ -92,6 +92,15 @@ check("the applicant sees it pending, with both documents waiting for review",
       and sorted(d["docType"] for d in mine["documents"]) == ["certificate_or_reference", "national_id"]
       and all(d["status"] == "pending" for d in mine["documents"]) and mine["categoryIds"] == [cat["id"]] and mine["submittedAt"])
 
+s, rv = call("GET", f"/api/v1/admin/provider-applications/{mine['providerId']}", token=admin)
+check("an admin opens the application: who applied, what they offer, and both documents with private links",
+      s == 200 and rv["status"] == "pending" and rv["businessName"] == "Dara Water Pumps" and rv["phone"]
+      and rv["categoryIds"] == [cat["id"]] and len(rv["documents"]) == 2 and all(d["current"] and d["url"] for d in rv["documents"])
+      and [d["isPdf"] for d in sorted(rv["documents"], key=lambda d: d["docType"])] == [True, False] and len(rv["history"]) == 1)
+s, _ = call("GET", f"/api/v1/admin/provider-applications/{mine['providerId']}", token=dara)
+check("the applicant cannot open the admin review (403)", s == 403)
+s, _ = call("GET", f"/api/v1/admin/provider-applications/{uuid.uuid4()}", token=admin)
+check("an unknown application is 404", s == 404)
 s, b = call("POST", f"/api/v1/admin/provider-applications/{mine['providerId']}/decision", {"approve": False, "reason": "The ID photo is blurry."}, admin)
 check("an admin rejects it with a reason", s == 200 and b["status"] == "rejected")
 s, mine = call("GET", "/api/v1/provider/application", token=dara)
@@ -104,6 +113,12 @@ s, mine = call("GET", "/api/v1/provider/application", token=dara)
 id_now = next(d for d in mine["documents"] if d["docType"] == "national_id")
 check("after a fix it can be sent again: pending, the new ID counts, and the old reason is gone",
       b["status"] == "pending" and mine["status"] == "pending" and id_now["status"] == "pending" and mine["decisionNote"] is None)
+s, rv = call("GET", f"/api/v1/admin/provider-applications/{mine['providerId']}", token=admin)
+current = [d for d in rv["documents"] if d["current"]]
+check("the admin sees the new documents to decide on, the rejected ones as history, and the earlier reason",
+      s == 200 and len(current) == 2 and all(d["status"] == "pending" for d in current)
+      and sum(1 for d in rv["documents"] if not d["current"] and d["status"] == "rejected") == 2
+      and [h["status"] for h in rv["history"]] == ["pending", "rejected"] and rv["history"][1]["note"] == "The ID photo is blurry.")
 
 s, b = call("POST", f"/api/v1/admin/provider-applications/{mine['providerId']}/decision", {"approve": True}, admin)
 s, mine = call("GET", "/api/v1/provider/application", token=dara)

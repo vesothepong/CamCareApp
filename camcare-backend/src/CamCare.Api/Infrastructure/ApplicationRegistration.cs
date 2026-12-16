@@ -49,6 +49,7 @@ public static class ApplicationRegistration
         services.AddScoped<GetMyApplicationHandler>();
         services.AddScoped<RequiredDocumentsHandler>();
         services.AddScoped<DecideProviderApplicationHandler>();
+        services.AddScoped<ApplicationReviewHandler>();
         services.AddScoped<ListPendingApplicationsHandler>();
         return services;
     }

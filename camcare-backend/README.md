@@ -112,6 +112,14 @@ An application may only list files under its own applicant's folder (`provider.d
 
 **Quotation status on booking lists (Phase 10.5).** Booking list and detail answers also carry `quotationStatus` for quote-based bookings (`pending`, `revision_requested`, `accepted`, …). When a customer asks for a new price the booking stays `quoted`, so this field is how the provider's list knows the next step is theirs.
 
+**Reviewing an application (Phase 10.9).** `GET /api/v1/admin/provider-applications/{providerId}` (admin with a second factor) answers everything needed to decide:
+- the applicant's name, phone and email;
+- the business details and chosen categories;
+- every document, with a private link valid for 10 minutes. `current: true` marks the ones sent with the latest submission; older ones stay as history;
+- each submission with the admin's decision and note.
+
+Identity documents are private, so every opening is written to the audit log as `provider.application_viewed`.
+
 ## Payments with KHQR (Phase 8)
 
 A booking that waits for payment can be paid with any Cambodian banking app through Bakong KHQR.

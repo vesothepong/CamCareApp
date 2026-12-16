@@ -92,6 +92,12 @@ public static class ProviderAndAdminEndpoints
             return result.IsSuccess ? Results.Ok(result.Value) : result.Failure!.ToProblem();
         }).RequireAuthorization(Policies.AdminWithMfa).WithName("ListPendingApplications");
 
+        admin.MapGet("/provider-applications/{providerId:guid}", async (Guid providerId, ApplicationReviewHandler handler, CancellationToken ct) =>
+        {
+            var result = await handler.HandleAsync(providerId, ct);
+            return result.IsSuccess ? Results.Ok(result.Value) : result.Failure!.ToProblem();
+        }).RequireAuthorization(Policies.AdminWithMfa).WithName("ReviewProviderApplication");
+
         admin.MapPost("/provider-applications/{providerId:guid}/decision", async (Guid providerId, DecisionBody body, DecideProviderApplicationHandler handler, CancellationToken ct) =>
         {
             var result = await handler.HandleAsync(new DecideProviderApplicationCommand(providerId, body.Approve, body.Reason), ct);
