@@ -94,8 +94,6 @@
     "termsNote": "By continuing you agree to CamCare's terms and privacy policy."
   },
   "join": {
-    "title": "Become a CamCare provider",
-    "body": "Your phone number is signed in, but it isn't a provider account yet. Applying to join comes in step 10.3.",
     "notYou": "Not you? Sign out"
   },
   "mfa": {
@@ -111,5 +109,61 @@
     "signInAgain": "Sign in again",
     "start": "Start setup",
     "needed": "Admin pages open only after signing in with an authenticator code."
+  },
+  "apply": {
+    "title": "Apply to join CamCare",
+    "intro": "Tell us about your work. A CamCare admin checks every application, usually within 2 working days, before customers can book you.",
+    "step1": "About you",
+    "businessName": "Business or trading name",
+    "businessNameHint": "Customers see this name, for example \"Sokha Cool Air\".",
+    "businessNameRequired": "Enter the name customers will see.",
+    "type": "You are",
+    "individual": "An individual",
+    "individualHint": "You do the work yourself.",
+    "company": "A company",
+    "companyHint": "A shop or team with staff.",
+    "bio": "About your work (optional)",
+    "bioHint": "Your experience, the areas you cover, anything that helps customers choose you.",
+    "step2": "What you offer",
+    "categoriesHint": "Choose every kind of job you do. You add your exact services and prices after approval.",
+    "categoriesRequired": "Choose at least one kind of job.",
+    "step3": "Documents",
+    "documentsHint": "Photos or PDF files. Only CamCare admins see them. Photos are cleaned of hidden location data.",
+    "documentsChooseFirst": "Choose what you offer first: the documents needed depend on it.",
+    "documentRequired": "Upload this document.",
+    "upload": "Upload",
+    "replace": "Replace",
+    "uploading": "Uploading…",
+    "uploaded": "Uploaded",
+    "fileType": "Choose a photo (JPEG or PNG) or a PDF.",
+    "fileSize": "This file is too large. Photos can be up to 5 MB and PDFs up to 8 MB.",
+    "submit": "Send application",
+    "submitting": "Sending…",
+    "fixErrors": "Some details need your attention. Check the marked fields.",
+    "docs": {
+      "national_id": "National ID card",
+      "national_idHint": "A clear photo of the front, or a passport.",
+      "certificate_or_reference": "Certificate or client reference",
+      "certificate_or_referenceHint": "A trade certificate, or a letter or contact from a client you have worked for.",
+      "business_license": "Business licence",
+      "business_licenseHint": "Your registration or patent from the ministry."
+    }
+  },
+  "application": {
+    "pendingTitle": "We're checking your application",
+    "pendingBody": "A CamCare admin reviews new providers, usually within 2 working days. You'll be able to set up your services and receive bookings as soon as you're approved.",
+    "sentOn": "Sent {{date}}",
+    "whatYouSent": "What you sent",
+    "rejectedTitle": "Your application needs changes",
+    "rejectedBody": "An admin looked at your application and couldn't approve it yet. Here's why:",
+    "fixAndResend": "Fix and send again",
+    "suspendedTitle": "Your provider account is paused",
+    "suspendedBody": "Customers can't book you right now. Please contact CamCare support to find out why and how to continue.",
+    "refresh": "Check again",
+    "docStatus": {
+      "pending": "Waiting for review",
+      "approved": "Approved",
+      "rejected": "Not accepted"
+    }
   }
 }

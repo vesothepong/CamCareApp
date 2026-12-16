@@ -2,8 +2,9 @@ import { createBrowserRouter } from 'react-router'
 import { RedirectIfSignedIn, RequireArea, StartRedirect } from '@/components/auth/guards'
 import { AppShell } from '@/components/layout/AppShell'
 import { AdminSignIn } from '@/pages/auth/AdminSignIn'
-import { Join } from '@/pages/auth/Join'
 import { ProviderSignIn } from '@/pages/auth/ProviderSignIn'
+import { ApplyPage } from '@/pages/provider/application/ApplyPage'
+import { ProviderGate } from '@/pages/provider/application/ProviderGate'
 import { ComingSoon } from '@/pages/ComingSoon'
 import { NotFound } from '@/pages/NotFound'
 
@@ -15,17 +16,17 @@ export const router = createBrowserRouter([
   { path: '/', element: <StartRedirect /> },
   { path: '/sign-in', element: <RedirectIfSignedIn><ProviderSignIn /></RedirectIfSignedIn> },
   { path: '/admin/sign-in', element: <RedirectIfSignedIn><AdminSignIn /></RedirectIfSignedIn> },
-  { path: '/join', element: <Join /> },
+  { path: '/join', element: <ApplyPage /> },
   {
     path: '/provider',
-    element: <RequireArea area="provider"><AppShell area="provider" /></RequireArea>,
+    element: <RequireArea area="provider"><ProviderGate><AppShell area="provider" /></ProviderGate></RequireArea>,
     children: [
       { index: true, element: <ComingSoon titleKey="nav.overview" step="10.4" /> },
       { path: 'bookings', element: <ComingSoon titleKey="nav.bookings" step="10.4" /> },
       { path: 'chat', element: <ComingSoon titleKey="nav.chat" step="10.7" /> },
       { path: 'services', element: <ComingSoon titleKey="nav.services" step="10.6" /> },
       { path: 'earnings', element: <ComingSoon titleKey="nav.earnings" step="10.8" /> },
-      { path: 'settings', element: <ComingSoon titleKey="nav.settings" step="10.3" /> },
+      { path: 'settings', element: <ComingSoon titleKey="nav.settings" step="10.11" /> },
     ],
   },
   {
