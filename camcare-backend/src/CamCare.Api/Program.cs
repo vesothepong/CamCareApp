@@ -110,6 +110,7 @@ v1.MapMarketplaceEndpoints();
 v1.MapBookingLifecycleEndpoints();
 v1.MapAuthEndpoints();
 v1.MapProviderAndAdminEndpoints();
+v1.MapAdminConsoleEndpoints();
 v1.MapPaymentEndpoints(app.Environment);
 v1.MapChatEndpoints();
 app.MapHub<ChatHub>(ChatHub.Path);

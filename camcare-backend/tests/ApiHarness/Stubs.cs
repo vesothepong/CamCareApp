@@ -110,6 +110,7 @@ namespace CamCare.Infrastructure
             var payments = new MemPayments(market);
             services.AddSingleton<IPaymentRepository>(payments);
             services.AddSingleton<CamCare.Application.Features.Marketplace.IEarningsSource>(new MemEarnings(market, payments));
+            services.AddSingleton<CamCare.Application.Features.Admin.IAdminQueries>(new MemAdminQueries(market, users));
             services.AddSingleton<CamCare.Infrastructure.Payments.SimulatedKhqrGateway>();
             services.AddSingleton<IKhqrGateway>(sp => sp.GetRequiredService<CamCare.Infrastructure.Payments.SimulatedKhqrGateway>());
             services.AddSingleton<IPaymentSimulator>(sp => sp.GetRequiredService<CamCare.Infrastructure.Payments.SimulatedKhqrGateway>());
@@ -232,5 +233,85 @@ namespace CamCare.Infrastructure
                 .Select(x => new CamCare.Application.Features.Marketplace.EarningLine(x.Booking.Id, x.Booking.Code, x.Booking.Status,
                     x.Booking.Total ?? x.Line.Amount + (x.Booking.CommissionAmount ?? 0m), x.Booking.CommissionAmount ?? 0m, x.Line.Amount, x.Line.Currency, x.Line.CreatedAt))
                 .ToList());
+    }
+
+    /// <summary>The admin console's queries over the in-memory stores, matching the SQL version's rules.</summary>
+    internal sealed class MemAdminQueries(MemMarket market, MemUsers users) : CamCare.Application.Features.Admin.IAdminQueries
+    {
+        private string CustomerName(Guid id) => users.All.FirstOrDefault(u => u.Id == id)?.DisplayName ?? "Customer";
+
+        private string ProviderName(Guid id) => market.Providers.All.FirstOrDefault(p => p.Id == id)?.BusinessName ?? "Provider";
+
+        private static bool Matches(string? search, params string?[] values)
+        {
+            if (search is null) return true;
+            var digits = new string(search.Where(char.IsDigit).ToArray());
+            var phone = digits.Length >= 6 && digits.StartsWith('0') ? "+855" + digits[1..] : digits.Length >= 6 ? digits : search;
+            return values.Any(v => v is not null && (v.Contains(search, StringComparison.OrdinalIgnoreCase) || v.Contains(phone, StringComparison.OrdinalIgnoreCase)));
+        }
+
+        public Task<(IReadOnlyList<CamCare.Application.Features.Admin.AdminBookingRow> Items, int Total)> BookingsAsync(CamCare.Application.Features.Admin.AdminBookingQuery query, CancellationToken cancellationToken)
+        {
+            var all = market.Bookings.Where(b => query.Status is null || b.Status == query.Status)
+                .Where(b => Matches(query.Search, b.Code, CustomerName(b.CustomerId), users.All.FirstOrDefault(u => u.Id == b.CustomerId)?.Phone, ProviderName(b.ProviderId)))
+                .OrderByDescending(b => b.CreatedAt).ToList();
+            var items = all.Skip((query.Page - 1) * query.PageSize).Take(query.PageSize)
+                .Select(b => new CamCare.Application.Features.Admin.AdminBookingRow(b.Id, b.Code, b.Status, b.BookingType,
+                    market.Services.FirstOrDefault(s => s.Id == b.ServiceId)?.TitleEn ?? "Service", b.CustomerId, CustomerName(b.CustomerId),
+                    b.ProviderId, ProviderName(b.ProviderId), b.ScheduledStart, b.Total, b.Currency, b.CreatedAt)).ToList();
+            return Task.FromResult<(IReadOnlyList<CamCare.Application.Features.Admin.AdminBookingRow>, int)>((items, all.Count));
+        }
+
+        public Task<(IReadOnlyList<CamCare.Application.Features.Admin.AdminPaymentRow> Items, int Total)> PaymentsAsync(CamCare.Application.Features.Admin.AdminPaymentQuery query, CancellationToken cancellationToken)
+        {
+            var all = market.Payments.Where(p => query.Status is null || p.Status == query.Status)
+                .Select(p => (Payment: p, Booking: market.Bookings.First(b => b.Id == p.BookingId)))
+                .Where(x => Matches(query.Search, x.Booking.Code, x.Payment.GatewayRef, CustomerName(x.Booking.CustomerId), ProviderName(x.Booking.ProviderId)))
+                .OrderByDescending(x => x.Payment.CreatedAt).ToList();
+            var items = all.Skip((query.Page - 1) * query.PageSize).Take(query.PageSize)
+                .Select(x => new CamCare.Application.Features.Admin.AdminPaymentRow(x.Payment.Id, x.Booking.Id, x.Booking.Code, x.Payment.Method, x.Payment.Status,
+                    x.Payment.Amount, x.Payment.Currency, x.Booking.CommissionAmount, x.Payment.GatewayRef, CustomerName(x.Booking.CustomerId),
+                    ProviderName(x.Booking.ProviderId), x.Payment.CreatedAt, x.Payment.PaidAt)).ToList();
+            return Task.FromResult<(IReadOnlyList<CamCare.Application.Features.Admin.AdminPaymentRow>, int)>((items, all.Count));
+        }
+
+        private CamCare.Application.Features.Admin.AdminUserRow Row(User u)
+        {
+            var provider = market.Providers.All.FirstOrDefault(p => p.Id == u.Id);
+            return new(u.Id, u.DisplayName, u.Phone, u.Email, u.Roles.ToList(), u.Status, provider?.Status, provider?.BusinessName, u.CreatedAt);
+        }
+
+        public Task<(IReadOnlyList<CamCare.Application.Features.Admin.AdminUserRow> Items, int Total)> UsersAsync(CamCare.Application.Features.Admin.AdminUserQuery query, CancellationToken cancellationToken)
+        {
+            var all = users.All.Where(u => u.Status != UserStatus.Deleted)
+                .Where(u => query.Status is null || u.Status == query.Status)
+                .Where(u => query.Role is null || u.HasRole(query.Role.Value))
+                .Where(u => Matches(query.Search, u.DisplayName, u.Phone, u.Email, market.Providers.All.FirstOrDefault(p => p.Id == u.Id)?.BusinessName))
+                .OrderByDescending(u => u.CreatedAt).ToList();
+            var items = all.Skip((query.Page - 1) * query.PageSize).Take(query.PageSize).Select(Row).ToList();
+            return Task.FromResult<(IReadOnlyList<CamCare.Application.Features.Admin.AdminUserRow>, int)>((items, all.Count));
+        }
+
+        public Task<CamCare.Application.Features.Admin.AdminUserRow?> UserAsync(Guid userId, CancellationToken cancellationToken) =>
+            Task.FromResult(users.All.FirstOrDefault(u => u.Id == userId) is { } u ? Row(u) : null);
+
+        public Task<IReadOnlyDictionary<BookingStatus, int>> BookingCountsAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyDictionary<BookingStatus, int>>(market.Bookings.GroupBy(b => b.Status).ToDictionary(g => g.Key, g => g.Count()));
+
+        public Task<IReadOnlyList<CamCare.Application.Features.Admin.BookingFact>> BookingsCreatedSinceAsync(DateTimeOffset since, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<CamCare.Application.Features.Admin.BookingFact>>(market.Bookings.Where(b => b.CreatedAt >= since)
+                .Select(b => new CamCare.Application.Features.Admin.BookingFact(b.Status, b.CreatedAt)).ToList());
+
+        public Task<IReadOnlyList<CamCare.Application.Features.Admin.PaymentFact>> PaymentsPaidSinceAsync(DateTimeOffset since, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<CamCare.Application.Features.Admin.PaymentFact>>(market.Payments
+                .Where(p => p.Status == PaymentStatus.Succeeded && p.PaidAt >= since)
+                .Select(p => new CamCare.Application.Features.Admin.PaymentFact(p.Amount, p.Currency,
+                    market.Bookings.First(b => b.Id == p.BookingId).CommissionAmount ?? 0m, p.PaidAt!.Value)).ToList());
+
+        public Task<CamCare.Application.Features.Admin.UserCounts> UserCountsAsync(DateTimeOffset newSince, CancellationToken cancellationToken) =>
+            Task.FromResult(new CamCare.Application.Features.Admin.UserCounts(
+                users.All.Count(u => u.Status != UserStatus.Deleted && u.HasRole(UserRole.Customer)),
+                market.Providers.All.Count(p => p.Status == ProviderStatus.Verified),
+                users.All.Count(u => u.Status != UserStatus.Deleted && u.CreatedAt >= newSince)));
     }
 }

@@ -120,6 +120,36 @@ An application may only list files under its own applicant's folder (`provider.d
 
 Identity documents are private, so every opening is written to the audit log as `provider.application_viewed`.
 
+## Admin console (Phase 10.10)
+
+Every route below needs an admin signed in with a second factor.
+
+| Route | What it answers |
+|---|---|
+| `GET /api/v1/admin/overview` | What needs attention (applications waiting, requests unanswered after 2 hours, disputes, jobs waiting for the customer's confirmation, unpaid bookings), bookings by status, money paid today / 7 days / 30 days with CamCare's commission, the last 14 days (Cambodia time) and user counts |
+| `GET /api/v1/admin/bookings?q=&status=&page=&pageSize=` | All bookings, newest first, with service, customer and provider names |
+| `GET /api/v1/admin/payments?q=&status=&page=&pageSize=` | All payments, newest first, with booking code, method, amount, commission and gateway reference |
+| `GET /api/v1/admin/users?q=&role=&status=&page=&pageSize=` | All accounts, newest first, with roles and, for providers, business name and status |
+| `POST /api/v1/admin/users/{id}/status` `{ "suspend": true }` | Suspends or reinstates an account |
+
+- **Search (`q`)**, ignoring case, matches:
+  - a booking code;
+  - a person's name or a business name;
+  - an email;
+  - a phone number, in local form too (`012 345 678` finds `+85512345678`);
+  - a payment's gateway reference.
+- **Filters** use the API's own words (`payment_pending`, `succeeded`, `provider`). An unknown one is refused with 422 `admin.filter`.
+- **Pages** hold at most 50 rows.
+
+**Suspending an account:**
+- They can no longer sign in, and every session they have ends at once. An access token already issued lasts at most its 15 minutes.
+- A verified provider also disappears from search and their public profile.
+- Reinstating undoes both.
+- Admin accounts can't be suspended here, and admins can't suspend themselves.
+- Both actions are written to the audit log.
+
+HTTP checks: `tests/ApiHarness/e2e_admin_console.py` (28 checks, on a fresh harness).
+
 ## Payments with KHQR (Phase 8)
 
 A booking that waits for payment can be paid with any Cambodian banking app through Bakong KHQR.

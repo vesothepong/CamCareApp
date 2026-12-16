@@ -86,6 +86,7 @@ public static class DependencyInjection
         services.AddScoped<IPaymentRepository, PaymentRepository>();
         services.AddScoped<IChatRepository, ChatRepository>();
         services.AddScoped<IEarningsSource, EarningsSource>();
+        services.AddScoped<CamCare.Application.Features.Admin.IAdminQueries, AdminQueries>();
         services.AddScoped<IBookingLabelSource, BookingLabelSource>();
         services.AddScoped<IAttachmentRepository, AttachmentRepository>();
 
