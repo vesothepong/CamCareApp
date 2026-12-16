@@ -1,0 +1,65 @@
+{
+  "app": {
+    "name": "CamCare",
+    "provider": "អ្នកផ្តល់សេវា",
+    "admin": "អ្នកគ្រប់គ្រង",
+    "skipToContent": "រំលងទៅមាតិកា"
+  },
+  "nav": {
+    "overview": "ទិដ្ឋភាពទូទៅ",
+    "bookings": "ការកក់",
+    "chat": "ជជែក",
+    "services": "សេវាកម្ម និងម៉ោងធ្វើការ",
+    "earnings": "ប្រាក់ចំណូល",
+    "settings": "ការកំណត់",
+    "applications": "ពាក្យស្នើសុំអ្នកផ្តល់សេវា",
+    "categories": "ប្រភេទសេវាកម្ម",
+    "payments": "ការទូទាត់",
+    "users": "អ្នកប្រើប្រាស់",
+    "more": "ច្រើនទៀត",
+    "menu": "ម៉ឺនុយ",
+    "main": "ការរុករកមេ",
+    "applicationsShort": "ពាក្យស្នើសុំ"
+  },
+  "language": {
+    "label": "ភាសា",
+    "en": "English",
+    "km": "ខ្មែរ",
+    "switchTo": "ប្តូរទៅ {{language}}"
+  },
+  "common": {
+    "tryAgain": "ព្យាយាមម្តងទៀត",
+    "loading": "កំពុងផ្ទុក…",
+    "comingSoon": "នឹងមកដល់នៅជំហាន {{step}}",
+    "comingSoonBody": "ទំព័រនេះជាផ្នែកមួយនៃផែនការគេហទំព័រ CamCare ហើយនឹងត្រូវបង្កើតនៅជំហាន {{step}}។",
+    "notFound": "រកមិនឃើញទំព័រ",
+    "notFoundBody": "ទំព័រដែលអ្នកបានបើកមិនមាន ឬត្រូវបានផ្លាស់ទី។",
+    "goHome": "ទៅទំព័រដើម",
+    "signIn": "ចូល",
+    "signOut": "ចាកចេញ",
+    "close": "បិទ"
+  },
+  "pwa": {
+    "updateReady": "កំណែថ្មីរបស់ CamCare រួចរាល់ហើយ។",
+    "reload": "ផ្ទុកឡើងវិញ",
+    "later": "ពេលក្រោយ"
+  },
+  "status": {
+    "requested": "សំណើថ្មី",
+    "accepted": "បានទទួលយក",
+    "inspection_scheduled": "បានកក់ការត្រួតពិនិត្យ",
+    "quoted": "បានផ្ញើសម្រង់តម្លៃ",
+    "payment_pending": "កំពុងរង់ចាំការទូទាត់",
+    "paid": "បានទូទាត់",
+    "in_progress": "កំពុងដំណើរការ",
+    "awaiting_confirmation": "កំពុងរង់ចាំអតិថិជន",
+    "completed": "បានបញ្ចប់",
+    "declined": "បានបដិសេធ",
+    "expired": "ផុតកំណត់",
+    "rejected": "សម្រង់តម្លៃត្រូវបានបដិសេធ",
+    "cancelled": "បានបោះបង់",
+    "disputed": "បានរាយការណ៍បញ្ហា",
+    "refunded": "បានសងប្រាក់វិញ",
+    "unknown": "បានធ្វើបច្ចុប្បន្នភាព"
+  }
+}

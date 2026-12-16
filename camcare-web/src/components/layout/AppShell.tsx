@@ -1,0 +1,137 @@
+import * as Dialog from '@radix-ui/react-dialog'
+import { Menu, X } from 'lucide-react'
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { NavLink, Outlet } from 'react-router'
+import { LanguageSwitch } from './LanguageSwitch'
+import { Logo } from './Logo'
+import { navigation, type Area, type NavItem } from './nav'
+import { cn } from '@/lib/utils'
+
+/**
+ * The frame around every signed-in page.
+ * Desktop and tablet: a sidebar on the left. Phone: a top bar and a bottom tab bar (providers mostly work from phones),
+ * with the remaining pages under "More".
+ */
+export function AppShell({ area }: { area: Area }) {
+  const { t } = useTranslation()
+  const items = navigation[area]
+  const areaName = t(area === 'provider' ? 'app.provider' : 'app.admin')
+
+  return (
+    <div className="min-h-dvh bg-page">
+      <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-4 focus:py-2">
+        {t('app.skipToContent')}
+      </a>
+
+      {/* Sidebar, from 1024px */}
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-border/70 bg-surface lg:flex">
+        <div className="px-5 py-5">
+          <Logo area={areaName} />
+        </div>
+        <nav aria-label={t('nav.main')} className="flex-1 overflow-y-auto px-3">
+          <ul className="flex flex-col gap-1">
+            {items.map((item) => (
+              <li key={item.to}>
+                <SideLink item={item} />
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <div className="border-t border-border/70 p-4">
+          <LanguageSwitch />
+        </div>
+      </aside>
+
+      {/* Top bar, below 1024px */}
+      <header className="sticky top-0 z-20 flex items-center justify-between border-b border-border/70 bg-surface/95 px-4 py-2.5 backdrop-blur lg:hidden">
+        <Logo area={areaName} />
+        <MoreMenu items={items} />
+      </header>
+
+      <main id="main" tabIndex={-1} className="pb-24 lg:pb-0 lg:pl-64 focus:outline-none">
+        <div className="mx-auto w-full max-w-6xl px-4 py-5 sm:px-6 lg:px-8 lg:py-8">
+          <Outlet />
+        </div>
+      </main>
+
+      {/* Bottom tab bar, below 1024px */}
+      <nav aria-label={t('nav.main')} className="fixed inset-x-0 bottom-0 z-20 border-t border-border/70 bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden">
+        <ul className="grid grid-cols-4">
+          {items.filter((item) => item.primary).map((item) => (
+            <li key={item.to}>
+              <NavLink
+                to={item.to}
+                end={item.to.split('/').length === 2}
+                className={({ isActive }) =>
+                  cn('flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 text-[11px] font-medium', isActive ? 'text-primary' : 'text-muted')
+                }
+              >
+                <item.icon aria-hidden className="size-[22px]" />
+                <span className="line-clamp-1">{t(`nav.${item.short ?? item.label}`)}</span>
+              </NavLink>
+            </li>
+          ))}
+        </ul>
+      </nav>
+    </div>
+  )
+}
+
+function SideLink({ item, onNavigate }: { item: NavItem; onNavigate?: () => void }) {
+  const { t } = useTranslation()
+  return (
+    <NavLink
+      to={item.to}
+      end={item.to.split('/').length === 2}
+      onClick={onNavigate}
+      className={({ isActive }) =>
+        cn(
+          'flex min-h-11 items-center gap-3 rounded-[var(--radius-field)] px-3 text-[15px] font-medium transition-colors duration-150',
+          isActive ? 'bg-primary-tint text-primary-dark' : 'text-ink hover:bg-neutral-tint',
+        )
+      }
+    >
+      <item.icon aria-hidden className="size-5" />
+      {t(`nav.${item.label}`)}
+    </NavLink>
+  )
+}
+
+/** On phones: every page and the language switch, in a panel from the right. */
+function MoreMenu({ items }: { items: NavItem[] }) {
+  const { t } = useTranslation()
+  const [open, setOpen] = useState(false)
+
+  return (
+    <Dialog.Root open={open} onOpenChange={setOpen}>
+      <Dialog.Trigger className="grid size-11 place-items-center rounded-full text-ink hover:bg-neutral-tint" aria-label={t('nav.menu')}>
+        <Menu aria-hidden className="size-6" />
+      </Dialog.Trigger>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-40 bg-ink/40" />
+        <Dialog.Content className="fixed inset-y-0 right-0 z-50 flex w-[min(20rem,86vw)] flex-col bg-surface shadow-xl focus:outline-none">
+          <div className="flex items-center justify-between px-4 py-3">
+            <Dialog.Title className="text-base font-semibold text-ink">{t('nav.menu')}</Dialog.Title>
+            <Dialog.Close className="grid size-11 place-items-center rounded-full hover:bg-neutral-tint" aria-label={t('common.close')}>
+              <X aria-hidden className="size-5" />
+            </Dialog.Close>
+          </div>
+          <Dialog.Description className="sr-only">{t('nav.main')}</Dialog.Description>
+          <nav aria-label={t('nav.main')} className="flex-1 overflow-y-auto px-3">
+            <ul className="flex flex-col gap-1">
+              {items.map((item) => (
+                <li key={item.to}>
+                  <SideLink item={item} onNavigate={() => setOpen(false)} />
+                </li>
+              ))}
+            </ul>
+          </nav>
+          <div className="border-t border-border/70 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+            <LanguageSwitch />
+          </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  )
+}

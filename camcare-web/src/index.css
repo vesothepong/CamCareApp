@@ -1,0 +1,66 @@
+@import "tailwindcss";
+
+@import "@fontsource/poppins/latin-400.css";
+@import "@fontsource/poppins/latin-500.css";
+@import "@fontsource/poppins/latin-600.css";
+@import "@fontsource/noto-sans-khmer/khmer-400.css";
+@import "@fontsource/noto-sans-khmer/khmer-500.css";
+@import "@fontsource/noto-sans-khmer/khmer-600.css";
+
+/* CamCare design system v0.1 (Phase 3), the same colours as the iOS app. */
+@theme {
+  --color-primary: #2f62f0;
+  --color-primary-dark: #2149b8;
+  --color-primary-tint: #e8efff;
+  --color-accent: #ffc93c;
+  --color-ink: #1e2230;
+  --color-muted: #5b6272;
+  --color-border: #d9dee8;
+  --color-page: #f4f7fd;
+  --color-surface: #ffffff;
+  --color-success: #176b3d;
+  --color-success-tint: #e4f5ec;
+  --color-warning: #7a4b00;
+  --color-warning-tint: #fff1c2;
+  --color-danger: #b42318;
+  --color-danger-tint: #fdecea;
+  --color-neutral-tint: #eef0f4;
+  --color-disabled: #e3e6ec;
+
+  --font-sans: "Poppins", "Noto Sans Khmer", ui-sans-serif, system-ui, sans-serif;
+  --font-khmer: "Noto Sans Khmer", "Poppins", ui-sans-serif, system-ui, sans-serif;
+
+  --radius-card: 20px;
+  --radius-control: 14px;
+  --radius-field: 12px;
+}
+
+@layer base {
+  html {
+    color: var(--color-ink);
+    background: var(--color-page);
+    -webkit-text-size-adjust: 100%;
+  }
+  /* Khmer script needs its own font and a little more line height so the stacked vowels don't collide. */
+  html:lang(km) body {
+    font-family: var(--font-khmer);
+    line-height: 1.7;
+  }
+  body {
+    font-family: var(--font-sans);
+    min-height: 100dvh;
+  }
+  :focus-visible {
+    outline: 3px solid color-mix(in srgb, var(--color-primary) 60%, transparent);
+    outline-offset: 2px;
+  }
+  button, [role="button"], a {
+    cursor: pointer;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}

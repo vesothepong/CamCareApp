@@ -1,0 +1,65 @@
+{
+  "app": {
+    "name": "CamCare",
+    "provider": "Provider",
+    "admin": "Admin",
+    "skipToContent": "Skip to content"
+  },
+  "nav": {
+    "overview": "Overview",
+    "bookings": "Bookings",
+    "chat": "Chat",
+    "services": "Services & hours",
+    "earnings": "Earnings",
+    "settings": "Settings",
+    "applications": "Provider applications",
+    "categories": "Categories",
+    "payments": "Payments",
+    "users": "Users",
+    "more": "More",
+    "menu": "Menu",
+    "main": "Main navigation",
+    "applicationsShort": "Applications"
+  },
+  "language": {
+    "label": "Language",
+    "en": "English",
+    "km": "ខ្មែរ",
+    "switchTo": "Switch to {{language}}"
+  },
+  "common": {
+    "tryAgain": "Try again",
+    "loading": "Loading…",
+    "comingSoon": "Coming in step {{step}}",
+    "comingSoonBody": "This page is part of the CamCare web plan and is built in step {{step}}.",
+    "notFound": "Page not found",
+    "notFoundBody": "The page you opened doesn't exist or has moved.",
+    "goHome": "Go to the start page",
+    "signIn": "Sign in",
+    "signOut": "Sign out",
+    "close": "Close"
+  },
+  "pwa": {
+    "updateReady": "A new version of CamCare is ready.",
+    "reload": "Reload",
+    "later": "Later"
+  },
+  "status": {
+    "requested": "New request",
+    "accepted": "Accepted",
+    "inspection_scheduled": "Inspection booked",
+    "quoted": "Quotation sent",
+    "payment_pending": "Waiting for payment",
+    "paid": "Paid",
+    "in_progress": "In progress",
+    "awaiting_confirmation": "Waiting for customer",
+    "completed": "Completed",
+    "declined": "Declined",
+    "expired": "Expired",
+    "rejected": "Quotation declined",
+    "cancelled": "Cancelled",
+    "disputed": "Problem reported",
+    "refunded": "Refunded",
+    "unknown": "Updated"
+  }
+}
