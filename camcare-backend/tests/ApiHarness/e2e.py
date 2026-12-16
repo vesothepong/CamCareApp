@@ -166,6 +166,19 @@ check("the next check finds the transfer: payment succeeded, booking paid, code 
 s, b = call("POST", f"/api/v1/bookings/{qid}/payments/khqr", token=cust)
 check("a paid booking gets no new code (409 payment.not_due)", s == 409 and b.get("code") == "payment.not_due")
 
+# Earnings (Phase 10.8): the paid job is on hold until it is finished
+s, pb = call("GET", f"/api/v1/bookings/{qid}", token=prov)
+s, earn = call("GET", "/api/v1/provider/earnings", token=prov)
+usd = [x for x in earn.get("balances", []) if x["currency"] == "USD"] if s == 200 else []
+mine = [i for i in earn.get("items", []) if i["bookingId"] == qid] if s == 200 else []
+check("the provider's earnings show the paid job on hold (total minus commission)",
+      s == 200 and usd and usd[0]["onHold"] == pb["providerEarnings"] and usd[0]["earned"] == 0
+      and mine and mine[0]["state"] == "on_hold" and mine[0]["commission"] == pb["commissionAmount"] and len(earn["months"]) == 6)
+s, _ = call("GET", "/api/v1/provider/earnings", token=cust)
+check("a customer cannot open provider earnings (403)", s == 403)
+s, b = call("GET", "/api/v1/provider/earnings?month=2099-01", token=prov)
+check("a future month is refused (422 earnings.month)", s == 422 and b.get("code") == "earnings.month")
+
 # Paid path to completion
 s, b = call("POST", f"/api/v1/bookings/{qid}/cancel", {"reason": "Changed plans"}, cust)
 check("a paid booking cannot be cancelled here (422 booking.cancel_after_payment)", s == 422 and b.get("code") == "booking.cancel_after_payment")

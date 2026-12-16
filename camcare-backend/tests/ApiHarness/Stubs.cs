@@ -107,7 +107,9 @@ namespace CamCare.Infrastructure
             services.AddSingleton(new AuthSettings(TimeSpan.FromMinutes(15), TimeSpan.FromDays(30)));
             services.AddHealthChecks();
             // Payments: the same development simulator the real API uses until a Bakong token is set.
-            services.AddSingleton<IPaymentRepository>(new MemPayments(market));
+            var payments = new MemPayments(market);
+            services.AddSingleton<IPaymentRepository>(payments);
+            services.AddSingleton<CamCare.Application.Features.Marketplace.IEarningsSource>(new MemEarnings(market, payments));
             services.AddSingleton<CamCare.Infrastructure.Payments.SimulatedKhqrGateway>();
             services.AddSingleton<IKhqrGateway>(sp => sp.GetRequiredService<CamCare.Infrastructure.Payments.SimulatedKhqrGateway>());
             services.AddSingleton<IPaymentSimulator>(sp => sp.GetRequiredService<CamCare.Infrastructure.Payments.SimulatedKhqrGateway>());
@@ -217,5 +219,18 @@ namespace CamCare.Infrastructure
             });
             next(app);
         };
+    }
+
+    /// <summary>Earnings from the in-memory ledger, like the database query.</summary>
+    internal sealed class MemEarnings(MemMarket market, MemPayments payments) : CamCare.Application.Features.Marketplace.IEarningsSource
+    {
+        public Task<IReadOnlyList<CamCare.Application.Features.Marketplace.EarningLine>> ListAsync(Guid providerId, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<CamCare.Application.Features.Marketplace.EarningLine>>(payments.Ledger
+                .Where(l => l.AccountType == LedgerAccount.Provider && l.AccountId == providerId && l.EntryType == LedgerEntryType.ProviderEarning && l.BookingId != null)
+                .Select(l => (Line: l, Booking: market.Bookings.First(b => b.Id == l.BookingId)))
+                .OrderByDescending(x => x.Line.CreatedAt)
+                .Select(x => new CamCare.Application.Features.Marketplace.EarningLine(x.Booking.Id, x.Booking.Code, x.Booking.Status,
+                    x.Booking.Total ?? x.Line.Amount + (x.Booking.CommissionAmount ?? 0m), x.Booking.CommissionAmount ?? 0m, x.Line.Amount, x.Line.Currency, x.Line.CreatedAt))
+                .ToList());
     }
 }

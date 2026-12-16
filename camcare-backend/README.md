@@ -128,6 +128,16 @@ Rules: a code is for the exact booking total and lasts 10 minutes. Codes stop 2 
 
 **Money record:** each paid booking writes three ledger lines that balance: the total received (gateway, debit) = provider earnings (credit) + platform commission (credit). Bakong's answer is kept in `payment_events`.
 
+**Provider earnings (Phase 10.8):** `GET /api/v1/provider/earnings?month=2026-12&lang=en` (provider only) reads the provider's earnings lines from this ledger. It answers:
+- `balances` per currency, over all time:
+  - `earned`: finished jobs.
+  - `onHold`: paid, but the job is not finished and confirmed yet.
+  - `underReview`: disputed, or cancelled after payment.
+- `months`: the six months up to the chosen one, zeros included.
+- `items`: every paid job of that month, with total, commission, earnings and state.
+
+Months follow Cambodia time, by the moment the customer paid. Leaving out `month` means this month; a future or badly written month is refused with 422 `earnings.month`. Paying providers out (bank details, payout requests) is not built yet.
+
 **Going live with Bakong:**
 1. Register on the Bakong Open API developer portal of the National Bank of Cambodia and get a token. Tokens expire: renew it in time, or payments stay pending (the API logs "Payment checks paused").
 2. In `.env` set `BAKONG_ACCOUNT_ID` (the account that receives the money, for example yourname@aclb) and `BAKONG_TOKEN`.

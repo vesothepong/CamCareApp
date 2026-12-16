@@ -8,6 +8,7 @@ using Npgsql;
 using CamCare.Application.Abstractions;
 using CamCare.Application.Auth;
 using CamCare.Application.Features.Bookings;
+using CamCare.Application.Features.Marketplace;
 using CamCare.Domain;
 using CamCare.Infrastructure.Auth;
 using CamCare.Infrastructure.Jobs;
@@ -84,6 +85,7 @@ public static class DependencyInjection
         services.AddScoped<IAuditLog, AuditLog>();
         services.AddScoped<IPaymentRepository, PaymentRepository>();
         services.AddScoped<IChatRepository, ChatRepository>();
+        services.AddScoped<IEarningsSource, EarningsSource>();
         services.AddScoped<IBookingLabelSource, BookingLabelSource>();
         services.AddScoped<IAttachmentRepository, AttachmentRepository>();
 

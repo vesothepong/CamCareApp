@@ -23,6 +23,7 @@ public static class ApplicationRegistration
         services.AddScoped<CategoryAdminHandler>();
         services.AddScoped<ProviderServicesHandler>();
         services.AddScoped<ScheduleHandler>();
+        services.AddScoped<EarningsHandler>();
         services.AddScoped<DiscoveryHandler>();
         services.AddScoped<PaymentHandler>();
         services.AddScoped<PaymentConfirmer>();

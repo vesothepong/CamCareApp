@@ -77,6 +77,13 @@ public static class MarketplaceEndpoints
         services.MapPost("/{id:guid}/deactivate", async (Guid id, ProviderServicesHandler handler, CancellationToken ct) =>
             (await handler.SetActiveAsync(id, active: false, ct)).ToOk()).WithName("DeactivateService");
 
+        // ---------- Provider: earnings ----------
+        v1.MapGet("/provider/earnings", async (string? month, string? lang, EarningsHandler handler, CancellationToken ct) =>
+                (await handler.HandleAsync(month, lang, ct)).ToOk())
+            .WithTags("Provider")
+            .RequireAuthorization(Policies.Provider)
+            .WithName("GetMyEarnings");
+
         // ---------- Provider: schedule ----------
         var schedule = v1.MapGroup("/provider/schedule").WithTags("Provider").RequireAuthorization(Policies.Provider);
 
