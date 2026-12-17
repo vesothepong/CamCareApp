@@ -39,8 +39,9 @@ internal sealed class CatalogRepository(AppDbContext db) : ICatalogRepository
 
     public Task<bool> CategoryNameExistsAsync(string nameEn, Guid? exceptId, CancellationToken cancellationToken)
     {
-        var upper = nameEn.ToUpperInvariant();
-        return db.Categories.AnyAsync(c => c.Id != exceptId && c.NameEn.ToUpper() == upper, cancellationToken);
+        // Same name ignoring case, done by PostgreSQL (ILIKE with the wildcards escaped, so it is an exact match).
+        var exact = nameEn.Replace(@"\", @"\\", StringComparison.Ordinal).Replace("%", @"\%", StringComparison.Ordinal).Replace("_", @"\_", StringComparison.Ordinal);
+        return db.Categories.AnyAsync(c => c.Id != exceptId && EF.Functions.ILike(c.NameEn, exact), cancellationToken);
     }
 
     public async Task AddCategoryAsync(Category category, CancellationToken cancellationToken) => await db.Categories.AddAsync(category, cancellationToken);

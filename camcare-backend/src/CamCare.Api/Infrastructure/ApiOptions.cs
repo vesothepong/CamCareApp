@@ -16,4 +16,15 @@ public sealed class ApiOptions
 
     /// <summary>Origins of the provider and admin web platform that may call the API from a browser.</summary>
     public string[] AllowedOrigins { get; set; } = [];
+
+    /// <summary>
+    /// Reverse proxies (addresses like 10.0.0.5, or networks like 172.18.0.0/16) whose X-Forwarded-For header is believed.
+    /// Without this the proxy's own address is the client address: every user would share one rate limit. Headers from
+    /// any other address are ignored, so a client cannot pick its own address to get around the limits.
+    /// </summary>
+    public string[] TrustedProxies { get; set; } = [];
+
+    /// <summary>Largest request body accepted, in bytes. Uploads are 5 MB (photos) and 8 MB (PDF documents).</summary>
+    [Range(1_000_000, 100_000_000)]
+    public long MaxRequestBodyBytes { get; set; } = 10 * 1024 * 1024;
 }

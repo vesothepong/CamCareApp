@@ -12,7 +12,13 @@ internal sealed class LogOtpSender(ILogger<LogOtpSender> logger) : IOtpSender
 {
     public Task SendAsync(PhoneNumber phone, string code, CancellationToken cancellationToken)
     {
-        logger.LogWarning("DEVELOPMENT ONLY: one-time code for {Phone} is {Code}", phone.E164, code);
+        OtpLog.DevelopmentCode(logger, phone.E164, code);
         return Task.CompletedTask;
     }
+}
+
+internal static partial class OtpLog
+{
+    [LoggerMessage(Level = LogLevel.Warning, Message = "DEVELOPMENT ONLY: one-time code for {Phone} is {Code}")]
+    public static partial void DevelopmentCode(ILogger logger, string phone, string code);
 }

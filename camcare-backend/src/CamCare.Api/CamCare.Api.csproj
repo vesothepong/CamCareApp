@@ -8,5 +8,8 @@
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.*" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.*" />
     <PackageReference Include="Swashbuckle.AspNetCore.SwaggerUI" Version="*" />
+    <!-- Security fix (CVE-2026-128145, high): this package comes in through other libraries; asking for the patched
+         version here makes every project use it. Remove once those libraries ship with 10.0.16 or newer. -->
+    <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
   </ItemGroup>
 </Project>

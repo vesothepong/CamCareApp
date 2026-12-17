@@ -127,6 +127,56 @@ Identity documents are private, so every opening is written to the audit log as 
 
 `PATCH /api/v1/me` `{ "displayName", "language" }` (already there) keeps the person's name and preferred language.
 
+## Security review (Phase 11.2)
+
+### Checked and sound
+- **Routes:**
+  - Every route needs a signed-in user unless it is marked public (the default policy). Public routes are the catalog, provider profiles, availability, sign-in, health and signed file links.
+  - Admin routes need an admin who passed the second factor.
+- **Data of other people:**
+  - Bookings, chats, payments, services, time off and provider documents are checked against the signed-in person.
+  - Asking for someone else's id answers 404, so ids can't be probed.
+- **Sign-in:**
+  - JWTs are checked for issuer, audience, lifetime (30 s skew), signature and algorithm (HS256 only). The signing key must be strong or the API won't start.
+  - Refresh tokens rotate, and a reused one is detected.
+  - One-time codes are stored as HMACs, attempts are counted, and requests per phone are limited.
+  - Admin passwords use PBKDF2-SHA512, with a dummy hash so timing doesn't reveal which emails exist, and a lockout after failed attempts.
+  - The web refresh cookie is HttpOnly, SameSite=Strict, limited to the `/api/v1/auth` path, and needs the `X-CamCare-Client` header.
+- **Files:**
+  - Links are HMAC-signed with an expiry.
+  - Only names the API itself makes are accepted (a strict pattern, so no paths outside the folder).
+  - Photos are re-encoded (hidden data removed); PDFs are capped at 8 MB.
+- **Payments:**
+  - Only Bakong's answer marks a payment paid, and the amount, currency and receiving account must match.
+  - The payment simulator exists only in Development.
+- **Web:**
+  - No raw HTML is inserted anywhere.
+  - The access token lives in memory only.
+  - The offline cache (service worker) never stores `/api` or `/hubs` answers.
+
+### Changed in this step
+| Change | Why |
+|---|---|
+| `Api:TrustedProxies` (addresses or networks) | Behind the reverse proxy every request seems to come from the proxy, so all users would share one rate limit (10 sign-ins a minute for everyone). Only the listed proxies' `X-Forwarded-For` is believed, and only its last entry (`ForwardLimit = 1`), so a client can't invent its own address. |
+| Request bodies capped at 10 MB (`Api:MaxRequestBodyBytes`) | The server default was 30 MB; uploads need at most 8 MB. |
+| Chat connections end when their token expires | A suspended or signed-out person could keep a live chat connection open. The apps reconnect at once with a fresh token. |
+| Database port bound to `127.0.0.1` in `docker-compose.yml` | Other devices on the same Wi-Fi could reach PostgreSQL. |
+| `Microsoft.Bcl.Cryptography` 10.0.16, Infrastructure builds with warnings as errors, `tools/check-build.sh` | Phase 11.1. |
+
+HTTP checks: `tests/ApiHarness/e2e_security.py` (14 checks, on a fresh harness, about a minute).
+
+### For Phase 12 (deployment)
+- Set `ASPNETCORE_ENVIRONMENT=Production` and `Api__TrustedProxies__0` (the proxy's address).
+- Use HTTPS only, and send these headers from the proxy for the web app: `Content-Security-Policy`, `Strict-Transport-Security` and `Permissions-Policy`.
+- Production secrets live only in the server's environment, never in git. Generate new ones for production:
+  - `JWT_SIGNING_KEY`
+  - `OTP_HMAC_KEY`
+  - the database password
+  - the Bakong token
+- **Rotate the Cloudflare R2 secret key** that was once pasted in a chat.
+- Remove `Seed:AdminPassword` after the first admin exists.
+- Set up database backups, and back up the data-protection keys volume (`/keys`), which protects the admins' authenticator secrets.
+
 ## Admin console (Phase 10.10)
 
 Every route below needs an admin signed in with a second factor.

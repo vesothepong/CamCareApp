@@ -62,7 +62,24 @@ builder.Services.AddRateLimiter(options =>
 
 // Behind a reverse proxy the real client address arrives in a header. Configure KnownProxies for your host.
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
-    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto);
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.ForwardLimit = 1;
+    foreach (var proxy in api.TrustedProxies)
+    {
+        if (proxy.Contains('/', StringComparison.Ordinal))
+        {
+            options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(proxy));
+        }
+        else
+        {
+            options.KnownProxies.Add(System.Net.IPAddress.Parse(proxy));
+        }
+    }
+});
+
+// No request body may be larger than this (the uploads have their own, smaller limits).
+builder.WebHost.ConfigureKestrel(kestrel => kestrel.Limits.MaxRequestBodySize = api.MaxRequestBodyBytes);
 
 builder.Services.AddOpenApiDocs();
 
@@ -113,7 +130,9 @@ v1.MapProviderAndAdminEndpoints();
 v1.MapAdminConsoleEndpoints();
 v1.MapPaymentEndpoints(app.Environment);
 v1.MapChatEndpoints();
-app.MapHub<ChatHub>(ChatHub.Path);
+// A live chat connection ends when its sign-in token expires (at most 15 minutes), so a suspended or signed-out
+// person stops receiving messages; the apps reconnect at once with a fresh token.
+app.MapHub<ChatHub>(ChatHub.Path, options => options.CloseOnAuthenticationExpiration = true);
 
 app.Run();
 

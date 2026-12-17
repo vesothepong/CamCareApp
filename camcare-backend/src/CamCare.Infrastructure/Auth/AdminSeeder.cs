@@ -39,8 +39,15 @@ internal sealed class AdminSeeder(IServiceScopeFactory scopes, IConfiguration co
         var clock = scope.ServiceProvider.GetRequiredService<IClock>();
         await users.AddAsync(User.RegisterAdmin(email, hasher.Hash(password), "Admin", clock.UtcNow), cancellationToken);
         await scope.ServiceProvider.GetRequiredService<IUnitOfWork>().SaveChangesAsync(cancellationToken);
-        logger.LogInformation("Created the first admin account {Email}. Remove Seed:AdminPassword from the settings now.", email);
+        SeederLog.AdminCreated(logger, email);
     }
 
     public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+}
+
+/// <summary>Log messages compiled ahead of time (no work when the level is off).</summary>
+internal static partial class SeederLog
+{
+    [LoggerMessage(Level = LogLevel.Information, Message = "Created the first admin account {Email}. Remove Seed:AdminPassword from the settings now.")]
+    public static partial void AdminCreated(ILogger logger, string? email);
 }
