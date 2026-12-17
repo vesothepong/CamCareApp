@@ -8,16 +8,26 @@ enum AppConfig {
     /// UserDefaults key for the address typed on the Profile screen (debug builds only).
     static let serverKey = "debug.serverAddress"
 
-    /// Read once at launch. In debug builds a real iPhone can use your Mac's network address instead
-    /// (Profile › Developer); the live app will use the HTTPS address chosen at deployment (Phase 12).
-    static let apiBaseURL: URL = {
+    /// The server every request goes to. In debug builds a real iPhone uses your Mac's network address instead
+    /// (the server button on the welcome screen, or Profile › Developer); a change takes effect on the next request.
+    /// The live app will use the HTTPS address chosen at deployment (Phase 12).
+    static var apiBaseURL: URL {
         #if DEBUG
         if let saved = UserDefaults.standard.string(forKey: serverKey), let url = serverURL(from: saved) {
             return url
         }
         #endif
         return defaultServer
-    }()
+    }
+
+    /// True in the Simulator, where localhost is your Mac. On a real iPhone localhost is the iPhone itself.
+    static var isSimulator: Bool {
+        #if targetEnvironment(simulator)
+        true
+        #else
+        false
+        #endif
+    }
 
     /// Turns what someone typed ("192.168.1.20:8080", "http://my-mac.local:8080") into a server address, or nil.
     static func serverURL(from typed: String) -> URL? {

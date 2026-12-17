@@ -48,7 +48,7 @@ final class SessionStore {
     #if DEBUG
     /// A store that is already signed in, for Xcode previews. It has its own API client, so it never touches the real session.
     static func preview(_ me: Me? = nil) -> SessionStore {
-        let store = SessionStore(api: APIClient(baseURL: AppConfig.defaultServer))
+        let store = SessionStore(api: APIClient(baseURL: { AppConfig.defaultServer }))
         store.state = .signedIn(me ?? PreviewData.me)
         return store
     }

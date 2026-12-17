@@ -61,6 +61,11 @@ struct WelcomeView: View {
             .padding(Metrics.screenPadding)
         }
         .background(Palette.page)
+        #if DEBUG
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { DeveloperServerButton() }
+        }
+        #endif
     }
 }
 
@@ -72,6 +77,10 @@ struct PhoneView: View {
     @Environment(SessionStore.self) private var session
     @State private var phone = ""
     @State private var error: String?
+    @State private var offline = false
+    #if DEBUG
+    @AppStorage(AppConfig.serverKey) private var debugServer = ""
+    #endif
     @State private var sending = false
     @FocusState private var focused: Bool
 
@@ -101,6 +110,16 @@ struct PhoneView: View {
                     if let error {
                         Text(error).font(Fonts.app(12, .medium, relativeTo: .caption)).foregroundStyle(Palette.danger)
                     }
+                    #if DEBUG
+                    if offline {
+                        HStack(spacing: 6) {
+                            Text(verbatim: "Server: \((AppConfig.serverURL(from: debugServer) ?? AppConfig.defaultServer).absoluteString)")
+                                .font(Fonts.caption).foregroundStyle(Palette.muted)
+                            Spacer()
+                            DeveloperServerButton().font(Fonts.label)
+                        }
+                    }
+                    #endif
                 }
 
                 Button {
@@ -115,6 +134,11 @@ struct PhoneView: View {
         }
         .background(Palette.page)
         .navigationBarTitleDisplayMode(.inline)
+        #if DEBUG
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) { DeveloperServerButton() }
+        }
+        #endif
         .onAppear { focused = true }
     }
 
@@ -129,9 +153,11 @@ struct PhoneView: View {
         do throws(APIError) {
             try await session.requestCode(phone: normalized)
             error = nil
+            offline = false
             onCodeSent(normalized)
         } catch {
             self.error = error.message
+            offline = error.code == APIError.offline.code
         }
     }
 }

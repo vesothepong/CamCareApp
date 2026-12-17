@@ -58,7 +58,7 @@ struct ProfileView: View {
             }
 
             #if DEBUG
-            DeveloperSection()
+            DeveloperServerSection()
             #endif
 
             Section {
@@ -159,54 +159,6 @@ private struct EditNameView: View {
         }
     }
 }
-
-#if DEBUG
-/// Debug builds only: point the app at your Mac when testing on a real iPhone.
-private struct DeveloperSection: View {
-    @AppStorage(AppConfig.serverKey) private var saved = ""
-    @State private var typed = ""
-    @State private var note: LocalizedStringKey?
-
-    var body: some View {
-        Section {
-            LabeledContent("In use", value: AppConfig.apiBaseURL.absoluteString)
-                .font(Fonts.caption)
-            TextField("192.168.1.20:8080", text: $typed)
-                .keyboardType(.URL)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .font(Fonts.body)
-            HStack {
-                Button("Save") {
-                    if AppConfig.serverURL(from: typed) != nil {
-                        saved = typed
-                        note = "Saved. Close CamCare completely and open it again to use it."
-                    } else {
-                        note = "That doesn't look like a server address."
-                    }
-                }
-                Spacer()
-                Button("Use localhost", role: .destructive) {
-                    saved = ""
-                    typed = ""
-                    note = "Back to localhost after the next restart."
-                }
-            }
-            .buttonStyle(.borderless)
-            .font(Fonts.label)
-            if let note {
-                Text(note).font(Fonts.caption).foregroundStyle(Palette.muted)
-            }
-        } header: {
-            Text("Developer")
-        } footer: {
-            Text("For a real iPhone on the same Wi-Fi: your Mac's address from System Settings › Wi-Fi › Details, with :8080.")
-                .font(Fonts.caption)
-        }
-        .onAppear { typed = saved }
-    }
-}
-#endif
 
 #if DEBUG
 #Preview("Profile") {

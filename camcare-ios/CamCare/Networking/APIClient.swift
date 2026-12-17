@@ -15,9 +15,10 @@ struct APIError: Error, LocalizedError, Equatable {
 /// Talks to the CamCare backend. Every screen goes through here, so errors and dates are handled one way.
 @MainActor
 final class APIClient {
-    static let shared = APIClient(baseURL: AppConfig.apiBaseURL)
+    static let shared = APIClient(baseURL: { AppConfig.apiBaseURL })
 
-    private let baseURL: URL
+    /// Read for every request, so a server address changed in a debug build is used straight away.
+    private let baseURL: () -> URL
     private let session: URLSession
 
     /// Supplies a valid access token (refreshing it first if it is about to expire). Nil means "not signed in".
@@ -26,7 +27,7 @@ final class APIClient {
     /// Called when the backend says the session is no longer valid (401 on a signed-in call).
     var onSessionExpired: () -> Void = {}
 
-    init(baseURL: URL, session: URLSession = .shared) {
+    init(baseURL: @escaping () -> URL, session: URLSession = .shared) {
         self.baseURL = baseURL
         self.session = session
     }
@@ -79,7 +80,7 @@ final class APIClient {
     }
 
     private func makeRequest(_ path: String, method: String, query: [URLQueryItem] = []) -> URLRequest {
-        var components = URLComponents(url: baseURL.appending(path: path), resolvingAgainstBaseURL: false)!
+        var components = URLComponents(url: baseURL().appending(path: path), resolvingAgainstBaseURL: false)!
         if !query.isEmpty {
             components.queryItems = query
         }
