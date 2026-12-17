@@ -31,7 +31,8 @@ struct BookingFormView: View {
             }
         }
         .background(Palette.page)
-        .navigationTitle(model.created == nil ? (isQuote ? "Request a visit" : "Book") : "")
+        .navigationTitle(model.created == nil ? (isQuote ? String(localized: "Request a visit") : String(localized: "Book")) : "")
+        .sensoryFeedback(.success, trigger: model.created != nil)
         .navigationBarTitleDisplayMode(.inline)
     }
 
@@ -54,23 +55,28 @@ struct BookingFormView: View {
                         .background(Palette.dangerTint, in: .rect(cornerRadius: Metrics.fieldRadius))
                 }
 
-                Button {
-                    Task { await send() }
-                } label: {
-                    if model.sending { ProgressView().tint(.white) } else { Text(isQuote ? "Send request" : "Request booking") }
-                }
-                .buttonStyle(.primary)
-                .disabled(!canSend || model.sending)
-
                 Text(isQuote
-                     ? "The provider answers within 2 hours and may visit to inspect first. You only pay after you accept their quotation."
-                     : "The provider answers within 2 hours. You pay with KHQR after they accept.")
+                     ? String(localized: "The provider answers within 2 hours and may visit to inspect first. You only pay after you accept their quotation.")
+                     : String(localized: "The provider answers within 2 hours. You pay with KHQR after they accept."))
                     .font(Fonts.caption)
                     .foregroundStyle(Palette.muted)
             }
             .padding(Metrics.screenPadding)
         }
         .scrollDismissesKeyboard(.interactively)
+        .bottomActionBar(isPresented: true) {
+            Button {
+                Task { await send() }
+            } label: {
+                if model.sending {
+                    ProgressView().tint(Palette.onPrimary)
+                } else {
+                    Text(isQuote ? String(localized: "Send request") : String(localized: "Request booking"))
+                }
+            }
+            .buttonStyle(.primary)
+            .disabled(!canSend || model.sending)
+        }
         .task {
             if model.address.isEmpty { model.address = savedAddress }
             if model.district.isEmpty { model.district = districts.contains(savedDistrict) ? savedDistrict : (districts.first ?? "") }

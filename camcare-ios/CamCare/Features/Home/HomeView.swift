@@ -12,18 +12,37 @@ struct HomeView: View {
                     Text("What needs fixing at home today?").font(Fonts.body).foregroundStyle(Palette.muted)
                 }
 
+                if let job = model.nextJob {
+                    NavigationLink {
+                        BookingDetailView(booking: job) { updated in model.replace(updated) }
+                    } label: {
+                        NextJobCard(booking: job)
+                    }
+                    .buttonStyle(.plain)
+                }
+
                 searchBox
 
                 Text("Services").font(Fonts.title).foregroundStyle(Palette.ink)
                 content
             }
             .padding(Metrics.screenPadding)
+            .animation(.snappy, value: model.nextJob?.id)
         }
         .background(Palette.page)
         .navigationTitle("CamCare")
         .navigationBarTitleDisplayMode(.inline)
-        .task { await model.loadIfNeeded() }
-        .refreshable { await model.load() }
+        .task {
+            // Categories load once; bookings every time Home appears, so the job card is current.
+            async let categories: Void = model.loadIfNeeded()
+            async let jobs: Void = model.loadJobs()
+            _ = await (categories, jobs)
+        }
+        .refreshable {
+            async let categories: Void = model.load()
+            async let jobs: Void = model.loadJobs()
+            _ = await (categories, jobs)
+        }
         .navigationDestination(for: Route.self) { route in
             switch route {
             case .providers(let categoryId, let title):
@@ -37,6 +56,8 @@ struct HomeView: View {
     }
 
     @Environment(SessionStore.self) private var session
+
+    private static let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
 
     private var greeting: String {
         if case .signedIn(let me) = session.state, !me.displayName.isEmpty, !me.displayName.hasPrefix("Customer ") {
@@ -66,14 +87,28 @@ struct HomeView: View {
     @ViewBuilder private var content: some View {
         switch model.state {
         case .loading:
-            ProgressView().frame(maxWidth: .infinity, minHeight: 160)
+            SkeletonGroup {
+                LazyVGrid(columns: Self.columns, spacing: 12) {
+                    ForEach(0..<4, id: \.self) { _ in
+                        VStack(alignment: .leading, spacing: 12) {
+                            SkeletonBlock(width: 44, height: 44, radius: 12)
+                            SkeletonBlock(width: 100, height: 16)
+                            SkeletonBlock(width: 70)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 132, alignment: .topLeading)
+                        .padding(16)
+                        .card()
+                    }
+                }
+            }
         case .failed(let message):
             ErrorStateView(message: message) { Task { await model.load() } }
                 .frame(maxWidth: .infinity)
         case .loaded(let categories) where categories.isEmpty:
-            Text("No services yet. Check back soon.").font(Fonts.body).foregroundStyle(Palette.muted)
+            EmptyStateView(systemImage: "wrench.and.screwdriver", title: "No services yet",
+                           message: "Services appear here as soon as providers join. Pull down to check again.")
         case .loaded(let categories):
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+            LazyVGrid(columns: Self.columns, spacing: 12) {
                 ForEach(categories) { category in
                     NavigationLink(value: Route.providers(categoryId: category.id, title: category.name)) {
                         CategoryTile(category: category)
@@ -82,6 +117,52 @@ struct HomeView: View {
                 }
             }
         }
+    }
+}
+
+/// The one bold thing on Home: the booking that needs the customer, or the next job coming up, with its step track.
+private struct NextJobCard: View {
+    let booking: Booking
+
+    private var journey: BookingJourney? { BookingJourney(booking) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(booking.status.needsCustomer ? String(localized: "Needs your answer") : String(localized: "Your next job"))
+                    .font(Fonts.app(13, .medium, relativeTo: .subheadline))
+                Spacer()
+                if let start = booking.scheduledStart {
+                    Text(verbatim: "\(CambodiaTime.day(start)), \(CambodiaTime.time(start))")
+                        .font(Fonts.app(13, .regular, relativeTo: .subheadline))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(booking.serviceTitle ?? String(localized: "Booking"))
+                    .font(Fonts.app(19, .semibold, relativeTo: .title3))
+                if let provider = booking.otherPartyName {
+                    Text(provider).font(Fonts.body)
+                }
+            }
+
+            if let journey {
+                JobTrack(journey: journey)
+            }
+
+            HStack {
+                Text(booking.status.label).font(Fonts.label)
+                Spacer()
+                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).accessibilityHidden(true)
+            }
+        }
+        .foregroundStyle(Palette.onPrimary)
+        .padding(18)
+        .background(Palette.primary, in: .rect(cornerRadius: Metrics.cardRadius))
+        .accessibilityElement(children: .combine)
+        .accessibilityHint(Text("Opens the booking"))
     }
 }
 
@@ -136,7 +217,30 @@ final class HomeModel {
     }
 
     private(set) var state: State = .loading
+    /// Active bookings, for the job card. Empty if they could not load: Home still works without them.
+    private(set) var jobs: [Booking] = []
     private let api: APIClient
+
+    /// The booking to show on Home: one that waits for the customer first, otherwise the soonest one coming up.
+    var nextJob: Booking? {
+        let active = jobs.filter { !$0.status.isPast && BookingJourney($0) != nil && $0.status != .completed }
+        let soonest: (Booking, Booking) -> Bool = { ($0.scheduledStart ?? .distantFuture) < ($1.scheduledStart ?? .distantFuture) }
+        return active.filter(\.status.needsCustomer).min(by: soonest) ?? active.min(by: soonest)
+    }
+
+    func loadJobs() async {
+        if let page: BookingPage = try? await api.get("api/v1/bookings", query: [
+            URLQueryItem(name: "pageSize", value: "50"),
+            URLQueryItem(name: "lang", value: Format.apiLanguage),
+        ]) {
+            jobs = page.items
+        }
+    }
+
+    /// A booking changed on its own screen (paid, confirmed…): show the change here straight away.
+    func replace(_ booking: Booking) {
+        if let index = jobs.firstIndex(where: { $0.id == booking.id }) { jobs[index] = booking }
+    }
 
     init(api: APIClient? = nil) {
         // `.shared` is resolved here, not as a default value: default values are not on the main actor.

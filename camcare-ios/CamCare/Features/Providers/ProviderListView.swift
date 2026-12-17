@@ -54,15 +54,23 @@ struct ProviderListView: View {
     @ViewBuilder private var content: some View {
         switch model.state {
         case .loading:
-            ProgressView().frame(maxWidth: .infinity, minHeight: 200)
+            SkeletonGroup {
+                VStack(spacing: 12) { ForEach(0..<4, id: \.self) { _ in SkeletonRow() } }
+            }
         case .failed(let message):
             ErrorStateView(message: message) { Task { await model.reload() } }.frame(maxWidth: .infinity)
         case .loaded where model.items.isEmpty:
-            VStack(spacing: 8) {
-                Text("No providers found").font(Fonts.headline).foregroundStyle(Palette.ink)
-                Text("Try another district or fewer filters.").font(Fonts.body).foregroundStyle(Palette.muted)
+            if model.filters == ProviderFilters() {
+                EmptyStateView(systemImage: "person.2.slash", title: "No providers here yet",
+                               message: "New providers join every week. Pull down to check again.")
+            } else {
+                EmptyStateView(systemImage: "line.3.horizontal.decrease.circle", title: "No providers match",
+                               message: "Try another district or a lower rating.",
+                               actionTitle: "Clear filters") {
+                    model.filters = ProviderFilters()
+                    Task { await model.reload() }
+                }
             }
-            .frame(maxWidth: .infinity, minHeight: 200)
         case .loaded:
             Text(model.total == 1 ? "1 provider" : "\(model.total) providers")
                 .font(Fonts.label).foregroundStyle(Palette.muted)

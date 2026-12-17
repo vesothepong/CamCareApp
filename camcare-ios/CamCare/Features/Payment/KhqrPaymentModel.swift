@@ -13,6 +13,11 @@ final class KhqrPaymentModel {
 
     let bookingId: UUID
     private(set) var phase: Phase = .starting
+
+    var isPaid: Bool {
+        if case .paid = phase { return true }
+        return false
+    }
     private(set) var qrImage: UIImage?
     /// A short note when one check could not reach the server; the code stays on screen and checking carries on.
     private(set) var connectionNote: String?

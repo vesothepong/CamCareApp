@@ -3,11 +3,27 @@ import SwiftUI
 /// The Chat tab: every chat with a provider, newest activity first, with unread counts.
 struct ChatListView: View {
     @Environment(ChatCenter.self) private var center
+    @Environment(TabRouter.self) private var router
 
     var body: some View {
         Group {
             if !center.loaded {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                SkeletonGroup {
+                    VStack(spacing: 18) {
+                        ForEach(0..<4, id: \.self) { _ in
+                            HStack(spacing: 12) {
+                                SkeletonBlock(width: 48, height: 48, radius: 24)
+                                VStack(alignment: .leading, spacing: 8) {
+                                    SkeletonBlock(width: 140, height: 15)
+                                    SkeletonBlock(width: 200)
+                                }
+                                Spacer()
+                            }
+                        }
+                    }
+                    .padding(Metrics.screenPadding)
+                }
+                .frame(maxHeight: .infinity, alignment: .top)
             } else if let error = center.loadError, center.summaries.isEmpty {
                 ErrorStateView(message: error) { Task { await center.refresh() } }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -30,16 +46,10 @@ struct ChatListView: View {
     }
 
     private var emptyState: some View {
-        VStack(spacing: 10) {
-            Image(systemName: "bubble.left.and.bubble.right")
-                .font(.system(size: 40)).foregroundStyle(Palette.primary)
-                .accessibilityHidden(true)
-            Text("No chats yet").font(Fonts.headline).foregroundStyle(Palette.ink)
-            Text("Message a provider from their page, or from one of your bookings.")
-                .font(Fonts.body).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
-        }
-        .padding(32)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        EmptyStateView(systemImage: "bubble.left.and.bubble.right", title: "No chats yet",
+                       message: "Ask a provider a question from their page, or message them from one of your bookings.",
+                       actionTitle: "Find a provider") { router.tab = .home }
+            .frame(maxHeight: .infinity)
     }
 }
 

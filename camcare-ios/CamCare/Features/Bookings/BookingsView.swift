@@ -4,6 +4,7 @@ import SwiftUI
 struct BookingsView: View {
     @State private var model: BookingsModel
     @State private var showPast = false
+    @Environment(TabRouter.self) private var router
 
     /// Pass a model only for previews; the app always starts with an empty one that loads.
     init(model: BookingsModel? = nil) {
@@ -21,18 +22,22 @@ struct BookingsView: View {
 
                 switch model.state {
                 case .loading:
-                    ProgressView().frame(maxWidth: .infinity, minHeight: 200)
+                    SkeletonGroup {
+                        VStack(spacing: 12) { ForEach(0..<3, id: \.self) { _ in SkeletonRow() } }
+                    }
                 case .failed(let message):
                     ErrorStateView(message: message) { Task { await model.load() } }.frame(maxWidth: .infinity)
                 case .loaded(let bookings):
                     let shown = bookings.filter { $0.status.isPast == showPast }
                     if shown.isEmpty {
-                        VStack(spacing: 8) {
-                            Text(showPast ? "No past bookings" : "No active bookings").font(Fonts.headline).foregroundStyle(Palette.ink)
-                            Text(showPast ? "Finished and cancelled bookings appear here." : "Book a service from the Home tab.")
-                                .font(Fonts.body).foregroundStyle(Palette.muted)
+                        if showPast {
+                            EmptyStateView(systemImage: "clock.arrow.circlepath", title: "No past bookings",
+                                           message: "Finished and cancelled bookings appear here.")
+                        } else {
+                            EmptyStateView(systemImage: "calendar.badge.plus", title: "Need something fixed?",
+                                           message: "Your bookings appear here, from the request to the finished job.",
+                                           actionTitle: "Browse services") { router.tab = .home }
                         }
-                        .frame(maxWidth: .infinity, minHeight: 200)
                     }
                     ForEach(shown) { booking in
                         NavigationLink(value: booking) {
@@ -54,34 +59,37 @@ struct BookingsView: View {
     }
 }
 
+/// One booking in the list: its date like a calendar page, what and who, and where it stands.
 struct BookingCard: View {
     let booking: Booking
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(booking.serviceTitle ?? String(localized: "Booking")).font(Fonts.headline).foregroundStyle(Palette.ink)
-                    Text(booking.otherPartyName ?? "").font(Fonts.caption).foregroundStyle(Palette.muted)
+        HStack(alignment: .center, spacing: 14) {
+            DateBadge(date: booking.scheduledStart, highlighted: !booking.status.isPast)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(booking.serviceTitle ?? String(localized: "Booking"))
+                        .font(Fonts.headline).foregroundStyle(Palette.ink).lineLimit(1)
+                    Spacer(minLength: 8)
+                    if let total = booking.total {
+                        Text(Format.money(total, booking.currency))
+                            .font(Fonts.app(14, .semibold, relativeTo: .subheadline)).foregroundStyle(Palette.ink)
+                    }
                 }
-                Spacer()
+                Text(subtitle).font(Fonts.caption).foregroundStyle(Palette.muted).lineLimit(1)
                 StatusPill(text: booking.status.label, kind: booking.status.pillKind)
+                    .padding(.top, 2)
             }
-            HStack(spacing: 12) {
-                Label(booking.scheduledStart.map { "\(CambodiaTime.day($0)), \(CambodiaTime.time($0))" } ?? String(localized: "Time to be agreed"),
-                      systemImage: "calendar")
-                Spacer()
-                if let total = booking.total {
-                    Text(Format.money(total, booking.currency)).font(Fonts.app(14, .semibold, relativeTo: .subheadline)).foregroundStyle(Palette.ink)
-                }
-            }
-            .font(Fonts.caption)
-            .foregroundStyle(Palette.muted)
-            Text(booking.code).font(Fonts.caption).foregroundStyle(Palette.muted)
         }
-        .padding(16)
+        .padding(14)
         .card()
         .accessibilityElement(children: .combine)
+    }
+
+    /// "Sokha Cool Air, 09:00", or the booking code when there is no provider name or time yet.
+    private var subtitle: String {
+        let time = booking.scheduledStart.map { CambodiaTime.time($0) } ?? String(localized: "Time to be agreed")
+        return [booking.otherPartyName, time].compactMap { $0 }.joined(separator: ", ")
     }
 }
 
@@ -129,6 +137,7 @@ final class BookingsModel {
 #if DEBUG
 #Preview("My bookings") {
     NavigationStack { BookingsView(model: .preview(PreviewData.bookings)) }
+        .environment(TabRouter())
 }
 
 #Preview("Booking card") {

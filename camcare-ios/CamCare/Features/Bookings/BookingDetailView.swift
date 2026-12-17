@@ -13,6 +13,8 @@ struct BookingDetailView: View {
     @State private var pendingDecision: Decision?
     @State private var paying = false
     @State private var chatting = false
+    /// Counts finished actions, so the phone gives a short success tap each time.
+    @State private var successes = 0
 
     enum Decision: String, Identifiable {
         case accept, requestRevision = "request_revision", reject
@@ -26,10 +28,30 @@ struct BookingDetailView: View {
 
     private var isQuote: Bool { booking.bookingType == .quoteBased }
 
+    private var journey: BookingJourney? { BookingJourney(booking) }
+
+    /// The latest quotation version, when it waits for the customer's answer.
+    private var pendingQuotation: QuotationVersion? {
+        guard booking.status == .quoted, let latest = quotation?.versions.last, latest.status == .pending else { return nil }
+        return latest
+    }
+
+    private var hasMainAction: Bool {
+        booking.status == .paymentPending || booking.status == .awaitingConfirmation || pendingQuotation != nil
+    }
+
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                statusCard
+            VStack(alignment: .leading, spacing: 16) {
+                header
+                if let journey {
+                    BookingTimeline(journey: journey, explanation: booking.status.explanation(isQuote: isQuote))
+                        .padding(16)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .card()
+                } else {
+                    statusCard
+                }
                 if let error {
                     Text(error)
                         .font(Fonts.app(13, .medium, relativeTo: .subheadline))
@@ -38,11 +60,14 @@ struct BookingDetailView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(Palette.dangerTint, in: .rect(cornerRadius: Metrics.fieldRadius))
                 }
-                actions
+                providerCard
                 if let latest = quotation?.versions.last {
                     QuotationCardView(version: latest, isLatest: true)
-                    if latest.status == .pending && booking.status == .quoted {
-                        decisionButtons(for: latest)
+                    if pendingQuotation != nil {
+                        HStack(spacing: 10) {
+                            Button("Ask for a new price") { pendingDecision = .requestRevision }.buttonStyle(.secondary)
+                            Button("Decline") { pendingDecision = .reject }.buttonStyle(.secondary)
+                        }
                     }
                     let older = quotation!.versions.dropLast()
                     if !older.isEmpty {
@@ -57,10 +82,18 @@ struct BookingDetailView: View {
                     }
                 }
                 details
+                if booking.status.customerCanCancel {
+                    Button("Cancel booking", role: .destructive) { askCancel = true }
+                        .font(Fonts.label)
+                        .foregroundStyle(Palette.danger)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
             }
             .padding(Metrics.screenPadding)
         }
         .background(Palette.page)
+        .bottomActionBar(isPresented: hasMainAction) { mainAction }
+        .sensoryFeedback(.success, trigger: successes)
         .navigationTitle(booking.code)
         .navigationBarTitleDisplayMode(.inline)
         .disabled(working)
@@ -95,12 +128,17 @@ struct BookingDetailView: View {
 
     // MARK: Sections
 
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(booking.serviceTitle ?? String(localized: "Booking")).font(Fonts.title).foregroundStyle(Palette.ink)
+            Label(booking.addressDistrict, systemImage: "mappin.and.ellipse")
+                .font(Fonts.caption).foregroundStyle(Palette.muted)
+        }
+    }
+
+    /// For bookings that ended early (declined, cancelled, refunded…): the status and what it means.
     private var statusCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(booking.serviceTitle ?? "Booking").font(Fonts.title).foregroundStyle(Palette.ink)
-                Spacer()
-            }
             StatusPill(text: booking.status.label, kind: booking.status.pillKind)
             Text(booking.status.explanation(isQuote: isQuote)).font(Fonts.body).foregroundStyle(Palette.ink)
             if let reason = booking.cancelReason, !reason.isEmpty, booking.status.isPast {
@@ -112,48 +150,52 @@ struct BookingDetailView: View {
         .card()
     }
 
-    @ViewBuilder private var actions: some View {
-        VStack(spacing: 10) {
-            if booking.status == .paymentPending {
-                Button {
-                    paying = true
-                } label: {
-                    Label("Pay \(booking.total.map { Format.money($0, booking.currency) } ?? "") with KHQR", systemImage: "qrcode")
-                }
-                .buttonStyle(.primary)
+    private var providerCard: some View {
+        HStack(spacing: 12) {
+            Avatar(name: booking.otherPartyName ?? "?", size: 44)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(booking.otherPartyName ?? String(localized: "Provider")).font(Fonts.headline).foregroundStyle(Palette.ink)
+                Text("Your provider").font(Fonts.caption).foregroundStyle(Palette.muted)
             }
-            if booking.status == .awaitingConfirmation {
-                Button("Confirm the job is done") { Task { await run("confirm") } }
-                    .buttonStyle(.primary)
-            }
+            Spacer(minLength: 8)
             Button {
                 chatting = true
             } label: {
-                Label("Message \(booking.otherPartyName ?? "the provider")", systemImage: "bubble.left")
+                Label("Message", systemImage: "bubble.left.fill")
+                    .font(Fonts.label)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 44)
+                    .foregroundStyle(Palette.primaryDark)
+                    .background(Palette.primaryTint, in: .capsule)
             }
-            .buttonStyle(.secondary)
-            if booking.status.customerCanCancel {
-                Button("Cancel booking") { askCancel = true }
-                    .buttonStyle(.secondary)
-            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text("Message \(booking.otherPartyName ?? String(localized: "the provider"))"))
         }
+        .padding(14)
+        .card()
     }
 
-    private func decisionButtons(for version: QuotationVersion) -> some View {
-        VStack(spacing: 10) {
+    /// The one thing the customer should do now, fixed at the bottom of the screen.
+    @ViewBuilder private var mainAction: some View {
+        if booking.status == .paymentPending {
+            Button {
+                paying = true
+            } label: {
+                Label("Pay \(booking.total.map { Format.money($0, booking.currency) } ?? "") with KHQR", systemImage: "qrcode")
+            }
+            .buttonStyle(.primary)
+        } else if booking.status == .awaitingConfirmation {
+            Button("Confirm the job is done") { Task { await run("confirm") } }
+                .buttonStyle(.primary)
+        } else if let version = pendingQuotation {
             Button("Accept \(Format.money(version.total, version.currency))") { pendingDecision = .accept }
                 .buttonStyle(.primary)
-            HStack(spacing: 10) {
-                Button("Ask for a new price") { pendingDecision = .requestRevision }.buttonStyle(.secondary)
-                Button("Decline") { pendingDecision = .reject }.buttonStyle(.secondary)
-            }
         }
     }
 
     private var details: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Details").font(Fonts.headline).foregroundStyle(Palette.ink)
-            DetailRow(icon: "person", title: "Provider", value: booking.otherPartyName ?? "–")
             DetailRow(icon: "calendar", title: "When",
                       value: booking.scheduledStart.map { "\(CambodiaTime.day($0)) at \(CambodiaTime.time($0))" } ?? "Not set yet")
             DetailRow(icon: "mappin.and.ellipse", title: "Address",
@@ -237,6 +279,7 @@ struct BookingDetailView: View {
         do {
             update(try await call())
             error = nil
+            successes += 1
             await refresh()
         } catch let failure as APIError {
             error = failure.message

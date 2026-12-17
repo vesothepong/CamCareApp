@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The app's frame: the four tabs from the design (Home, Bookings, Chat, Profile).
 struct ContentView: View {
-    @State private var tab: AppTab = .home
+    @State private var router = TabRouter()
     @State private var chat = ChatCenter()
     @Environment(SessionStore.self) private var session
     @Environment(\.scenePhase) private var scenePhase
@@ -12,7 +12,8 @@ struct ContentView: View {
     }
 
     var body: some View {
-        TabView(selection: $tab) {
+        @Bindable var router = router
+        TabView(selection: $router.tab) {
             NavigationStack { HomeView() }
                 .tabItem { Label("Home", systemImage: "house") }
                 .tag(AppTab.home)
@@ -32,6 +33,7 @@ struct ContentView: View {
         }
         .tint(Palette.primary)
         .environment(chat)
+        .environment(router)
         // Runs again if the profile changes from the saved one (an offline start) to the real one.
         .task(id: myId) {
             if let myId { chat.start(myId: myId) }

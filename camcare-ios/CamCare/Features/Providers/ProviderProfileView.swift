@@ -11,7 +11,20 @@ struct ProviderProfileView: View {
         ScrollView {
             switch state {
             case .loading:
-                ProgressView().frame(maxWidth: .infinity, minHeight: 300)
+                SkeletonGroup {
+                    VStack(alignment: .leading, spacing: 16) {
+                        HStack(spacing: 14) {
+                            SkeletonBlock(width: 72, height: 72, radius: 36)
+                            VStack(alignment: .leading, spacing: 8) {
+                                SkeletonBlock(width: 170, height: 20)
+                                SkeletonBlock(width: 110)
+                            }
+                        }
+                        SkeletonBlock(height: 60, radius: 12)
+                        ForEach(0..<2, id: \.self) { _ in SkeletonRow() }
+                    }
+                    .padding(Metrics.screenPadding)
+                }
             case .failed(let message):
                 ErrorStateView(message: message) { Task { await load() } }.frame(maxWidth: .infinity)
             case .loaded(let profile):

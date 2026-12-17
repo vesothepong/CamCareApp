@@ -58,6 +58,7 @@ struct KhqrPaymentView: View {
         }
         .task { await model.start() }
         .task(id: model.waitingId) { await model.keepChecking() }
+        .sensoryFeedback(.success, trigger: model.isPaid)
         .sensoryFeedback(.success, trigger: model.phase) { _, new in
             if case .paid = new { true } else { false }
         }
