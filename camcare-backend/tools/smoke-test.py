@@ -59,11 +59,14 @@ def otp_code(phone, since):
         return call("GET", "/test/otp/" + urllib.request.quote(phone))[1]["code"]
     for _ in range(20):
         out = subprocess.run(["docker", "compose", "logs", "--no-log-prefix", "--since", since, "api"], capture_output=True, text=True).stdout
-        codes = re.findall(r"one-time code for " + re.escape(phone) + r" is (\d{6})", out)
+        # The container logs JSON, where "+" is written as \u002B, so match the number by its digits.
+        codes = re.findall(r"one-time code for (?:\+|\\u002B)" + re.escape(phone.lstrip("+")) + r" is (\d{6})", out)
         if codes:
             return codes[-1]
         time.sleep(0.5)
-    sys.exit(f"No sign-in code for {phone} in the API log. Is the API running in Development (it is in docker-compose.yml)?")
+    seen = [l for l in out.splitlines() if "one-time code" in l][-1:] or ["(no 'one-time code' lines at all)"]
+    sys.exit(f"No sign-in code for {phone} in the API log. Is the API running in Development (it is in docker-compose.yml)?\n"
+             f"Last code line in the log: {seen[0][:200]}")
 
 
 def sign_in(phone):
