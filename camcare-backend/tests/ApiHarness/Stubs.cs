@@ -298,13 +298,17 @@ namespace CamCare.Infrastructure
         public Task<IReadOnlyDictionary<BookingStatus, int>> BookingCountsAsync(CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyDictionary<BookingStatus, int>>(market.Bookings.GroupBy(b => b.Status).ToDictionary(g => g.Key, g => g.Count()));
 
+        /// <summary>Like Npgsql: a timestamptz parameter with a non-zero offset is refused.</summary>
+        private static DateTimeOffset Utc(DateTimeOffset value) => value.Offset == TimeSpan.Zero ? value
+            : throw new InvalidOperationException("Cannot write DateTimeOffset with a non-zero offset to PostgreSQL type 'timestamp with time zone' (Npgsql rule, emulated).");
+
         public Task<IReadOnlyList<CamCare.Application.Features.Admin.BookingFact>> BookingsCreatedSinceAsync(DateTimeOffset since, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<CamCare.Application.Features.Admin.BookingFact>>(market.Bookings.Where(b => b.CreatedAt >= since)
-                .Select(b => new CamCare.Application.Features.Admin.BookingFact(b.Status, b.CreatedAt)).ToList());
+            Utc(since) == since ? Task.FromResult<IReadOnlyList<CamCare.Application.Features.Admin.BookingFact>>(market.Bookings.Where(b => b.CreatedAt >= since)
+                .Select(b => new CamCare.Application.Features.Admin.BookingFact(b.Status, b.CreatedAt)).ToList()) : throw new InvalidOperationException();
 
         public Task<IReadOnlyList<CamCare.Application.Features.Admin.PaymentFact>> PaymentsPaidSinceAsync(DateTimeOffset since, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<CamCare.Application.Features.Admin.PaymentFact>>(market.Payments
-                .Where(p => p.Status == PaymentStatus.Succeeded && p.PaidAt >= since)
+                .Where(p => p.Status == PaymentStatus.Succeeded && p.PaidAt >= Utc(since))
                 .Select(p => new CamCare.Application.Features.Admin.PaymentFact(p.Amount, p.Currency,
                     market.Bookings.First(b => b.Id == p.BookingId).CommissionAmount ?? 0m, p.PaidAt!.Value)).ToList());
 
@@ -312,6 +316,6 @@ namespace CamCare.Infrastructure
             Task.FromResult(new CamCare.Application.Features.Admin.UserCounts(
                 users.All.Count(u => u.Status != UserStatus.Deleted && u.HasRole(UserRole.Customer)),
                 market.Providers.All.Count(p => p.Status == ProviderStatus.Verified),
-                users.All.Count(u => u.Status != UserStatus.Deleted && u.CreatedAt >= newSince)));
+                users.All.Count(u => u.Status != UserStatus.Deleted && u.CreatedAt >= Utc(newSince))));
     }
 }

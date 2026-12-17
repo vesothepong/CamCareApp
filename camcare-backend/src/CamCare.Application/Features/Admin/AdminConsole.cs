@@ -117,10 +117,11 @@ public sealed class AdminOverviewHandler(ICurrentUser user, IAdminQueries querie
         var since14 = startOfToday.AddDays(-(DaysShown - 1));
         var since7 = startOfToday.AddDays(-6);
 
+        // The database only takes UTC times (Npgsql refuses an offset like +07:00), so the queries get UTC.
         var counts = await queries.BookingCountsAsync(cancellationToken);
-        var created = await queries.BookingsCreatedSinceAsync(since30, cancellationToken);
-        var paid = await queries.PaymentsPaidSinceAsync(since30, cancellationToken);
-        var users = await queries.UserCountsAsync(since7, cancellationToken);
+        var created = await queries.BookingsCreatedSinceAsync(since30.ToUniversalTime(), cancellationToken);
+        var paid = await queries.PaymentsPaidSinceAsync(since30.ToUniversalTime(), cancellationToken);
+        var users = await queries.UserCountsAsync(since7.ToUniversalTime(), cancellationToken);
         var pending = await applications.ListPendingAsync(cancellationToken);
 
         int Count(BookingStatus s) => counts.TryGetValue(s, out var n) ? n : 0;
