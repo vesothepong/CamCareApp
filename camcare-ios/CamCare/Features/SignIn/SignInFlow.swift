@@ -144,7 +144,7 @@ struct PhoneView: View {
 
     private func send() async {
         guard let normalized = PhoneInput.normalized(phone) else {
-            error = "Enter a Cambodian mobile number, for example 012 345 678."
+            error = String(localized: "Enter a Cambodian mobile number, for example 012 345 678.")
             return
         }
 

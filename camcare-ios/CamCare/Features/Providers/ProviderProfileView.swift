@@ -66,7 +66,7 @@ struct ProviderProfileView: View {
             }
 
             HStack(spacing: 12) {
-                Fact(icon: "checkmark.seal", text: p.verifiedSince.map { "Verified since \($0.formatted(.dateTime.month(.abbreviated).year()))" } ?? "Verified")
+                Fact(icon: "checkmark.seal", text: p.verifiedSince.map { String(localized: "Verified since \($0.formatted(Date.FormatStyle(locale: AppLanguage.current.locale).month(.abbreviated).year()))") } ?? String(localized: "Verified"))
                 if let reply = Format.response(p.avgResponseMinutes) {
                     Fact(icon: "clock", text: reply)
                 }
@@ -127,7 +127,7 @@ private struct ServiceRow: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(service.title).font(Fonts.headline).foregroundStyle(Palette.ink)
                 Spacer()
-                Text(service.basePrice.map { Format.money($0, service.currency) } ?? "Quote")
+                Text(service.basePrice.map { Format.money($0, service.currency) } ?? String(localized: "Quote"))
                     .font(Fonts.app(15, .semibold, relativeTo: .headline))
                     .foregroundStyle(Palette.primaryDark)
             }

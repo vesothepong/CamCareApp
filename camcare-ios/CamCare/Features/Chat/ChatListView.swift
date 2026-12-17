@@ -72,7 +72,7 @@ private struct ChatRow: View {
                     }
                 }
                 HStack(spacing: 8) {
-                    Text(summary.lastMessage ?? (summary.bookingCode.map { "Booking \($0)" } ?? "Question before booking"))
+                    Text(summary.lastMessage ?? (summary.bookingCode.map { String(localized: "Booking \($0)") } ?? String(localized: "Question before booking")))
                         .font(Fonts.body)
                         .foregroundStyle(summary.unread > 0 ? Palette.ink : Palette.muted)
                         .lineLimit(1)

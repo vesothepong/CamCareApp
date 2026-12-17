@@ -70,7 +70,7 @@ struct KhqrPaymentView: View {
     private func codeCard(_ payment: KhqrPayment) -> some View {
         VStack(spacing: 16) {
             VStack(spacing: 4) {
-                Text(serviceTitle ?? "CamCare booking").font(Fonts.label).foregroundStyle(Palette.muted)
+                Text(serviceTitle ?? String(localized: "CamCare booking")).font(Fonts.label).foregroundStyle(Palette.muted)
                 Text(Format.money(payment.amount, payment.currency))
                     .font(Fonts.display).foregroundStyle(Palette.ink)
                 Text("Booking \(payment.bookingCode)").font(Fonts.caption).foregroundStyle(Palette.muted)
@@ -207,7 +207,7 @@ private struct StepRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Text("\(number)")
+            Text(verbatim: "\(number)")
                 .font(Fonts.label)
                 .foregroundStyle(Palette.primaryDark)
                 .frame(width: 26, height: 26)

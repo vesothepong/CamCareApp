@@ -100,7 +100,7 @@ struct BookingFormView: View {
                 Text(providerName).font(Fonts.caption).foregroundStyle(Palette.muted)
             }
             Spacer()
-            Text(service.basePrice.map { Format.money($0, service.currency) } ?? "Quote")
+            Text(service.basePrice.map { Format.money($0, service.currency) } ?? String(localized: "Quote"))
                 .font(Fonts.app(15, .semibold, relativeTo: .headline))
                 .foregroundStyle(Palette.primaryDark)
         }
@@ -168,7 +168,7 @@ struct BookingFormView: View {
                     }
                 } label: {
                     HStack {
-                        Text(model.district.isEmpty ? "Choose a district" : model.district)
+                        Text(model.district.isEmpty ? String(localized: "Choose a district") : model.district)
                             .font(Fonts.body)
                             .foregroundStyle(model.district.isEmpty ? Palette.muted : Palette.ink)
                         Spacer()
@@ -195,7 +195,7 @@ struct BookingFormView: View {
                 .background(Palette.surface, in: .rect(cornerRadius: Metrics.fieldRadius))
                 .overlay(RoundedRectangle(cornerRadius: Metrics.fieldRadius).stroke(Palette.border, lineWidth: 1.5))
                 .focused($focusedField, equals: .problem)
-            Text("\(model.problem.count)/2000").font(Fonts.caption).foregroundStyle(model.problem.count > 2000 ? Palette.danger : Palette.muted)
+            Text(verbatim: "\(model.problem.count)/2000").font(Fonts.caption).foregroundStyle(model.problem.count > 2000 ? Palette.danger : Palette.muted)
                 .frame(maxWidth: .infinity, alignment: .trailing)
         }
     }
@@ -212,10 +212,10 @@ struct BookingFormView: View {
 // MARK: - Pieces
 
 private struct SectionTitle: View {
-    let title: String
-    let note: String?
+    let title: LocalizedStringKey
+    let note: LocalizedStringKey?
 
-    init(_ title: String, note: String? = nil) {
+    init(_ title: LocalizedStringKey, note: LocalizedStringKey? = nil) {
         self.title = title
         self.note = note
     }
@@ -276,7 +276,7 @@ private struct BookingSentView: View {
             HStack(spacing: 8) {
                 Text("Booking").font(Fonts.label).foregroundStyle(Palette.muted)
                 Text(created.code).font(Fonts.headline).foregroundStyle(Palette.ink)
-                StatusPill(text: "Waiting for provider", kind: .waiting)
+                StatusPill(text: BookingStatus.requested.label, kind: .waiting)
             }
             .padding(14)
             .card()
@@ -345,7 +345,7 @@ final class BookingFormModel {
 
         let note = problem.trimmingCharacters(in: .whitespacesAndNewlines)
         guard note.count <= 2000 else {
-            error = "Please shorten the description to 2000 characters."
+            error = String(localized: "Please shorten the description to 2000 characters.")
             return false
         }
 

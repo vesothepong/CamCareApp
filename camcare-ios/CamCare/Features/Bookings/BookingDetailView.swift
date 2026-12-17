@@ -108,7 +108,7 @@ struct BookingDetailView: View {
             Text("The provider will be told. Nothing has been charged yet.")
         }
         .navigationDestination(isPresented: $chatting) {
-            ChatView(opener: .booking(booking.id, title: booking.otherPartyName ?? "Provider"))
+            ChatView(opener: .booking(booking.id, title: booking.otherPartyName ?? String(localized: "Provider")))
         }
         .sheet(isPresented: $paying, onDismiss: { Task { await refresh() } }) {
             NavigationStack {
@@ -197,13 +197,13 @@ struct BookingDetailView: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Details").font(Fonts.headline).foregroundStyle(Palette.ink)
             DetailRow(icon: "calendar", title: "When",
-                      value: booking.scheduledStart.map { "\(CambodiaTime.day($0)) at \(CambodiaTime.time($0))" } ?? "Not set yet")
+                      value: booking.scheduledStart.map { String(localized: "\(CambodiaTime.day($0)) at \(CambodiaTime.time($0))") } ?? String(localized: "Not set yet"))
             DetailRow(icon: "mappin.and.ellipse", title: "Address",
                       value: [booking.addressLine, booking.addressDistrict].compactMap { $0 }.joined(separator: ", "))
             if let problem = booking.problemDescription, !problem.isEmpty {
                 DetailRow(icon: "text.bubble", title: "Your note", value: problem)
             }
-            DetailRow(icon: "banknote", title: "Total", value: booking.total.map { Format.money($0, booking.currency) } ?? (isQuote ? "After the quotation" : "–"))
+            DetailRow(icon: "banknote", title: "Total", value: booking.total.map { Format.money($0, booking.currency) } ?? (isQuote ? String(localized: "After the quotation") : "–"))
             DetailRow(icon: "number", title: "Booking code", value: booking.code)
         }
         .padding(16)
@@ -296,7 +296,7 @@ struct BookingDetailView: View {
 
 private struct DetailRow: View {
     let icon: String
-    let title: String
+    let title: LocalizedStringKey
     let value: String
 
     var body: some View {
@@ -329,7 +329,7 @@ struct QuotationCardView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(line.description).font(Fonts.body).foregroundStyle(Palette.ink)
                         if line.quantity != 1 {
-                            Text("\(line.quantity.formatted()) × \(Format.money(line.unitPrice, version.currency))")
+                            Text(verbatim: "\(line.quantity.formatted()) × \(Format.money(line.unitPrice, version.currency))")
                                 .font(Fonts.caption).foregroundStyle(Palette.muted)
                         }
                     }
@@ -349,7 +349,7 @@ struct QuotationCardView: View {
                     .font(Fonts.caption).foregroundStyle(Palette.muted)
             }
             if let note = version.note, !note.isEmpty {
-                Text("“\(note)”").font(Fonts.body).foregroundStyle(Palette.muted)
+                Text(verbatim: "“\(note)”").font(Fonts.body).foregroundStyle(Palette.muted)
             }
             if version.status == .pending {
                 Text("Valid until \(CambodiaTime.day(version.validUntil))").font(Fonts.caption).foregroundStyle(Palette.muted)

@@ -69,7 +69,7 @@ struct HomeView: View {
     }
 
     private var searchBox: some View {
-        NavigationLink(value: Route.providers(categoryId: nil, title: "All providers")) {
+        NavigationLink(value: Route.providers(categoryId: nil, title: String(localized: "All providers"))) {
             HStack(spacing: 10) {
                 Image(systemName: "magnifyingglass").foregroundStyle(Palette.muted).accessibilityHidden(true)
                 Text("Find a provider near you").font(Fonts.body).foregroundStyle(Palette.muted)
