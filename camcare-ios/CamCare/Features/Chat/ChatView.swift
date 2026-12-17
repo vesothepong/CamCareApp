@@ -43,7 +43,7 @@ struct ChatView: View {
             }
         }
         .task {
-            await model.open()
+            await model.appear()
             guard let id = model.conversation?.id else { return }
             center.openConversationId = id
             center.markedRead(id)

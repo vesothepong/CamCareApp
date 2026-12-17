@@ -61,6 +61,7 @@ final class ChatCenter {
             summaries = page.items
             loadError = nil
         } catch {
+            if error.isCancelled { return } // the screen closed or refreshed: not a network problem
             loadError = error.message
         }
         loaded = true

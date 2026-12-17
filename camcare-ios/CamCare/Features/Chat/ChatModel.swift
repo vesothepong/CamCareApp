@@ -37,6 +37,16 @@ final class ChatModel {
 
     // MARK: Loading
 
+    /// The screen appeared. The first time it loads everything; coming back (from a photo, or the booking)
+    /// only fetches what is new, so the chat does not flash a spinner and jump.
+    func appear() async {
+        if load == .ready, conversation != nil {
+            await reloadLatest()
+        } else {
+            await open()
+        }
+    }
+
     func open() async {
         load = .loading
         do throws(APIError) {
@@ -49,6 +59,7 @@ final class ChatModel {
             load = .ready
             newestChange += 1
         } catch {
+            if error.isCancelled { return } // the screen closed or refreshed: not a network problem
             load = .failed(error.message)
         }
     }

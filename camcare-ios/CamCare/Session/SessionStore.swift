@@ -8,6 +8,9 @@ struct Me: Codable, Equatable, Sendable {
     let email: String?
     let roles: [String]
     let language: String
+
+    /// Stands in for the id until the real profile loads (an offline start without a saved profile).
+    static let unknownId = UUID(uuid: (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0))
 }
 
 /// The tokens from a sign-in. The access token lasts 15 minutes; the refresh token 30 days and changes on every use.
@@ -37,6 +40,11 @@ final class SessionStore {
     private var tokens: SessionTokens?
     private var refreshing: Task<SessionTokens?, Never>?
     private static let keychainKey = "tokens"
+    /// The signed-in person, kept so the app still knows who you are when it opens without a connection.
+    private static let meKey = "me"
+
+    /// True when the app opened offline and is showing the saved profile; it is reloaded once CamCare is reachable.
+    private(set) var profileIsSaved = false
 
     init(api: APIClient? = nil) {
         // `.shared` is resolved here, not as a default value: default values are not on the main actor.
@@ -68,12 +76,33 @@ final class SessionStore {
         tokens = saved
         do throws(APIError) {
             let me: Me = try await api.get("api/v1/me")
-            state = .signedIn(me)
-        } catch where error.code == "network.offline" {
-            // No internet right now: keep the session, the screens show their own "can't reach" message.
-            state = .signedIn(Me(id: UUID(), displayName: "", phone: nil, email: nil, roles: ["customer"], language: "en"))
+            signIn(me)
+        } catch where error.code == APIError.offline.code || error.isCancelled {
+            // No connection right now: keep the session with the profile saved last time.
+            // The screens show their own "can't reach" message, and reloadProfileIfNeeded() catches up later.
+            let savedMe = Keychain.load(Self.meKey).flatMap { try? JSONCoding.decoder.decode(Me.self, from: $0) }
+            // Signed in before this version saved the profile: show the app with a blank profile until CamCare answers.
+            state = .signedIn(savedMe ?? Me(id: Me.unknownId, displayName: "", phone: nil, email: nil, roles: ["customer"], language: AppLanguage.current.code))
+            profileIsSaved = true
         } catch {
             endLocally()
+        }
+    }
+
+    /// After an offline start: load the real profile once CamCare answers. Called when the app comes to the front.
+    func reloadProfileIfNeeded() async {
+        guard profileIsSaved, case .signedIn = state else { return }
+        if let me: Me = try? await api.get("api/v1/me") {
+            signIn(me)
+        }
+    }
+
+    /// Shows the app for this person and saves their profile for the next offline start.
+    private func signIn(_ me: Me) {
+        state = .signedIn(me)
+        profileIsSaved = false
+        if let data = try? JSONCoding.encoder.encode(me) {
+            Keychain.save(data, for: Self.meKey)
         }
     }
 
@@ -100,7 +129,7 @@ final class SessionStore {
         }
 
         needsName = answer.isNewUser ?? false
-        state = .signedIn(me)
+        signIn(me)
         return needsName
     }
 
@@ -109,7 +138,7 @@ final class SessionStore {
         struct Body: Encodable { let displayName: String }
         let me: Me = try await api.patch("api/v1/me", body: Body(displayName: name))
         needsName = false
-        state = .signedIn(me)
+        signIn(me)
     }
 
     /// Tells the backend which language this phone uses, so texts and notifications from CamCare match it.
@@ -120,7 +149,7 @@ final class SessionStore {
         guard me.language != language else { return }
         struct Body: Encodable { let language: String }
         if let updated: Me = try? await api.patch("api/v1/me", body: Body(language: language)) {
-            state = .signedIn(updated)
+            signIn(updated)
         }
     }
 
@@ -146,6 +175,8 @@ final class SessionStore {
         refreshing?.cancel()
         refreshing = nil
         Keychain.delete(Self.keychainKey)
+        Keychain.delete(Self.meKey)
+        profileIsSaved = false
         state = .signedOut
     }
 
@@ -174,7 +205,7 @@ final class SessionStore {
             let answer: TokenAnswer = try await api.post("api/v1/auth/refresh", body: Body(refreshToken: refreshToken), signedIn: false)
             store(answer.tokens)
             return answer.tokens
-        } catch where error.code == "network.offline" {
+        } catch where error.code == APIError.offline.code || error.isCancelled {
             return nil
         } catch {
             endLocally()

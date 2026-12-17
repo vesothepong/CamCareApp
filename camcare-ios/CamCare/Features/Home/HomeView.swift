@@ -154,6 +154,7 @@ final class HomeModel {
             let categories: [Category] = try await api.get("api/v1/categories", query: [URLQueryItem(name: "lang", value: Format.apiLanguage)])
             state = .loaded(categories)
         } catch {
+            if error.isCancelled { return } // the screen closed or refreshed: not a network problem
             state = .failed(error.message)
         }
     }

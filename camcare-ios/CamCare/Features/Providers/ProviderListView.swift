@@ -193,6 +193,7 @@ final class ProviderListModel {
             page = 1
             state = .loaded
         } catch {
+            if error.isCancelled { return } // the screen closed or refreshed: not a network problem
             state = .failed(error.message)
         }
     }

@@ -104,6 +104,7 @@ final class BookingsModel {
             ])
             state = .loaded(page.items)
         } catch {
+            if error.isCancelled { return } // the screen closed or refreshed: not a network problem
             if case .loaded = state { return } // keep showing what we had
             state = .failed(error.message)
         }

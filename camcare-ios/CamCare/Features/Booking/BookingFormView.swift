@@ -321,6 +321,7 @@ final class BookingFormModel {
             slots = .loaded(free.sorted { $0.start < $1.start })
             if let chosen = selectedSlot, !free.contains(chosen) { selectedSlot = nil }
         } catch {
+            if error.isCancelled { return } // the screen closed or refreshed: not a network problem
             if wanted == day { slots = .failed(error.message) }
         }
     }

@@ -193,6 +193,7 @@ struct BookingDetailView: View {
                                                                 query: [URLQueryItem(name: "lang", value: Format.apiLanguage)])
             update(fresh)
         } catch {
+            if error.isCancelled { return } // the screen closed or refreshed: not a network problem
             self.error = error.message
         }
 
@@ -202,6 +203,7 @@ struct BookingDetailView: View {
         } catch where error.status == 404 {
             quotation = nil // no quotation yet
         } catch {
+            if error.isCancelled { return } // the screen closed or refreshed: not a network problem
             self.error = error.message
         }
     }

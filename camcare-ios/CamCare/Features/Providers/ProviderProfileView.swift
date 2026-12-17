@@ -98,6 +98,7 @@ struct ProviderProfileView: View {
                 "api/v1/providers/\(providerId.uuidString)", query: [URLQueryItem(name: "lang", value: Format.apiLanguage)])
             state = .loaded(profile)
         } catch {
+            if error.isCancelled { return } // the screen closed or refreshed: not a network problem
             state = .failed(error.message)
         }
     }

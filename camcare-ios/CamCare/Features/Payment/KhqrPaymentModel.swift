@@ -45,6 +45,7 @@ final class KhqrPaymentModel {
             let payment: KhqrPayment = try await APIClient.shared.post("api/v1/bookings/\(bookingId.uuidString)/payments/khqr")
             apply(payment)
         } catch {
+            if error.isCancelled { return } // the screen closed or refreshed: not a network problem
             phase = .failed(error.message)
         }
     }
@@ -78,6 +79,7 @@ final class KhqrPaymentModel {
         } catch where error.code == APIError.offline.code {
             connectionNote = String(localized: "No connection. We'll keep checking. If you've paid, your payment is safe.")
         } catch {
+            if error.isCancelled { return } // the screen closed or refreshed: not a network problem
             connectionNote = error.message
         }
     }

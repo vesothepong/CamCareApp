@@ -7,6 +7,10 @@ struct ContentView: View {
     @Environment(SessionStore.self) private var session
     @Environment(\.scenePhase) private var scenePhase
 
+    private var myId: UUID? {
+        if case .signedIn(let me) = session.state { me.id } else { nil }
+    }
+
     var body: some View {
         TabView(selection: $tab) {
             NavigationStack { HomeView() }
@@ -28,13 +32,19 @@ struct ContentView: View {
         }
         .tint(Palette.primary)
         .environment(chat)
+        // Runs again if the profile changes from the saved one (an offline start) to the real one.
+        .task(id: myId) {
+            if let myId { chat.start(myId: myId) }
+        }
         .task {
-            if case .signedIn(let me) = session.state { chat.start(myId: me.id) }
+            await session.reloadProfileIfNeeded()
             await session.syncLanguage()
         }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
-            case .active: chat.resume()
+            case .active:
+                chat.resume()
+                Task { await session.reloadProfileIfNeeded() }
             case .background: chat.pause()
             default: break
             }

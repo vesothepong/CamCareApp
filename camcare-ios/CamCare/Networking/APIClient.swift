@@ -10,6 +10,11 @@ struct APIError: Error, LocalizedError, Equatable {
 
     static let offline = APIError(status: 0, code: "network.offline", message: String(localized: "Can't reach CamCare. Check your internet connection and try again."))
     static let unreadable = APIError(status: 0, code: "network.unreadable", message: String(localized: "CamCare sent an answer the app could not read. Please update the app."))
+    static let cancelled = APIError(status: 0, code: "request.cancelled", message: String(localized: "The request was stopped. Try again."))
+
+    /// The request was stopped by the app (a screen closed, or a pull-to-refresh replaced it), not by the network.
+    /// Screens ignore it instead of showing "Can't reach CamCare".
+    var isCancelled: Bool { code == Self.cancelled.code }
 }
 
 /// Talks to the CamCare backend. Every screen goes through here, so errors and dates are handled one way.
@@ -102,6 +107,10 @@ final class APIClient {
         let response: URLResponse
         do {
             (data, response) = try await session.data(for: request)
+        } catch is CancellationError {
+            throw .cancelled
+        } catch let error as URLError where error.code == .cancelled {
+            throw .cancelled
         } catch {
             throw .offline
         }
