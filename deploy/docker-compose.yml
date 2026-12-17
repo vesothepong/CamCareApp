@@ -1,0 +1,127 @@
+# CamCare on one server: PostgreSQL, the API, the website and Caddy (HTTPS), plus a nightly database backup.
+# Run from this folder:  docker compose up -d --build      (see README.md for the first setup)
+name: camcare-prod
+
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: camcare
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      # The schema loads only into an empty database (the first start).
+      - ../camcare-backend/db/camcare-schema.sql:/docker-entrypoint-initdb.d/001-schema.sql:ro
+      - ../camcare-backend/db/migrations/002_auth.sql:/docker-entrypoint-initdb.d/002-auth.sql:ro
+      - ../camcare-backend/db/migrations/003_marketplace.sql:/docker-entrypoint-initdb.d/003-marketplace.sql:ro
+      - ../camcare-backend/db/migrations/004_customer_profiles.sql:/docker-entrypoint-initdb.d/004-customer-profiles.sql:ro
+      - ../camcare-backend/db/migrations/005_khqr_payments.sql:/docker-entrypoint-initdb.d/005-khqr-payments.sql:ro
+      - ../camcare-backend/db/migrations/006_quotation_cards.sql:/docker-entrypoint-initdb.d/006-quotation-cards.sql:ro
+      - dbdata:/var/lib/postgresql/data
+    # No ports: only the API (and the backup job) can reach the database, on the private network.
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d camcare"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: ../camcare-backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__Default: Host=db;Database=camcare;Username=postgres;Password=${POSTGRES_PASSWORD}
+      Auth__Jwt__SigningKey: ${JWT_SIGNING_KEY:?Set JWT_SIGNING_KEY in .env}
+      Auth__OtpHmacKey: ${OTP_HMAC_KEY:?Set OTP_HMAC_KEY in .env}
+      DataProtection__KeysPath: /keys
+      Seed__AdminEmail: ${SEED_ADMIN_EMAIL:-}
+      Seed__AdminPassword: ${SEED_ADMIN_PASSWORD:-}
+      Api__AllowedOrigins__0: https://${CAMCARE_HOST:?Set CAMCARE_HOST in .env}
+      # Only Caddy's X-Forwarded-For is believed (it has a fixed address below), so rate limits count real visitors.
+      Api__TrustedProxies__0: 172.30.0.10
+      Payments__Khqr__BakongAccountId: ${BAKONG_ACCOUNT_ID:?Set BAKONG_ACCOUNT_ID in .env}
+      Payments__Bakong__Token: ${BAKONG_TOKEN:?Set BAKONG_TOKEN in .env}
+      Storage__S3__Endpoint: ${R2_ENDPOINT:?Set R2_ENDPOINT in .env}
+      Storage__S3__Bucket: ${R2_BUCKET:?Set R2_BUCKET in .env}
+      Storage__S3__AccessKeyId: ${R2_ACCESS_KEY_ID:?Set R2_ACCESS_KEY_ID in .env}
+      Storage__S3__SecretAccessKey: ${R2_SECRET_ACCESS_KEY:?Set R2_SECRET_ACCESS_KEY in .env}
+      Sms__Provider: ${SMS_PROVIDER:-}
+      Sms__ApiKey: ${SMS_API_KEY:-}
+      Sms__ApiSecret: ${SMS_API_SECRET:-}
+      Sms__SenderId: ${SMS_SENDER_ID:-CamCare}
+    volumes:
+      - apikeys:/keys
+    networks:
+      internal: {}
+      edge: {}
+
+  web:
+    # Builds the website and serves it with Caddy, which also does HTTPS and passes /api and /hubs to the API.
+    build:
+      context: ..
+      dockerfile: deploy/web.Dockerfile
+    restart: unless-stopped
+    depends_on: [api]
+    environment:
+      CAMCARE_HOST: ${CAMCARE_HOST}
+      ACME_EMAIL: ${ACME_EMAIL:?Set ACME_EMAIL in .env (Let's Encrypt writes here about certificates)}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - caddydata:/data
+      - caddyconfig:/config
+    networks:
+      edge:
+        ipv4_address: 172.30.0.10
+
+  backup:
+    # Every night at 02:30 Phnom Penh time: a compressed copy of the database, the last 14 kept. See README.md to restore.
+    image: postgres:16
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGUSER: postgres
+      PGDATABASE: camcare
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      TZ: Asia/Phnom_Penh
+    volumes:
+      - ./backups:/backups
+    networks: [internal]
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while true; do
+          next=$$(( ($$(date -d '02:30' +%s) - $$(date +%s) + 86400) % 86400 ))
+          sleep $$next
+          file=/backups/camcare-$$(date +%Y-%m-%d).dump
+          if pg_dump --format=custom --file="$$file.part" && mv "$$file.part" "$$file"; then
+            echo "backup written: $$file"
+            ls -1t /backups/camcare-*.dump | tail -n +15 | xargs -r rm --
+          else
+            echo "BACKUP FAILED" >&2
+          fi
+          sleep 60
+        done
+
+networks:
+  internal:
+    internal: true   # no internet from here: the database is never exposed
+  edge:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+
+volumes:
+  dbdata:
+  apikeys:
+  caddydata:
+  caddyconfig:
