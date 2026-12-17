@@ -11,7 +11,7 @@ struct PrimaryButtonStyle: ButtonStyle {
             .font(Fonts.app(15, .semibold, relativeTo: .headline))
             .frame(maxWidth: .infinity, minHeight: Metrics.controlHeight)
             .padding(.horizontal, 20)
-            .foregroundStyle(isEnabled ? Color.white : Color(hex: 0x6B7280))
+            .foregroundStyle(isEnabled ? Palette.onPrimary : Palette.disabledText)
             .background(isEnabled ? Palette.primary : Palette.disabled, in: .rect(cornerRadius: Metrics.controlRadius))
             .opacity(configuration.isPressed ? 0.85 : 1)
     }
@@ -26,7 +26,7 @@ struct SecondaryButtonStyle: ButtonStyle {
             .padding(.horizontal, 20)
             .foregroundStyle(Palette.primaryDark)
             .background(Palette.surface, in: .rect(cornerRadius: Metrics.controlRadius))
-            .overlay(RoundedRectangle(cornerRadius: Metrics.controlRadius).stroke(Color(hex: 0xC9D8FF), lineWidth: 1.5))
+            .overlay(RoundedRectangle(cornerRadius: Metrics.controlRadius).stroke(Palette.primaryBorder, lineWidth: 1.5))
             .opacity(configuration.isPressed ? 0.85 : 1)
     }
 }
@@ -39,12 +39,13 @@ extension ButtonStyle where Self == SecondaryButtonStyle {
     static var secondary: SecondaryButtonStyle { SecondaryButtonStyle() }
 }
 
-/// White card with the soft blue shadow.
+/// A card: white with a soft blue shadow in light mode, a raised surface with a hairline in dark mode.
 struct CardModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .background(Palette.surface, in: .rect(cornerRadius: Metrics.cardRadius))
-            .shadow(color: Color(red: 40 / 255, green: 70 / 255, blue: 140 / 255).opacity(0.08), radius: 9, y: 4)
+            .overlay(RoundedRectangle(cornerRadius: Metrics.cardRadius).stroke(Palette.cardStroke, lineWidth: 1))
+            .shadow(color: Palette.cardShadow, radius: 9, y: 4)
     }
 }
 
@@ -106,7 +107,7 @@ struct StatusPill: View {
 
     private var foreground: Color {
         switch kind {
-        case .active: .white
+        case .active: Palette.onPrimary
         case .waiting: Palette.warning
         case .progress: Palette.primaryDark
         case .done: Palette.success
@@ -201,7 +202,7 @@ struct VerifiedBadge: View {
     var body: some View {
         Image(systemName: "checkmark")
             .font(.system(size: 9, weight: .bold))
-            .foregroundStyle(.white)
+            .foregroundStyle(Palette.onPrimary)
             .frame(width: 18, height: 18)
             .background(Palette.primary, in: .circle)
             .accessibilityLabel("Verified")
@@ -216,7 +217,7 @@ struct RatingLine: View {
         HStack(spacing: 4) {
             Image(systemName: count == 0 ? "sparkles" : "star.fill")
                 .font(.system(size: 12))
-                .foregroundStyle(count == 0 ? Palette.primary : Color(hex: 0xE8A300))
+                .foregroundStyle(count == 0 ? Palette.primary : Palette.star)
                 .accessibilityHidden(true)
             Text(Format.rating(average, count: count)).font(Fonts.label).foregroundStyle(Palette.ink)
         }
@@ -236,7 +237,7 @@ struct Chip: View {
                 .font(Fonts.label)
                 .padding(.horizontal, 16)
                 .frame(minHeight: 44)
-                .foregroundStyle(on ? Color.white : Palette.ink)
+                .foregroundStyle(on ? Palette.onPrimary : Palette.ink)
                 .background(on ? Palette.primary : Palette.surface, in: .capsule)
                 .overlay(Capsule().stroke(on ? Palette.primary : Palette.border, lineWidth: 1.5))
         }
