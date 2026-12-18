@@ -21,22 +21,35 @@ struct CamCareApp: App {
 }
 
 /// Shows sign-in or the app, depending on whether someone is signed in.
+/// Starts with the intro animation, which stays until the saved sign-in has been checked.
 struct RootView: View {
     @Environment(SessionStore.self) private var session
+    @State private var showSplash = true
 
     var body: some View {
         @Bindable var session = session
-        Group {
-            switch session.state {
-            case .checking:
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity).background(Palette.page)
-            case .signedOut:
-                SignInFlow()
-            case .signedIn:
-                ContentView()
-                    .fullScreenCover(isPresented: $session.needsName) { NameView() }
+        ZStack {
+            Group {
+                switch session.state {
+                case .checking:
+                    Palette.page.ignoresSafeArea()
+                case .signedOut:
+                    SignInFlow()
+                case .signedIn:
+                    ContentView()
+                        .fullScreenCover(isPresented: $session.needsName) { NameView() }
+                }
+            }
+            .animation(.default, value: session.state)
+
+            if showSplash {
+                SplashView(isReady: session.state != .checking) {
+                    withAnimation(.easeOut(duration: 0.35)) { showSplash = false }
+                }
+                .transition(.opacity.combined(with: .scale(scale: 1.06)))
+                .zIndex(1)
             }
         }
-        .animation(.default, value: session.state)
+        .statusBarHidden(showSplash)
     }
 }
