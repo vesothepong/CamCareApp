@@ -33,8 +33,9 @@ final class SessionStore {
 
     private(set) var state: State = .checking
 
-    /// True right after a new account was created, so the app asks for the customer's name once.
-    var needsName = false
+    /// True when the signed-in account has no phone number yet: the app asks for it before anything else,
+    /// because providers need it to reach the customer about a job.
+    var needsPhone = false
 
     private let api: APIClient
     private var tokens: SessionTokens?
@@ -101,43 +102,68 @@ final class SessionStore {
     private func signIn(_ me: Me) {
         state = .signedIn(me)
         profileIsSaved = false
+        needsPhone = (me.phone ?? "").isEmpty
         if let data = try? JSONCoding.encoder.encode(me) {
             Keychain.save(data, for: Self.meKey)
         }
     }
 
-    // MARK: Signing in with a phone number
+    // MARK: Signing in with email and password
 
-    /// Sends a 6-digit code by SMS (in development, it is printed in the 'docker compose' window).
-    func requestCode(phone: String) async throws(APIError) {
-        struct Body: Encodable { let phone: String }
-        let _: CodeSent = try await api.post("api/v1/auth/otp/request", body: Body(phone: phone), signedIn: false)
+    /// Signs in with email and password.
+    func signIn(email: String, password: String) async throws(APIError) {
+        struct Body: Encodable { let email: String; let password: String }
+        let answer: TokenAnswer = try await api.post("api/v1/auth/login", body: Body(email: email, password: password), signedIn: false)
+        try await finishSignIn(answer)
     }
 
-    /// Checks the code. Returns true if this phone number has just become a new CamCare account.
-    @discardableResult
-    func verify(phone: String, code: String) async throws(APIError) -> Bool {
-        struct Body: Encodable { let phone: String; let code: String }
-        let answer: TokenAnswer = try await api.post("api/v1/auth/otp/verify", body: Body(phone: phone, code: code), signedIn: false)
+    /// Creates a customer account and signs in. The phone number is required so providers can call about a job.
+    func register(name: String, email: String, phone: String, password: String) async throws(APIError) {
+        struct Body: Encodable { let email: String; let password: String; let displayName: String; let phone: String; let language: String }
+        let body = Body(email: email, password: password, displayName: name, phone: phone, language: AppLanguage.current.code)
+        let answer: TokenAnswer = try await api.post("api/v1/auth/register", body: body, signedIn: false)
+        try await finishSignIn(answer)
+    }
+
+    /// Emails a 6-digit code to reset the password (in development it is written to the 'docker compose' log).
+    /// The answer is the same whether or not the email has an account.
+    func requestPasswordReset(email: String) async throws(APIError) {
+        struct Body: Encodable { let email: String }
+        let _: CodeSent = try await api.post("api/v1/auth/password/forgot", body: Body(email: email), signedIn: false)
+    }
+
+    /// Sets a new password with the emailed code, and signs in.
+    func resetPassword(email: String, code: String, newPassword: String) async throws(APIError) {
+        struct Body: Encodable { let email: String; let code: String; let newPassword: String }
+        let answer: TokenAnswer = try await api.post("api/v1/auth/password/reset",
+                                                     body: Body(email: email, code: code, newPassword: newPassword), signedIn: false)
+        try await finishSignIn(answer)
+    }
+
+    private func finishSignIn(_ answer: TokenAnswer) async throws(APIError) {
         store(answer.tokens)
         let me: Me = try await api.get("api/v1/me")
 
-        // This app is for customers. Providers and admins use the web platform.
+        // This app is for customers. Admins use the web platform.
         guard me.roles.contains("customer") else {
             await signOut()
-            throw APIError(status: 403, code: "app.customers_only", message: String(localized: "This app is for customers. Providers and admins sign in on the CamCare website."))
+            throw APIError(status: 403, code: "app.customers_only", message: String(localized: "This app is for customers. Admins sign in on the CamCare website."))
         }
 
-        needsName = answer.isNewUser ?? false
         signIn(me)
-        return needsName
     }
 
-    /// Saves the name a new customer chose.
+    /// Saves a new name.
     func saveName(_ name: String) async throws(APIError) {
         struct Body: Encodable { let displayName: String }
         let me: Me = try await api.patch("api/v1/me", body: Body(displayName: name))
-        needsName = false
+        signIn(me)
+    }
+
+    /// Saves the phone number providers use to reach this customer.
+    func savePhone(_ phone: String) async throws(APIError) {
+        struct Body: Encodable { let phone: String }
+        let me: Me = try await api.patch("api/v1/me", body: Body(phone: phone))
         signIn(me)
     }
 
@@ -171,7 +197,7 @@ final class SessionStore {
 
     private func endLocally() {
         tokens = nil
-        needsName = false
+        needsPhone = false
         refreshing?.cancel()
         refreshing = nil
         Keychain.delete(Self.keychainKey)
@@ -221,12 +247,12 @@ final class SessionStore {
     }
 }
 
-/// POST /auth/otp/request answers 202 with how long the code lasts.
+/// POST /auth/password/forgot answers 202 with how long the code lasts.
 private struct CodeSent: Decodable {
     let expiresInSeconds: Int
 }
 
-/// POST /auth/otp/verify and /auth/refresh.
+/// POST /auth/login, /auth/register, /auth/password/reset and /auth/refresh.
 private struct TokenAnswer: Decodable {
     let accessToken: String
     let expiresInSeconds: Int

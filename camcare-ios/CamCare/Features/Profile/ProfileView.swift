@@ -4,6 +4,7 @@ import SwiftUI
 struct ProfileView: View {
     @Environment(SessionStore.self) private var session
     @State private var editingName = false
+    @State private var editingPhone = false
     @State private var confirmSignOut = false
     @State private var signingOut = false
 
@@ -16,6 +17,9 @@ struct ProfileView: View {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(me.displayName.isEmpty ? String(localized: "No name yet") : me.displayName)
                                 .font(Fonts.title).foregroundStyle(Palette.ink)
+                            if let email = me.email {
+                                Text(email).font(Fonts.body).foregroundStyle(Palette.muted).lineLimit(1)
+                            }
                             if let phone = me.phone {
                                 Text(phone).font(Fonts.body).foregroundStyle(Palette.muted)
                             }
@@ -28,6 +32,12 @@ struct ProfileView: View {
                         editingName = true
                     } label: {
                         row(icon: "pencil", title: "Change your name")
+                    }
+
+                    Button {
+                        editingPhone = true
+                    } label: {
+                        row(icon: "phone", title: "Change your phone number")
                     }
                 }
             }
@@ -79,6 +89,7 @@ struct ProfileView: View {
         .background(Palette.page)
         .navigationTitle("Profile")
         .sheet(isPresented: $editingName) { EditNameView() }
+        .sheet(isPresented: $editingPhone) { EditPhoneView() }
         .confirmationDialog("Sign out of CamCare?", isPresented: $confirmSignOut, titleVisibility: .visible) {
             Button("Sign out", role: .destructive) {
                 Task {
@@ -88,7 +99,7 @@ struct ProfileView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Your bookings stay safe. Sign in again with your phone number.")
+            Text("Your bookings stay safe. Sign in again with your email and password.")
         }
     }
 
@@ -153,6 +164,59 @@ private struct EditNameView: View {
         defer { saving = false }
         do throws(APIError) {
             try await session.saveName(trimmed)
+            dismiss()
+        } catch {
+            self.error = error.message
+        }
+    }
+}
+
+/// Changing the phone number providers call.
+private struct EditPhoneView: View {
+    @Environment(SessionStore.self) private var session
+    @Environment(\.dismiss) private var dismiss
+    @State private var phone = ""
+    @State private var error: String?
+    @State private var saving = false
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 20) {
+                PhoneField(text: $phone, note: "Providers call this number about your bookings.")
+                if let error {
+                    Text(error).font(Fonts.app(12, .medium, relativeTo: .caption)).foregroundStyle(Palette.danger)
+                }
+                Button {
+                    Task { await save() }
+                } label: {
+                    if saving { ProgressView().tint(.white) } else { Text("Save") }
+                }
+                .buttonStyle(.primary)
+                .disabled(PhoneInput.normalized(phone) == nil || saving)
+                Spacer()
+            }
+            .padding(Metrics.screenPadding)
+            .background(Palette.page)
+            .navigationTitle("Your phone number")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            }
+            .onAppear {
+                if case .signedIn(let me) = session.state, let current = me.phone {
+                    phone = current.hasPrefix("+855") ? "0" + current.dropFirst(4) : current
+                }
+            }
+        }
+        .presentationDetents([.medium])
+    }
+
+    private func save() async {
+        guard let normalized = PhoneInput.normalized(phone) else { return }
+        saving = true
+        defer { saving = false }
+        do throws(APIError) {
+            try await session.savePhone(normalized)
             dismiss()
         } catch {
             self.error = error.message

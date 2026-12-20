@@ -279,9 +279,6 @@
         }
       }
     },
-    "+855" : {
-      "shouldTranslate" : false
-    },
     "000000" : {
       "shouldTranslate" : false
     },
@@ -431,6 +428,16 @@
         }
       }
     },
+    "Add your phone number" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បញ្ចូលលេខទូរស័ព្ទរបស់អ្នក"
+          }
+        }
+      }
+    },
     "Address" : {
       "localizations" : {
         "km" : {
@@ -487,6 +494,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ជំហានទាំងអស់រួចរាល់"
+          }
+        }
+      }
+    },
+    "Already have an account?" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មានគណនីរួចហើយ?"
           }
         }
       }
@@ -589,6 +606,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ស្នើសុំតម្លៃថ្មីពីអ្នកផ្តល់សេវាមែនទេ?"
+          }
+        }
+      }
+    },
+    "At least 8 characters. Don't use your name or email." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "យ៉ាងតិច 8 តួអក្សរ។ កុំប្រើឈ្មោះ ឬអ៊ីមែលរបស់អ្នក។"
           }
         }
       }
@@ -700,6 +727,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ដោយបន្ត អ្នកយល់ព្រមនឹងលក្ខខណ្ឌ និងគោលការណ៍ឯកជនភាពរបស់ CamCare។"
+          }
+        }
+      }
+    },
+    "By creating an account you agree to CamCare's terms and privacy policy." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ការបង្កើតគណនីមានន័យថាអ្នកយល់ព្រមលើលក្ខខណ្ឌ និងគោលការណ៍ឯកជនភាពរបស់ CamCare។"
           }
         }
       }
@@ -820,7 +857,18 @@
         }
       }
     },
+    "Change email" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ប្តូរអ៊ីមែល"
+          }
+        }
+      }
+    },
     "Change number" : {
+      "extractionState" : "stale",
       "localizations" : {
         "km" : {
           "stringUnit" : {
@@ -836,6 +884,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ប្តូរឈ្មោះរបស់អ្នក"
+          }
+        }
+      }
+    },
+    "Change your phone number" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ប្តូរលេខទូរស័ព្ទរបស់អ្នក"
           }
         }
       }
@@ -984,6 +1042,7 @@
       }
     },
     "Continue" : {
+      "extractionState" : "stale",
       "localizations" : {
         "km" : {
           "stringUnit" : {
@@ -993,12 +1052,53 @@
         }
       }
     },
+    "Continue with email" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បន្តជាមួយអ៊ីមែល"
+          }
+        }
+      }
+    },
     "Continue with phone number" : {
+      "extractionState" : "stale",
       "localizations" : {
         "km" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "បន្តដោយប្រើលេខទូរស័ព្ទ"
+          }
+        }
+      }
+    },
+    "Create account" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បង្កើតគណនី"
+          }
+        }
+      }
+    },
+    "Create an account" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បង្កើតគណនី"
+          }
+        }
+      }
+    },
+    "Create your account" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បង្កើតគណនីរបស់អ្នក"
           }
         }
       }
@@ -1127,7 +1227,18 @@
         }
       }
     },
+    "Email" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ៊ីមែល"
+          }
+        }
+      }
+    },
     "Enter a Cambodian mobile number, for example 012 345 678." : {
+      "extractionState" : "stale",
       "localizations" : {
         "km" : {
           "stringUnit" : {
@@ -1138,11 +1249,22 @@
       }
     },
     "Enter the code" : {
+      "extractionState" : "stale",
       "localizations" : {
         "km" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "បញ្ចូលលេខកូដ"
+          }
+        }
+      }
+    },
+    "Enter your account's email. We'll send you a 6-digit code to set a new password." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បញ្ចូលអ៊ីមែលនៃគណនីរបស់អ្នក។ យើងនឹងផ្ញើលេខកូដ 6 ខ្ទង់ដើម្បីកំណត់ពាក្យសម្ងាត់ថ្មី។"
           }
         }
       }
@@ -1289,6 +1411,16 @@
         }
       }
     },
+    "Forgot password?" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ភ្លេចពាក្យសម្ងាត់?"
+          }
+        }
+      }
+    },
     "From %@" : {
       "localizations" : {
         "km" : {
@@ -1381,6 +1513,16 @@
         }
       }
     },
+    "Hide password" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "លាក់ពាក្យសម្ងាត់"
+          }
+        }
+      }
+    },
     "Home" : {
       "localizations" : {
         "km" : {
@@ -1424,6 +1566,16 @@
         }
       }
     },
+    "If %@ has a CamCare account, we sent it a 6-digit code. It works for 15 minutes. Check your spam folder if it doesn't arrive." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បើ %@ មានគណនី CamCare យើងបានផ្ញើលេខកូដ 6 ខ្ទង់ទៅវា។ វាប្រើបាន 15 នាទី។ បើមិនទទួលបាន សូមពិនិត្យថត Spam។"
+          }
+        }
+      }
+    },
     "Individual provider" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -1451,6 +1603,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ត្រួតពិនិត្យជាមុន បន្ទាប់មកផ្ញើសម្រង់តម្លៃ"
+          }
+        }
+      }
+    },
+    "It takes a minute. You can book a provider right after." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ចំណាយពេលតែមួយនាទី។ អ្នកអាចកក់អ្នកផ្តល់សេវាភ្លាមៗបន្ទាប់ពីនោះ។"
           }
         }
       }
@@ -1539,6 +1701,7 @@
       }
     },
     "Later" : {
+      "extractionState" : "stale",
       "localizations" : {
         "km" : {
           "stringUnit" : {
@@ -1648,6 +1811,16 @@
         }
       }
     },
+    "New password" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ពាក្យសម្ងាត់ថ្មី"
+          }
+        }
+      }
+    },
     "New price asked" : {
       "localizations" : {
         "km" : {
@@ -1674,6 +1847,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "មានអ្នកផ្តល់សេវាថ្មីចូលរួមរៀងរាល់សប្តាហ៍។ ទាញចុះក្រោម ដើម្បីពិនិត្យម្តងទៀត។"
+          }
+        }
+      }
+    },
+    "New to CamCare?" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ថ្មីនៅ CamCare?"
           }
         }
       }
@@ -1979,6 +2162,16 @@
         }
       }
     },
+    "Password" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ពាក្យសម្ងាត់"
+          }
+        }
+      }
+    },
     "Past" : {
       "localizations" : {
         "km" : {
@@ -2176,6 +2369,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "អ្នកផ្តល់សេវា"
+          }
+        }
+      }
+    },
+    "Providers call this number about your booking." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកផ្តល់សេវានឹងហៅលេខនេះអំពីការកក់របស់អ្នក។"
+          }
+        }
+      }
+    },
+    "Providers call this number about your bookings." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកផ្តល់សេវានឹងហៅលេខនេះអំពីការកក់របស់អ្នក។"
+          }
+        }
+      }
+    },
+    "Providers call this number about your bookings. Only the provider of a booking can see it." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកផ្តល់សេវានឹងហៅលេខនេះអំពីការកក់របស់អ្នក។ មានតែអ្នកផ្តល់សេវានៃការកក់ប៉ុណ្ណោះដែលអាចមើលឃើញ។"
           }
         }
       }
@@ -2467,6 +2690,16 @@
         }
       }
     },
+    "Reset your password" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "កំណត់ពាក្យសម្ងាត់ឡើងវិញ"
+          }
+        }
+      }
+    },
     "Review the quotation below: accept it, ask for a new price, or decline." : {
       "localizations" : {
         "km" : {
@@ -2637,6 +2870,16 @@
         }
       }
     },
+    "Set new password" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "កំណត់ពាក្យសម្ងាត់ថ្មី"
+          }
+        }
+      }
+    },
     "Show" : {
       "localizations" : {
         "km" : {
@@ -2647,12 +2890,32 @@
         }
       }
     },
+    "Show password" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បង្ហាញពាក្យសម្ងាត់"
+          }
+        }
+      }
+    },
     "Show results" : {
       "localizations" : {
         "km" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "បង្ហាញលទ្ធផល"
+          }
+        }
+      }
+    },
+    "Sign in" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ចូលគណនី"
           }
         }
       }
@@ -2913,7 +3176,18 @@
         }
       }
     },
+    "This app is for customers. Admins sign in on the CamCare website." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "កម្មវិធីនេះសម្រាប់អតិថិជន។ អ្នកគ្រប់គ្រងចូលគណនីនៅលើគេហទំព័រ CamCare។"
+          }
+        }
+      }
+    },
     "This app is for customers. Providers and admins sign in on the CamCare website." : {
+      "extractionState" : "stale",
       "localizations" : {
         "km" : {
           "stringUnit" : {
@@ -3185,6 +3459,7 @@
       }
     },
     "We sent a 6-digit code to %@." : {
+      "extractionState" : "stale",
       "localizations" : {
         "km" : {
           "stringUnit" : {
@@ -3195,11 +3470,22 @@
       }
     },
     "We'll send you a 6-digit code by SMS." : {
+      "extractionState" : "stale",
       "localizations" : {
         "km" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "យើងនឹងផ្ញើលេខកូដ ៦ ខ្ទង់ទៅអ្នកតាម SMS។"
+          }
+        }
+      }
+    },
+    "Welcome back. Use the email and password of your CamCare account." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "សូមស្វាគមន៍ការត្រឡប់មកវិញ។ សូមប្រើអ៊ីមែល និងពាក្យសម្ងាត់នៃគណនី CamCare របស់អ្នក។"
           }
         }
       }
@@ -3215,6 +3501,7 @@
       }
     },
     "Welcome to CamCare!" : {
+      "extractionState" : "stale",
       "localizations" : {
         "km" : {
           "stringUnit" : {
@@ -3236,6 +3523,7 @@
       }
     },
     "What should providers call you?" : {
+      "extractionState" : "stale",
       "localizations" : {
         "km" : {
           "stringUnit" : {
@@ -3306,6 +3594,9 @@
         }
       }
     },
+    "you@gmail.com" : {
+
+    },
     "Your booking is confirmed. The provider has been told." : {
       "localizations" : {
         "km" : {
@@ -3326,7 +3617,18 @@
         }
       }
     },
+    "Your bookings stay safe. Sign in again with your email and password." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ការកក់របស់អ្នកនៅតែមានសុវត្ថិភាព។ សូមចូលម្តងទៀតដោយប្រើអ៊ីមែល និងពាក្យសម្ងាត់។"
+          }
+        }
+      }
+    },
     "Your bookings stay safe. Sign in again with your phone number." : {
+      "extractionState" : "stale",
       "localizations" : {
         "km" : {
           "stringUnit" : {

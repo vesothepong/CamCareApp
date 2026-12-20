@@ -37,7 +37,7 @@ struct RootView: View {
                     SignInFlow()
                 case .signedIn:
                     ContentView()
-                        .fullScreenCover(isPresented: $session.needsName) { NameView() }
+                        .fullScreenCover(isPresented: $session.needsPhone) { PhoneRequiredView() }
                 }
             }
             .animation(.default, value: session.state)
