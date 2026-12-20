@@ -110,6 +110,7 @@ namespace CamCare.Infrastructure
             var payments = new MemPayments(market);
             services.AddSingleton<IPaymentRepository>(payments);
             services.AddSingleton<CamCare.Application.Features.Marketplace.IEarningsSource>(new MemEarnings(market, payments));
+            services.AddSingleton<CamCare.Application.Features.Reviews.IReviewStore>(new MemReviews(market, users));
             services.AddSingleton<CamCare.Application.Features.Admin.IAdminQueries>(new MemAdminQueries(market, users));
             services.AddSingleton<CamCare.Infrastructure.Payments.SimulatedKhqrGateway>();
             services.AddSingleton<IKhqrGateway>(sp => sp.GetRequiredService<CamCare.Infrastructure.Payments.SimulatedKhqrGateway>());
@@ -233,6 +234,56 @@ namespace CamCare.Infrastructure
                 .Select(x => new CamCare.Application.Features.Marketplace.EarningLine(x.Booking.Id, x.Booking.Code, x.Booking.Status,
                     x.Booking.Total ?? x.Line.Amount + (x.Booking.CommissionAmount ?? 0m), x.Booking.CommissionAmount ?? 0m, x.Line.Amount, x.Line.Currency, x.Line.CreatedAt))
                 .ToList());
+    }
+
+    /// <summary>
+    /// Reviews in memory, with the database's rules: one per booking, only of a completed booking by its customer
+    /// (the trigger), and the provider's rating average and count refreshed after each one (the other trigger).
+    /// </summary>
+    internal sealed class MemReviews(MemMarket market, MemUsers users) : CamCare.Application.Features.Reviews.IReviewStore
+    {
+        private readonly List<(Guid Id, CamCare.Application.Features.Reviews.NewReview Review)> _all = [];
+
+        public Task<CamCare.Application.Features.Reviews.MyReview?> FindForBookingAsync(Guid bookingId, CancellationToken ct) =>
+            Task.FromResult(_all.Where(r => r.Review.BookingId == bookingId)
+                .Select(r => new CamCare.Application.Features.Reviews.MyReview(r.Review.Rating, r.Review.Comment, r.Review.CreatedAt)).FirstOrDefault());
+
+        public Task<bool> AddAsync(CamCare.Application.Features.Reviews.NewReview review, CancellationToken ct)
+        {
+            var booking = market.Bookings.FirstOrDefault(b => b.Id == review.BookingId);
+            if (booking is null || booking.Status != BookingStatus.Completed || booking.CustomerId != review.CustomerId || booking.ProviderId != review.ProviderId)
+            {
+                throw new InvalidOperationException("only the customer of a completed booking can review it");
+            }
+
+            if (_all.Any(r => r.Review.BookingId == review.BookingId))
+            {
+                return Task.FromResult(false);
+            }
+
+            _all.Add((Guid.NewGuid(), review));
+            var mine = _all.Where(r => r.Review.ProviderId == review.ProviderId).ToList();
+            var provider = market.Providers.All.First(p => p.Id == review.ProviderId);
+            typeof(ProviderApplication).GetProperty(nameof(ProviderApplication.RatingCount))!.SetValue(provider, mine.Count);
+            typeof(ProviderApplication).GetProperty(nameof(ProviderApplication.RatingAvg))!.SetValue(provider, Math.Round((decimal)mine.Average(r => r.Review.Rating), 2));
+            return Task.FromResult(true);
+        }
+
+        public Task<(IReadOnlyList<CamCare.Application.Features.Reviews.ReviewRecord> Items, int Total)> ListForProviderAsync(Guid providerId, int skip, int take, CancellationToken ct)
+        {
+            var mine = _all.Where(r => r.Review.ProviderId == providerId).OrderByDescending(r => r.Review.CreatedAt).ThenBy(r => r.Id).ToList();
+            var items = mine.Skip(skip).Take(take).Select(r =>
+            {
+                var booking = market.Bookings.First(b => b.Id == r.Review.BookingId);
+                var service = market.Services.FirstOrDefault(s => s.Id == booking.ServiceId);
+                var name = users.All.FirstOrDefault(u => u.Id == r.Review.CustomerId)?.DisplayName;
+                return new CamCare.Application.Features.Reviews.ReviewRecord(r.Id, name, r.Review.Rating, r.Review.Comment, service?.TitleEn, service?.TitleKm, r.Review.CreatedAt);
+            }).ToList();
+            return Task.FromResult<(IReadOnlyList<CamCare.Application.Features.Reviews.ReviewRecord>, int)>((items, mine.Count));
+        }
+
+        public Task<int> CountCompletedJobsAsync(Guid providerId, CancellationToken ct) =>
+            Task.FromResult(market.Bookings.Count(b => b.ProviderId == providerId && b.Status == BookingStatus.Completed));
     }
 
     /// <summary>The admin console's queries over the in-memory stores, matching the SQL version's rules.</summary>

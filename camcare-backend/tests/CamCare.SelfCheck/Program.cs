@@ -249,6 +249,7 @@ MarketplaceChecks.Run(Check, Throws, now);
 AuthChecks.Run(Check);
 PaymentChecks.Run(Check, Throws, now);
 EarningsChecks.Run(Check);
+ReviewChecks.Run(Check, now);
 StorageChecks.Run(Check);
 
 Console.WriteLine();

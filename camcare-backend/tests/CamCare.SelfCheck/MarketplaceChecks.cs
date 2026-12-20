@@ -38,7 +38,7 @@ internal static class MarketplaceChecks
         CategoryAdminHandler Categories(ICurrentUser u) => new(u, m, m, m);
         ProviderServicesHandler Services(ICurrentUser u) => new(u, m, m, m);
         ScheduleHandler Schedule(ICurrentUser u) => new(u, m, m, m, clock);
-        DiscoveryHandler Discovery() => new(m, m.Providers, m, m, m, clock);
+        DiscoveryHandler Discovery() => new(m, m.Providers, m, m, m, new MemReviewStore(m), clock);
         RequestBookingHandler Request(ICurrentUser u) => new(u, m, m, m, m, m, clock);
         // The chat parts (Phase 8.4 to 8.6) share these stand-ins with the booking steps, so quotation cards land in the same chats.
         var chats = new MemChats(m);
@@ -146,6 +146,30 @@ internal static class MarketplaceChecks
         check("the held time disappears from the free times", () => Slots(clean.Id, tuesday).All(s => s.Start != nine.Start));
         check("the times next to it stay free (08:00 and 10:00)", () =>
             Slots(clean.Id, tuesday).Count(s => s.Start == Local(tuesday, 8, 0, 60).Start || s.Start == Local(tuesday, 10, 0, 60).Start) == 2);
+        IReadOnlyList<SlotStateView> DaySlots(Guid serviceId, DateOnly day) => Discovery().GetDaySlotsAsync(serviceId, day, ct).Result.Value!;
+        check("with taken times, Tuesday still lists all 17 times", () => DaySlots(clean.Id, tuesday).Count == 17);
+        check("the held hour marks 08:30, 09:00 and 09:30 as taken, the other 14 free", () =>
+        {
+            var day = DaySlots(clean.Id, tuesday);
+            var taken = day.Where(s => !s.Available).Select(s => CambodiaTime.ToLocal(s.Start).ToString("HH:mm")).ToList();
+            return taken.SequenceEqual(["08:30", "09:00", "09:30"]) && day.Count(s => s.Available) == 14;
+        });
+        check("time off is left out instead of shown as taken", () =>
+        {
+            var off = Schedule(Provider(provider)).AddTimeOffAsync(Local(tuesday, 15, 0, 120).Start, Local(tuesday, 15, 0, 120).End, "Dentist", ct).Result.Value!;
+            var day = DaySlots(clean.Id, tuesday);
+            Schedule(Provider(provider)).RemoveTimeOffAsync(off.Id, ct).Wait();
+            return day.Count == 13 && day.Count(s => !s.Available) == 3; // 15:00-17:00 off removes 14:30, 15:00, 15:30, 16:00
+        });
+        var week7 = Discovery().GetDaysAsync(clean.Id, monday, 7, ct).Result.Value!;
+        check("the day picker gets 7 days: today 11 of 11, Tuesday 14 of 17, Sunday closed", () =>
+            week7.Count == 7 && week7[0] is { Free: 11, Total: 11 } && week7[1] is { Free: 14, Total: 17 } && week7[6] is { Free: 0, Total: 0 } && week7[6].Date.DayOfWeek == DayOfWeek.Sunday);
+        check("the day picker refuses 0 or more than 31 days", () =>
+            Discovery().GetDaysAsync(clean.Id, monday, 0, ct).Result.Failure?.Code == "availability.days"
+            && Discovery().GetDaysAsync(clean.Id, monday, 32, ct).Result.Failure?.Code == "availability.days");
+        check("a service that does not exist gives not-found for days and taken times", () =>
+            Discovery().GetDaysAsync(Guid.NewGuid(), monday, 7, ct).Result.Failure?.Kind == ErrorKind.NotFound
+            && Discovery().GetDaySlotsAsync(Guid.NewGuid(), tuesday, ct).Result.Failure?.Kind == ErrorKind.NotFound);
         check("a new request for the held time is refused", () =>
             Request(Customer(stranger)).HandleAsync(Book(clean.Id, nine), ct).Result.Failure?.Code == "booking.slot_unavailable");
         check("the rival request for the same time can only be declined now", () =>
@@ -560,4 +584,43 @@ internal sealed class MemBookingLabels(MemMarket market) : IBookingLabelSource
                 market.Services.FirstOrDefault(s => s.Id == b.ServiceId)?.TitleEn ?? "Service",
                 b.CustomerId == viewerId ? market.Providers.All.FirstOrDefault(p => p.Id == b.ProviderId)?.BusinessName ?? "CamCare user" : "Customer",
                 market.Quotations.FirstOrDefault(q => q.BookingId == b.Id)?.Status)));
+}
+
+/// <summary>Reviews in memory with the database's rules (one per booking, completed bookings only), for the self-checks.</summary>
+internal sealed class MemReviewStore(MemMarket market) : CamCare.Application.Features.Reviews.IReviewStore
+{
+    public List<(Guid Id, CamCare.Application.Features.Reviews.NewReview Review)> All { get; } = [];
+
+    public Task<CamCare.Application.Features.Reviews.MyReview?> FindForBookingAsync(Guid bookingId, CancellationToken ct) =>
+        Task.FromResult(All.Where(r => r.Review.BookingId == bookingId)
+            .Select(r => new CamCare.Application.Features.Reviews.MyReview(r.Review.Rating, r.Review.Comment, r.Review.CreatedAt)).FirstOrDefault());
+
+    public Task<bool> AddAsync(CamCare.Application.Features.Reviews.NewReview review, CancellationToken ct)
+    {
+        var booking = market.Bookings.FirstOrDefault(b => b.Id == review.BookingId);
+        if (booking is null || booking.Status != BookingStatus.Completed || booking.CustomerId != review.CustomerId)
+        {
+            throw new InvalidOperationException("only the customer of a completed booking can review it");
+        }
+
+        if (All.Any(r => r.Review.BookingId == review.BookingId))
+        {
+            return Task.FromResult(false);
+        }
+
+        All.Add((Guid.NewGuid(), review));
+        return Task.FromResult(true);
+    }
+
+    public Task<(IReadOnlyList<CamCare.Application.Features.Reviews.ReviewRecord> Items, int Total)> ListForProviderAsync(Guid providerId, int skip, int take, CancellationToken ct)
+    {
+        var mine = All.Where(r => r.Review.ProviderId == providerId).OrderByDescending(r => r.Review.CreatedAt).ToList();
+        IReadOnlyList<CamCare.Application.Features.Reviews.ReviewRecord> items = mine.Skip(skip).Take(take)
+            .Select(r => new CamCare.Application.Features.Reviews.ReviewRecord(r.Id, "Srey Pov Chan", r.Review.Rating, r.Review.Comment, "AC cleaning", "សម្អាតម៉ាស៊ីនត្រជាក់", r.Review.CreatedAt))
+            .ToList();
+        return Task.FromResult((items, mine.Count));
+    }
+
+    public Task<int> CountCompletedJobsAsync(Guid providerId, CancellationToken ct) =>
+        Task.FromResult(market.Bookings.Count(b => b.ProviderId == providerId && b.Status == BookingStatus.Completed));
 }
