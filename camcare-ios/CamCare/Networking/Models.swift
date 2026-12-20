@@ -60,6 +60,41 @@ struct ProviderProfile: Codable, Sendable {
     let verifiedSince: Date?
     let districts: [String]
     let services: [ServiceInfo]
+    /// Jobs finished and confirmed by the customer. Missing from older servers.
+    let completedJobs: Int?
+    /// The newest few reviews; "See all" loads the rest.
+    let recentReviews: [Review]?
+}
+
+/// A review as everyone sees it: the reviewer's short name ("Srey P."), never their phone.
+struct Review: Codable, Identifiable, Hashable, Sendable {
+    let id: UUID
+    let authorName: String
+    let rating: Int
+    let comment: String?
+    let serviceTitle: String
+    let createdAt: Date
+}
+
+/// GET /api/v1/providers/{id}/reviews
+struct ReviewPage: Codable, Sendable {
+    let items: [Review]
+    let total: Int
+    let page: Int
+    let pageSize: Int
+}
+
+/// The customer's own review of one booking.
+struct MyReview: Codable, Hashable, Sendable {
+    let rating: Int
+    let comment: String?
+    let createdAt: Date
+}
+
+/// GET /api/v1/bookings/{id}/review: whether the job can still be rated, and the review if there is one.
+struct BookingReviewState: Codable, Sendable {
+    let canReview: Bool
+    let review: MyReview?
 }
 
 /// One service a provider offers. `title` is already in the language the app asked for.
@@ -94,6 +129,32 @@ enum ProviderSort: String, CaseIterable, Identifiable, Sendable {
 struct Slot: Codable, Hashable, Sendable {
     let start: Date
     let end: Date
+}
+
+/// A time in the provider's hours, free or already taken (GET …/availability?date=…&include=taken).
+/// An older server sends only free times, without `available`: those count as free.
+struct SlotState: Codable, Hashable, Sendable {
+    let start: Date
+    let end: Date
+    let available: Bool
+
+    var slot: Slot { Slot(start: start, end: end) }
+
+    private enum CodingKeys: String, CodingKey { case start, end, available }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        start = try c.decode(Date.self, forKey: .start)
+        end = try c.decode(Date.self, forKey: .end)
+        available = try c.decodeIfPresent(Bool.self, forKey: .available) ?? true
+    }
+}
+
+/// Free and total times on one day (GET …/availability/days). Total 0: closed. Free 0: full.
+struct DayAvailability: Codable, Hashable, Sendable {
+    let date: String
+    let free: Int
+    let total: Int
 }
 
 /// POST /api/v1/bookings answers with the new booking's id and code (CC-1000 and up).

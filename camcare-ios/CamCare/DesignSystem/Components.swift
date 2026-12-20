@@ -182,18 +182,101 @@ struct ComingSoonView: View {
     .background(Palette.page)
 }
 
-/// A round badge with the first letter of a name, until providers can upload photos.
+/// A round badge with the first letter (or the first two initials) of a name, until providers can upload photos.
 struct Avatar: View {
     let name: String
     let size: CGFloat
+    /// 2 shows two initials ("SC" for Sokha Cool Air) when the name has two words.
+    var letters = 1
+    /// Solid blue with white letters, for the one person a screen is about.
+    var filled = false
 
     var body: some View {
-        Text(name.first.map { String($0).uppercased() } ?? "?")
-            .font(Fonts.app(size * 0.4, .semibold, relativeTo: .title))
-            .foregroundStyle(Palette.primaryDark)
+        let text = Self.initials(of: name, letters: letters)
+        Text(verbatim: text)
+            .font(Fonts.app(size * (text.count > 1 ? 0.32 : 0.4), .semibold, relativeTo: .title))
+            .foregroundStyle(filled ? Palette.onPrimary : Palette.primaryDark)
             .frame(width: size, height: size)
-            .background(Palette.primaryTint, in: .circle)
+            .background(filled ? Palette.primary : Palette.primaryTint, in: .circle)
             .accessibilityHidden(true)
+    }
+
+    static func initials(of name: String, letters: Int) -> String {
+        let words = name.split(whereSeparator: { $0 == " " || $0 == "-" }).filter { $0.first?.isLetter == true }
+        if letters >= 2, words.count >= 2, let a = words[0].first, let b = words[1].first {
+            return (String(a) + String(b)).uppercased()
+        }
+        return name.first.map { String($0).uppercased() } ?? "?"
+    }
+}
+
+/// The round white back button of the new screens, which draw their own header.
+struct BackCircleButton: View {
+    @Environment(\.dismiss) private var dismiss
+    var action: (() -> Void)?
+
+    var body: some View {
+        Button {
+            if let action { action() } else { dismiss() }
+        } label: {
+            Image(systemName: "chevron.left")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(Palette.ink)
+                .frame(width: 44, height: 44)
+                .background(Palette.surface, in: .circle)
+                .shadow(color: Palette.cardShadow, radius: 7, y: 3)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Back")
+    }
+}
+
+/// A title with a smaller line under it, next to the round back button.
+struct ScreenHeader: View {
+    let title: String
+    var subtitle: String?
+
+    var body: some View {
+        HStack(spacing: 12) {
+            BackCircleButton()
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(Fonts.app(20, .semibold, relativeTo: .title3)).foregroundStyle(Palette.ink).lineLimit(2)
+                if let subtitle {
+                    Text(subtitle).font(Fonts.app(13, .regular, relativeTo: .subheadline)).foregroundStyle(Palette.muted).lineLimit(2)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .contain)
+    }
+}
+
+/// The lighter blue button of the new screens ("Request visit", "Message").
+struct TintedButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(Fonts.app(15, .semibold, relativeTo: .headline))
+            .frame(minHeight: Metrics.controlHeight)
+            .padding(.horizontal, 18)
+            .foregroundStyle(Palette.primaryDark)
+            .background(Palette.primaryTint, in: .rect(cornerRadius: Metrics.controlRadius))
+            .opacity(configuration.isPressed ? 0.8 : 1)
+    }
+}
+
+extension ButtonStyle where Self == TintedButtonStyle {
+    static var tinted: TintedButtonStyle { TintedButtonStyle() }
+}
+
+/// Keeps the swipe-from-the-edge back gesture working on screens that hide the navigation bar to draw their own header.
+extension UINavigationController: @retroactive UIGestureRecognizerDelegate {
+    override open func viewDidLoad() {
+        super.viewDidLoad()
+        interactivePopGestureRecognizer?.delegate = self
+    }
+
+    public func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        viewControllers.count > 1
     }
 }
 
