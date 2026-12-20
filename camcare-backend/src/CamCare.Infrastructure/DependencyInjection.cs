@@ -7,6 +7,7 @@ using Microsoft.Extensions.Options;
 using Npgsql;
 using CamCare.Application.Abstractions;
 using CamCare.Application.Auth;
+using CamCare.Application.Features.Auth;
 using CamCare.Application.Features.Bookings;
 using CamCare.Application.Features.Marketplace;
 using CamCare.Application.Features.Reviews;
@@ -88,6 +89,7 @@ public static class DependencyInjection
         services.AddScoped<IChatRepository, ChatRepository>();
         services.AddScoped<IEarningsSource, EarningsSource>();
         services.AddScoped<IReviewStore, ReviewStore>();
+        services.AddScoped<IPasswordResetStore, PasswordResetStore>();
         services.AddScoped<CamCare.Application.Features.Admin.IAdminQueries, AdminQueries>();
         services.AddScoped<IBookingLabelSource, BookingLabelSource>();
         services.AddScoped<IAttachmentRepository, AttachmentRepository>();
@@ -156,13 +158,30 @@ public static class DependencyInjection
         services.AddDataProtection().SetApplicationName("CamCare").PersistKeysToFileSystem(new DirectoryInfo(keysPath));
         services.AddSingleton<ITotpSecretProtector, TotpSecretProtector>();
 
+        // Phone codes are only for development tools now (the routes are not mapped elsewhere).
         if (environment.IsDevelopment())
         {
             services.AddSingleton<IOtpSender, LogOtpSender>();
         }
         else if (!services.Any(d => d.ServiceType == typeof(IOtpSender)))
         {
-            throw new InvalidOperationException("No SMS sender is configured. Register an IOtpSender for your SMS provider before running outside Development.");
+            services.AddSingleton<IOtpSender, DisabledOtpSender>();
+        }
+
+        // Password-reset codes go by email: SMTP when Email:SmtpHost and Email:From are set (Gmail now, Brevo later), else the log.
+        var email = configuration.GetSection("Email").Get<EmailOptions>() ?? new EmailOptions();
+        if (email.IsConfigured)
+        {
+            services.AddSingleton(email);
+            services.AddSingleton<IEmailSender, SmtpEmailSender>();
+        }
+        else if (environment.IsDevelopment())
+        {
+            services.AddSingleton<IEmailSender, LogEmailSender>();
+        }
+        else
+        {
+            throw new InvalidOperationException("No email sender is configured. Set Email:SmtpHost, Email:From, Email:Username and Email:Password.");
         }
 
         services.AddHostedService<DatabaseVersionCheck>();

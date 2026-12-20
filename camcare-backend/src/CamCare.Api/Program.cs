@@ -125,7 +125,7 @@ v1.MapCategoryEndpoints();
 v1.MapBookingEndpoints();
 v1.MapMarketplaceEndpoints();
 v1.MapBookingLifecycleEndpoints();
-v1.MapAuthEndpoints();
+v1.MapAuthEndpoints(phoneCodes: app.Environment.IsDevelopment() || app.Configuration.GetValue("Auth:PhoneCodes", false));
 v1.MapProviderAndAdminEndpoints();
 v1.MapAdminConsoleEndpoints();
 v1.MapPaymentEndpoints(app.Environment);

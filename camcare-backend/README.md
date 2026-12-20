@@ -35,6 +35,29 @@ dotnet run --project tools/CamCare.Tryout
 
 It signs in as the admin (and sets up the authenticator the first time), signs up a provider and a customer with one-time codes read from the API log, approves the provider, creates services and hours, books a cleaning, accepts it, and runs a quotation with a revision. Run it again any time; it reuses the same accounts.
 
+## Accounts: email and password
+
+Customers and providers sign up and sign in with **email and password** (8+ characters). The phone number is required
+at sign-up and can be changed on the profile (`PATCH /me` with `phone`); it is not checked with a code.
+
+| Route | What it does |
+|---|---|
+| `POST /auth/register` `{email, password, displayName, phone, language?}` | Creates a customer account and signs in (409 `auth.email_taken` / `auth.phone_taken`) |
+| `POST /auth/login` `{email, password}` | Signs in (admins also send `totpCode`) |
+| `POST /auth/password/forgot` `{email}` | Emails a 6-digit code (15 minutes, once a minute, 5 an hour). Same answer for unknown emails; admins are not reset by email |
+| `POST /auth/password/reset` `{email, code, newPassword}` | Sets the new password, ends every other session, signs in. 5 wrong codes lock the code |
+
+**Email:** without SMTP settings in `.env`, the email is written to the API log (`docker compose logs api | grep "email to"`;
+the code is the last word of the subject). For real email, fill the `SMTP_*` values in `.env` (Gmail app password now, Brevo later).
+
+**Existing database:** add migration 007 without losing data:
+```bash
+docker compose exec -T db psql -U postgres -d camcare -v ON_ERROR_STOP=1 < db/migrations/007_email_accounts.sql
+```
+
+Sign-in with a phone code (below) is now only for development tools and tests: outside Development the routes are not
+mapped unless `Auth:PhoneCodes` is true.
+
 ## Try sign-in (Phase 6)
 
 In Development the one-time code is written to the API log instead of an SMS. In a second terminal:

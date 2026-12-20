@@ -17,8 +17,8 @@ internal sealed class DatabaseVersionCheck(NpgsqlDataSource dataSource) : IHoste
         bool current;
         try
         {
-            // message_quotation_matches comes from the newest migration, 006.
-            await using var command = dataSource.CreateCommand("SELECT to_regproc('message_quotation_matches') IS NOT NULL");
+            // password_resets comes from the newest migration, 007.
+            await using var command = dataSource.CreateCommand("SELECT to_regclass('password_resets') IS NOT NULL");
             current = await command.ExecuteScalarAsync(cancellationToken) is true;
         }
         catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.InvalidPassword)
@@ -28,7 +28,9 @@ internal sealed class DatabaseVersionCheck(NpgsqlDataSource dataSource) : IHoste
 
         if (!current)
         {
-            throw new InvalidOperationException("The database is from an older version of CamCare (migration 006 is missing). " + Reset);
+            throw new InvalidOperationException(
+                "The database is from an older version of CamCare (migration 007 is missing). Add it without losing data: "
+                + "docker compose exec -T db psql -U postgres -d camcare -v ON_ERROR_STOP=1 < db/migrations/007_email_accounts.sql. Or: " + Reset);
         }
     }
 

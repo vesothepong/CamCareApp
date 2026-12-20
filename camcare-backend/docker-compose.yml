@@ -15,6 +15,7 @@ services:
       - ./db/migrations/004_customer_profiles.sql:/docker-entrypoint-initdb.d/004-customer-profiles.sql:ro
       - ./db/migrations/005_khqr_payments.sql:/docker-entrypoint-initdb.d/005-khqr-payments.sql:ro
       - ./db/migrations/006_quotation_cards.sql:/docker-entrypoint-initdb.d/006-quotation-cards.sql:ro
+      - ./db/migrations/007_email_accounts.sql:/docker-entrypoint-initdb.d/007-email-accounts.sql:ro
       - dbdata:/var/lib/postgresql/data
     ports:
       # Only this computer can reach the database (not other devices on the same Wi-Fi).
@@ -47,6 +48,12 @@ services:
       Storage__S3__AccessKeyId: ${R2_ACCESS_KEY_ID:-}
       Storage__S3__SecretAccessKey: ${R2_SECRET_ACCESS_KEY:-}
       Storage__Local__Path: /files
+      # Password-reset codes by email. Empty: the email is written to the API log (development only).
+      Email__SmtpHost: ${SMTP_HOST:-}
+      Email__SmtpPort: ${SMTP_PORT:-587}
+      Email__Username: ${SMTP_USERNAME:-}
+      Email__Password: ${SMTP_PASSWORD:-}
+      Email__From: ${SMTP_FROM:-}
     volumes:
       - apikeys:/keys
       - apifiles:/files

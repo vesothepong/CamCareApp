@@ -1,6 +1,7 @@
 using CamCare.Application.Abstractions;
 using CamCare.Application.Auth;
 using CamCare.Application.Common;
+using CamCare.Domain;
 using CamCare.Domain.Auth;
 
 namespace CamCare.Application.Features.Auth;
@@ -175,7 +176,7 @@ public sealed class LogoutAllHandler(ICurrentUser user, IRefreshTokenRepository 
 
 public sealed record MeView(Guid Id, string DisplayName, string? Phone, string? Email, IReadOnlyList<string> Roles, string Language, bool MfaEnabled);
 
-public sealed record UpdateMeCommand(string? DisplayName, string? Language);
+public sealed record UpdateMeCommand(string? DisplayName, string? Language, string? Phone = null);
 
 /// <summary>A signed-in person changes their own name or language, for example right after their first sign-in.</summary>
 public sealed class UpdateMeHandler(ICurrentUser current, IUserRepository users, IUnitOfWork unitOfWork, IClock clock)
@@ -185,6 +186,21 @@ public sealed class UpdateMeHandler(ICurrentUser current, IUserRepository users,
         if (current.UserId is not { } id || await users.FindByIdAsync(id, cancellationToken) is not { CanSignIn: true } user)
         {
             return Result.Fail<MeView>(ErrorKind.Unauthorized, "auth.required", "Sign in first.");
+        }
+
+        if (command.Phone is not null)
+        {
+            if (!PhoneNumber.TryParse(command.Phone, out var phone))
+            {
+                return Result.Fail<MeView>(ErrorKind.Validation, "phone.invalid", "Enter a valid Cambodian phone number.");
+            }
+
+            if (await users.FindByPhoneAsync(phone.E164, cancellationToken) is { } other && other.Id != user.Id)
+            {
+                return Result.Fail<MeView>(ErrorKind.Conflict, "auth.phone_taken", "This phone number is already used by another account.");
+            }
+
+            user.ChangePhone(phone, clock.UtcNow);
         }
 
         user.UpdateProfile(command.DisplayName, command.Language, clock.UtcNow);

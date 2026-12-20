@@ -38,6 +38,9 @@ public static class ApplicationRegistration
         services.AddScoped<RequestOtpHandler>();
         services.AddScoped<VerifyOtpHandler>();
         services.AddScoped<PasswordLoginHandler>();
+        services.AddScoped<RegisterHandler>();
+        services.AddScoped<ForgotPasswordHandler>();
+        services.AddScoped<ResetPasswordHandler>();
         services.AddScoped<RefreshHandler>();
         services.AddScoped<LogoutHandler>();
         services.AddScoped<LogoutAllHandler>();

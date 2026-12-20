@@ -16,7 +16,13 @@ public sealed record RefreshBody(string? RefreshToken);
 
 public sealed record ConfirmTotpBody(string Code);
 
-public sealed record UpdateMeBody(string? DisplayName, string? Language);
+public sealed record UpdateMeBody(string? DisplayName, string? Language, string? Phone);
+
+public sealed record RegisterBody(string Email, string Password, string DisplayName, string Phone, string? Language);
+
+public sealed record ForgotPasswordBody(string Email);
+
+public sealed record ResetPasswordBody(string Email, string Code, string NewPassword);
 
 /// <summary>RefreshToken is null for the web app, which gets it as an HttpOnly cookie instead.</summary>
 public sealed record TokenResponse(string AccessToken, string TokenType, int ExpiresInSeconds, string? RefreshToken, DateTimeOffset RefreshTokenExpiresAt, bool? IsNewUser)
@@ -27,7 +33,12 @@ public sealed record TokenResponse(string AccessToken, string TokenType, int Exp
 
 public static class AuthEndpoints
 {
-    public static RouteGroupBuilder MapAuthEndpoints(this RouteGroupBuilder v1)
+    /// <param name="v1">The /api/v1 group.</param>
+    /// <param name="phoneCodes">
+    /// Sign-in with a code by SMS. Customers and providers now use email and password, so these routes are only kept for
+    /// development tools and tests (Development, or Auth:PhoneCodes = true).
+    /// </param>
+    public static RouteGroupBuilder MapAuthEndpoints(this RouteGroupBuilder v1, bool phoneCodes = true)
     {
         // Sign-in routes are public, limited to 10 calls a minute per address, and never cached.
         var auth = v1.MapGroup("/auth")
@@ -40,17 +51,28 @@ public static class AuthEndpoints
                 return await next(context);
             });
 
-        auth.MapPost("/otp/request", async (RequestOtpBody body, RequestOtpHandler handler, CancellationToken ct) =>
+        auth.MapPost("/register", async (RegisterBody body, RegisterHandler handler, IClock clock, HttpContext http, CancellationToken ct) =>
         {
-            var result = await handler.HandleAsync(new RequestOtpCommand(body.Phone), ct);
-            return result.IsSuccess ? Results.Accepted(value: result.Value) : result.Failure!.ToProblem();
-        }).WithName("RequestOtp");
+            var result = await handler.HandleAsync(new RegisterCommand(body.Email, body.Password, body.DisplayName, body.Phone, body.Language), ct);
+            return result.IsSuccess ? WebSession.TokenAnswer(http, TokenResponse.From(result.Value!, clock.UtcNow, isNewUser: true)) : result.Failure!.ToProblem();
+        }).WithName("Register");
 
-        auth.MapPost("/otp/verify", async (VerifyOtpBody body, VerifyOtpHandler handler, IClock clock, HttpContext http, CancellationToken ct) =>
+        auth.MapPost("/password/forgot", async (ForgotPasswordBody body, ForgotPasswordHandler handler, CancellationToken ct) =>
         {
-            var result = await handler.HandleAsync(new VerifyOtpCommand(body.Phone, body.Code, body.DisplayName), ct);
-            return result.IsSuccess ? WebSession.TokenAnswer(http, TokenResponse.From(result.Value!.Tokens, clock.UtcNow, result.Value.IsNewUser)) : result.Failure!.ToProblem();
-        }).WithName("VerifyOtp");
+            var result = await handler.HandleAsync(new ForgotPasswordCommand(body.Email), ct);
+            return result.IsSuccess ? Results.Accepted(value: result.Value) : result.Failure!.ToProblem();
+        }).WithName("ForgotPassword");
+
+        auth.MapPost("/password/reset", async (ResetPasswordBody body, ResetPasswordHandler handler, IClock clock, HttpContext http, CancellationToken ct) =>
+        {
+            var result = await handler.HandleAsync(new ResetPasswordCommand(body.Email, body.Code, body.NewPassword), ct);
+            return result.IsSuccess ? WebSession.TokenAnswer(http, TokenResponse.From(result.Value!, clock.UtcNow)) : result.Failure!.ToProblem();
+        }).WithName("ResetPassword");
+
+        if (phoneCodes)
+        {
+            MapPhoneCodes(auth);
+        }
 
         auth.MapPost("/login", async (LoginBody body, PasswordLoginHandler handler, IClock clock, HttpContext http, CancellationToken ct) =>
         {
@@ -102,9 +124,24 @@ public static class AuthEndpoints
         }).WithTags("Authentication").WithName("Me");
 
         v1.MapPatch("/me", async (UpdateMeBody body, UpdateMeHandler handler, CancellationToken ct) =>
-            (await handler.HandleAsync(new UpdateMeCommand(body.DisplayName, body.Language), ct)).ToOk())
+            (await handler.HandleAsync(new UpdateMeCommand(body.DisplayName, body.Language, body.Phone), ct)).ToOk())
             .WithTags("Authentication").WithName("UpdateMe");
 
         return v1;
+    }
+
+    private static void MapPhoneCodes(RouteGroupBuilder auth)
+    {
+        auth.MapPost("/otp/request", async (RequestOtpBody body, RequestOtpHandler handler, CancellationToken ct) =>
+        {
+            var result = await handler.HandleAsync(new RequestOtpCommand(body.Phone), ct);
+            return result.IsSuccess ? Results.Accepted(value: result.Value) : result.Failure!.ToProblem();
+        }).WithName("RequestOtp");
+
+        auth.MapPost("/otp/verify", async (VerifyOtpBody body, VerifyOtpHandler handler, IClock clock, HttpContext http, CancellationToken ct) =>
+        {
+            var result = await handler.HandleAsync(new VerifyOtpCommand(body.Phone, body.Code, body.DisplayName), ct);
+            return result.IsSuccess ? WebSession.TokenAnswer(http, TokenResponse.From(result.Value!.Tokens, clock.UtcNow, result.Value.IsNewUser)) : result.Failure!.ToProblem();
+        }).WithName("VerifyOtp");
     }
 }

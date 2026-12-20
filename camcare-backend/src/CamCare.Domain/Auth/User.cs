@@ -54,6 +54,67 @@ public sealed class User : Entity
         return user;
     }
 
+    /// <summary>
+    /// A customer who signs up with email and password. The phone number is required so providers can call about a job,
+    /// but it is not checked with a code. Providers start the same way and apply on the website.
+    /// </summary>
+    public static User RegisterCustomer(string email, string passwordHash, string displayName, PhoneNumber phone, string? language, DateTimeOffset now)
+    {
+        var user = new User
+        {
+            Email = NormalizeEmail(email),
+            PasswordHash = passwordHash,
+            Phone = phone.E164,
+            DisplayName = CleanName(displayName),
+            Language = language is "en" ? "en" : "km",
+            CreatedAt = now,
+            UpdatedAt = now,
+        };
+        user.AddRole(UserRole.Customer);
+        return user;
+    }
+
+    public const int MaxEmailLength = 254;
+
+    /// <summary>Lower case without spaces around it, as emails are stored; throws when it is clearly not an email address.</summary>
+    public static string NormalizeEmail(string email)
+    {
+        var e = (email ?? string.Empty).Trim().ToLowerInvariant();
+        return IsValidEmail(e) ? e : throw new DomainException("user.email", "Give a valid email address.");
+    }
+
+    /// <summary>Something@something.something, no spaces, at most 254 characters. Whether it exists is not checked.</summary>
+    public static bool IsValidEmail(string email)
+    {
+        var e = (email ?? string.Empty).Trim();
+        if (e.Length is < 6 or > MaxEmailLength || e.Any(char.IsWhiteSpace))
+        {
+            return false;
+        }
+
+        var at = e.IndexOf('@', StringComparison.Ordinal);
+        if (at < 1 || at != e.LastIndexOf('@'))
+        {
+            return false;
+        }
+
+        var domain = e[(at + 1)..];
+        var dot = domain.LastIndexOf('.');
+        return dot > 0 && dot < domain.Length - 2 && !domain.StartsWith('-') && !domain.Contains("..", StringComparison.Ordinal);
+    }
+
+    /// <summary>The person changes the phone number on their profile. It is shown to the provider of their bookings.</summary>
+    public void ChangePhone(PhoneNumber phone, DateTimeOffset now)
+    {
+        if (Phone != phone.E164)
+        {
+            Phone = phone.E164;
+            PhoneVerifiedAt = null;
+        }
+
+        UpdatedAt = now;
+    }
+
     /// <summary>A back-office account that signs in with email and password, then an authenticator code.</summary>
     public static User RegisterAdmin(string email, string passwordHash, string displayName, DateTimeOffset now)
     {
