@@ -1,47 +1,63 @@
 import SwiftUI
 
-/// Home: a greeting, the search box and the service categories, loaded from the backend.
+/// Home: a greeting, the next job, a search for what needs fixing, the services, and the best-rated providers.
 struct HomeView: View {
     @State private var model = HomeModel()
+    @State private var search = ""
+    @FocusState private var searchFocused: Bool
+    @Environment(SessionStore.self) private var session
+    @Environment(TabRouter.self) private var router
+
+    private static let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
+
+    private var query: String { search.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(greeting).font(Fonts.display).foregroundStyle(Palette.ink)
-                    Text("What needs fixing at home today?").font(Fonts.body).foregroundStyle(Palette.muted)
-                }
+            VStack(alignment: .leading, spacing: 14) {
+                header
 
-                if let job = model.nextJob {
+                if query.isEmpty, let job = model.nextJob {
                     NavigationLink {
                         BookingDetailView(booking: job) { updated in model.replace(updated) }
                     } label: {
                         NextJobCard(booking: job)
                     }
                     .buttonStyle(.plain)
+                    .transition(.opacity)
                 }
 
-                searchBox
+                searchField
 
-                Text("Services").font(Fonts.title).foregroundStyle(Palette.ink)
-                content
+                if query.isEmpty {
+                    Text("Services").font(Fonts.app(18, .semibold, relativeTo: .title3)).foregroundStyle(Palette.ink)
+                        .padding(.top, 4)
+                    content
+                    topRated
+                } else {
+                    searchResults
+                }
             }
-            .padding(Metrics.screenPadding)
+            .padding(.horizontal, Metrics.screenPadding)
+            .padding(.top, 8)
+            .padding(.bottom, 24)
             .animation(.snappy, value: model.nextJob?.id)
         }
+        .scrollDismissesKeyboard(.interactively)
         .background(Palette.page)
-        .navigationTitle("CamCare")
-        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .navigationBar)
         .task {
-            // Categories load once; bookings every time Home appears, so the job card is current.
+            // Categories and top providers load once; bookings every time Home appears, so the job card is current.
             async let categories: Void = model.loadIfNeeded()
             async let jobs: Void = model.loadJobs()
-            _ = await (categories, jobs)
+            async let top: Void = model.loadTopRatedIfNeeded()
+            _ = await (categories, jobs, top)
         }
         .refreshable {
             async let categories: Void = model.load()
             async let jobs: Void = model.loadJobs()
-            _ = await (categories, jobs)
+            async let top: Void = model.loadTopRated()
+            _ = await (categories, jobs, top)
         }
         .navigationDestination(for: Route.self) { route in
             switch route {
@@ -51,38 +67,125 @@ struct HomeView: View {
                 ProviderProfileView(providerId: id)
             case .book(let service, let providerName, let districts):
                 BookingFormView(service: service, providerName: providerName, districts: districts)
+            case .reviews(let providerId, let providerName):
+                ReviewsListView(providerId: providerId, providerName: providerName)
             }
         }
     }
 
-    @Environment(SessionStore.self) private var session
+    // MARK: Header
 
-    private static let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
-
-    private var greeting: String {
+    private var firstName: String? {
         if case .signedIn(let me) = session.state, !me.displayName.isEmpty, !me.displayName.hasPrefix("Customer ") {
-            let first = me.displayName.split(separator: " ").first.map(String.init) ?? me.displayName
-            return String(localized: "Hello, \(first)!")
+            return me.displayName.split(separator: " ").first.map(String.init) ?? me.displayName
         }
-
-        return String(localized: "Hello!")
+        return nil
     }
 
-    private var searchBox: some View {
-        NavigationLink(value: Route.providers(categoryId: nil, title: String(localized: "All providers"))) {
-            HStack(spacing: 10) {
-                Image(systemName: "magnifyingglass").foregroundStyle(Palette.muted).accessibilityHidden(true)
-                Text("Find a provider near you").font(Fonts.body).foregroundStyle(Palette.muted)
-                Spacer()
+    private var partOfDay: String {
+        let hour = CambodiaTime.calendar.component(.hour, from: .now)
+        if hour < 12 { return String(localized: "Good morning,") }
+        if hour < 17 { return String(localized: "Good afternoon,") }
+        return String(localized: "Good evening,")
+    }
+
+    private var header: some View {
+        HStack(alignment: .center) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(partOfDay).font(Fonts.app(14, .regular, relativeTo: .subheadline)).foregroundStyle(Palette.muted)
+                Text(firstName ?? String(localized: "Welcome to CamCare"))
+                    .font(Fonts.app(24, .semibold, relativeTo: .largeTitle))
+                    .foregroundStyle(Palette.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
-            .padding(.horizontal, 14)
-            .frame(minHeight: Metrics.controlHeight)
-            .background(Palette.surface, in: .rect(cornerRadius: Metrics.fieldRadius))
-            .overlay(RoundedRectangle(cornerRadius: Metrics.fieldRadius).stroke(Palette.border, lineWidth: 1.5))
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 12)
+            Button {
+                router.tab = .profile
+            } label: {
+                Avatar(name: firstName ?? "?", size: 44)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Your profile")
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Find a provider")
     }
+
+    // MARK: Search
+
+    private var searchField: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass").foregroundStyle(Palette.muted).accessibilityHidden(true)
+            TextField("AC leaking, a broken tap…", text: $search)
+                .font(Fonts.body)
+                .foregroundStyle(Palette.ink)
+                .focused($searchFocused)
+                .submitLabel(.search)
+                .accessibilityLabel("Search for a service")
+            if !search.isEmpty {
+                Button {
+                    search = ""
+                    searchFocused = false
+                } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(Palette.muted)
+                        .frame(width: 44, height: 44)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear search")
+            }
+        }
+        .padding(.leading, 16)
+        .padding(.trailing, search.isEmpty ? 16 : 0)
+        .frame(height: 50)
+        .background(Palette.surface, in: .rect(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(searchFocused ? Palette.primary : Palette.cardStroke, lineWidth: searchFocused ? 1.5 : 1))
+        .shadow(color: Palette.cardShadow, radius: 7, y: 4)
+    }
+
+    @ViewBuilder private var searchResults: some View {
+        let categories: [Category] = if case .loaded(let all) = model.state { all } else { [] }
+        let found = ServiceSearch.matches(query, in: categories)
+        VStack(spacing: 0) {
+            if found.isEmpty {
+                Text("No service matches “\(query)”.")
+                    .font(Fonts.body).foregroundStyle(Palette.muted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(16)
+            }
+            ForEach(found) { category in
+                NavigationLink(value: Route.providers(categoryId: category.id, title: category.name)) {
+                    HStack(spacing: 12) {
+                        ServiceIcon(kind: .init(categoryName: category.name), size: 26)
+                            .frame(width: 40, height: 40)
+                            .background(Palette.primaryTint, in: .rect(cornerRadius: 12))
+                        Text(category.name).font(Fonts.headline).foregroundStyle(Palette.ink)
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.muted)
+                            .accessibilityHidden(true)
+                    }
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 60)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                Divider().padding(.leading, 68)
+            }
+            NavigationLink(value: Route.providers(categoryId: nil, title: String(localized: "All providers"))) {
+                HStack {
+                    Text("See all providers").font(Fonts.label).foregroundStyle(Palette.primaryDark)
+                    Spacer()
+                }
+                .padding(.horizontal, 16)
+                .frame(minHeight: 52)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+        }
+        .card()
+    }
+
+    // MARK: Services
 
     @ViewBuilder private var content: some View {
         switch model.state {
@@ -91,12 +194,13 @@ struct HomeView: View {
                 LazyVGrid(columns: Self.columns, spacing: 12) {
                     ForEach(0..<4, id: \.self) { _ in
                         VStack(alignment: .leading, spacing: 12) {
-                            SkeletonBlock(width: 44, height: 44, radius: 12)
-                            SkeletonBlock(width: 100, height: 16)
+                            SkeletonBlock(width: 48, height: 48, radius: 14)
+                            Spacer(minLength: 0)
+                            SkeletonBlock(width: 100, height: 15)
                             SkeletonBlock(width: 70)
                         }
-                        .frame(maxWidth: .infinity, minHeight: 132, alignment: .topLeading)
-                        .padding(16)
+                        .frame(maxWidth: .infinity, minHeight: 120, alignment: .topLeading)
+                        .padding(14)
                         .card()
                     }
                 }
@@ -118,6 +222,102 @@ struct HomeView: View {
             }
         }
     }
+
+    // MARK: Top rated
+
+    @ViewBuilder private var topRated: some View {
+        if !model.topRated.isEmpty {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Top rated near you").font(Fonts.app(18, .semibold, relativeTo: .title3)).foregroundStyle(Palette.ink)
+                Spacer()
+                NavigationLink(value: Route.providers(categoryId: nil, title: String(localized: "All providers"))) {
+                    Text("See all").font(Fonts.app(14, .medium, relativeTo: .subheadline)).foregroundStyle(Palette.primaryDark)
+                        .frame(minHeight: 44)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.top, 4)
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 12) {
+                    ForEach(model.topRated) { provider in
+                        NavigationLink(value: Route.provider(provider.providerId)) {
+                            TopProviderCard(provider: provider)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.vertical, 10)
+            }
+            .contentMargins(.horizontal, Metrics.screenPadding, for: .scrollContent)
+            .scrollClipDisabled()
+            .padding(.horizontal, -Metrics.screenPadding)
+            .padding(.top, -14)
+        }
+    }
+}
+
+/// A small provider card for the "Top rated near you" row.
+private struct TopProviderCard: View {
+    let provider: ProviderSummary
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Avatar(name: provider.businessName, size: 44, letters: 2)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(provider.businessName).font(Fonts.app(14, .semibold, relativeTo: .subheadline)).foregroundStyle(Palette.ink).lineLimit(1)
+                Text(provider.fromPrice.map { String(localized: "From \(Format.money($0, provider.currency ?? "USD"))") } ?? String(localized: "Price after inspection"))
+                    .font(Fonts.caption).foregroundStyle(Palette.muted).lineLimit(1)
+                if provider.ratingCount > 0 {
+                    HStack(spacing: 4) {
+                        Image(systemName: "star.fill").font(.system(size: 11)).foregroundStyle(Palette.star).accessibilityHidden(true)
+                        Text("\(provider.ratingAvg.formatted(.number.precision(.fractionLength(1)))) (\(provider.ratingCount) reviews)")
+                            .font(Fonts.caption).foregroundStyle(Palette.ink).lineLimit(1)
+                    }
+                } else {
+                    Text("New on CamCare").font(Fonts.caption).foregroundStyle(Palette.muted)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(12)
+        .frame(width: 214, alignment: .leading)
+        .background(Palette.surface, in: .rect(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(Palette.cardStroke, lineWidth: 1))
+        .shadow(color: Palette.cardShadow, radius: 7, y: 4)
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Opens the provider's page")
+    }
+}
+
+/// Finds services from what the customer types: the category name, or everyday words ("leak", "tap", "light").
+enum ServiceSearch {
+    private static let words: [String: [String]] = [
+        "ac": ["ac", "air", "aircon", "cool", "cold", "hot", "leak", "drip", "noise", "ម៉ាស៊ីនត្រជាក់", "ត្រជាក់"],
+        "plumbing": ["tap", "pipe", "leak", "water", "toilet", "sink", "drain", "shower", "pump", "tank", "ទឹក", "បំពង់", "បង្គន់"],
+        "electrical": ["light", "lamp", "bulb", "switch", "socket", "plug", "power", "wire", "fuse", "fan", "electric", "ភ្លើង", "អគ្គិសនី"],
+        "cleaning": ["clean", "dust", "sofa", "mop", "floor", "house", "kitchen", "សម្អាត"],
+    ]
+
+    static func matches(_ query: String, in categories: [Category]) -> [Category] {
+        let q = query.lowercased()
+        let typed = q.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init).filter { $0.count >= 2 }
+        return categories.filter { category in
+            let name = category.name.lowercased()
+            if name.contains(q) { return true }
+            let key: String? = switch ServiceIcon.Kind(categoryName: category.name) {
+            case .airConditioner: "ac"
+            case .plumbing: "plumbing"
+            case .electrical: "electrical"
+            case .cleaning: "cleaning"
+            case .symbol: nil
+            }
+            let known = key.flatMap { words[$0] } ?? []
+            return typed.contains { word in
+                name.split(separator: " ").contains { $0.hasPrefix(word) } || known.contains { $0.hasPrefix(word) || word.hasPrefix($0) }
+            }
+        }
+    }
 }
 
 /// The one bold thing on Home: the booking that needs the customer, or the next job coming up, with its step track.
@@ -125,6 +325,14 @@ private struct NextJobCard: View {
     let booking: Booking
 
     private var journey: BookingJourney? { BookingJourney(booking) }
+
+    /// "Paid. They come at 09:00." reads better than the bare status once the job is paid.
+    private var statusLine: String {
+        if booking.status == .paid, let start = booking.scheduledStart {
+            return String(localized: "Paid. They come at \(CambodiaTime.time(start)).")
+        }
+        return booking.status.label
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -153,14 +361,15 @@ private struct NextJobCard: View {
             }
 
             HStack {
-                Text(booking.status.label).font(Fonts.label)
+                Text(statusLine).font(Fonts.app(14, .medium, relativeTo: .subheadline))
                 Spacer()
                 Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).accessibilityHidden(true)
             }
         }
         .foregroundStyle(Palette.onPrimary)
-        .padding(18)
-        .background(Palette.primary, in: .rect(cornerRadius: Metrics.cardRadius))
+        .padding(.horizontal, 18)
+        .padding(.vertical, 16)
+        .background(Palette.primary, in: .rect(cornerRadius: 22))
         .accessibilityElement(children: .combine)
         .accessibilityHint(Text("Opens the booking"))
     }
@@ -170,15 +379,13 @@ private struct CategoryTile: View {
     let category: Category
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Image(systemName: CategoryIcon.symbol(for: category.name))
-                .font(.system(size: 22, weight: .semibold))
-                .foregroundStyle(Palette.primary)
-                .frame(width: 44, height: 44)
-                .background(Palette.primaryTint, in: .rect(cornerRadius: 12))
-                .accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: 0) {
+            ServiceIcon(kind: .init(categoryName: category.name), size: 32)
+                .frame(width: 48, height: 48)
+                .background(Palette.primaryTint, in: .rect(cornerRadius: 14))
+            Spacer(minLength: 10)
             Text(category.name)
-                .font(Fonts.headline)
+                .font(Fonts.app(15, .semibold, relativeTo: .headline))
                 .foregroundStyle(Palette.ink)
                 .lineLimit(2)
                 .multilineTextAlignment(.leading)
@@ -186,24 +393,10 @@ private struct CategoryTile: View {
                 .font(Fonts.caption)
                 .foregroundStyle(Palette.muted)
         }
-        .frame(maxWidth: .infinity, minHeight: 132, alignment: .topLeading)
-        .padding(16)
+        .frame(maxWidth: .infinity, minHeight: 120, alignment: .topLeading)
+        .padding(14)
         .card()
         .accessibilityElement(children: .combine)
-    }
-}
-
-/// Categories are created by admins, so icons are chosen from words in the name, with a fallback.
-enum CategoryIcon {
-    static func symbol(for name: String) -> String {
-        let n = name.lowercased()
-        if n.hasPrefix("ac ") || n.contains(" ac ") || n.contains("air con") || n.contains("cool") { return "snowflake" }
-        if n.contains("plumb") || n.contains("water") || n.contains("pipe") { return "drop" }
-        if n.contains("electr") { return "bolt" }
-        if n.contains("clean") { return "sparkles" }
-        if n.contains("pest") { return "ant" }
-        if n.contains("paint") { return "paintbrush" }
-        return "wrench.and.screwdriver"
     }
 }
 
@@ -219,6 +412,9 @@ final class HomeModel {
     private(set) var state: State = .loading
     /// Active bookings, for the job card. Empty if they could not load: Home still works without them.
     private(set) var jobs: [Booking] = []
+    /// The best-rated providers across all services. Empty hides the row.
+    private(set) var topRated: [ProviderSummary] = []
+    private var topLoaded = false
     private let api: APIClient
 
     /// The booking to show on Home: one that waits for the customer first, otherwise the soonest one coming up.
@@ -252,11 +448,28 @@ final class HomeModel {
         await load()
     }
 
+    func loadTopRatedIfNeeded() async {
+        if topLoaded { return }
+        await loadTopRated()
+    }
+
+    func loadTopRated() async {
+        if let page: ProviderPage = try? await api.get("api/v1/providers", query: [
+            URLQueryItem(name: "sort", value: ProviderSort.rating.rawValue),
+            URLQueryItem(name: "page", value: "1"),
+            URLQueryItem(name: "pageSize", value: "10"),
+        ]) {
+            topRated = page.items
+            topLoaded = true
+        }
+    }
+
     func load() async {
         if case .loaded = state {} else { state = .loading }
         do throws(APIError) {
             let categories: [Category] = try await api.get("api/v1/categories", query: [URLQueryItem(name: "lang", value: Format.apiLanguage)])
             state = .loaded(categories)
+            CategoryDirectory.store(categories)
         } catch {
             if error.isCancelled { return } // the screen closed or refreshed: not a network problem
             state = .failed(error.message)
@@ -266,6 +479,6 @@ final class HomeModel {
 
 #if DEBUG
 #Preview {
-    NavigationStack { HomeView() }.environment(SessionStore.preview())
+    NavigationStack { HomeView() }.environment(SessionStore.preview()).environment(TabRouter())
 }
 #endif

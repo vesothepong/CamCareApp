@@ -5,4 +5,5 @@ enum Route: Hashable {
     case providers(categoryId: UUID?, title: String)
     case provider(UUID)
     case book(ServiceInfo, providerName: String, districts: [String])
+    case reviews(providerId: UUID, providerName: String)
 }
