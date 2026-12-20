@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Requesting a service: when, where and what's wrong. A fixed-price service needs a time;
+/// Requesting a service: pick a day and a time, where, and a note. A fixed-price service needs a time;
 /// for a quote-based one the time is the customer's preferred visit, and can be left open.
 struct BookingFormView: View {
     let service: ServiceInfo
@@ -8,6 +8,7 @@ struct BookingFormView: View {
     let districts: [String]
 
     @State private var model: BookingFormModel
+    @State private var editingAddress = false
     @AppStorage("lastAddressLine") private var savedAddress = ""
     @AppStorage("lastDistrict") private var savedDistrict = ""
     @Environment(\.dismiss) private var dismiss
@@ -31,20 +32,22 @@ struct BookingFormView: View {
             }
         }
         .background(Palette.page)
-        .navigationTitle(model.created == nil ? (isQuote ? String(localized: "Request a visit") : String(localized: "Book")) : "")
+        .toolbar(.hidden, for: .navigationBar)
         .sensoryFeedback(.success, trigger: model.created != nil)
-        .navigationBarTitleDisplayMode(.inline)
     }
 
     private var isQuote: Bool { service.bookingType == .quoteBased }
 
     private var form: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                summary
-                whenSection
-                whereSection
-                problemSection
+            VStack(alignment: .leading, spacing: 14) {
+                ScreenHeader(
+                    title: isQuote ? String(localized: "Request a visit") : String(localized: "Book \(service.title)"),
+                    subtitle: isQuote ? String(localized: "\(providerName), \(service.title)") : String(localized: "\(providerName), fixed price"))
+                daySection
+                timeSection
+                addressSection
+                noteSection
 
                 if let error = model.error {
                     Text(error)
@@ -61,25 +64,38 @@ struct BookingFormView: View {
                     .font(Fonts.caption)
                     .foregroundStyle(Palette.muted)
             }
-            .padding(Metrics.screenPadding)
+            .padding(.horizontal, Metrics.screenPadding)
+            .padding(.top, 8)
+            .padding(.bottom, 24)
         }
         .scrollDismissesKeyboard(.interactively)
         .bottomActionBar(isPresented: true) {
-            Button {
-                Task { await send() }
-            } label: {
-                if model.sending {
-                    ProgressView().tint(Palette.onPrimary)
-                } else {
-                    Text(isQuote ? String(localized: "Send request") : String(localized: "Request booking"))
+            HStack(spacing: 16) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(whenText).font(Fonts.caption).foregroundStyle(Palette.muted).lineLimit(1)
+                    Text(service.basePrice.map { Format.money($0, service.currency) } ?? String(localized: "Quote first"))
+                        .font(Fonts.app(18, .semibold, relativeTo: .headline)).foregroundStyle(Palette.ink).lineLimit(1)
                 }
+                .fixedSize()
+                .accessibilityElement(children: .combine)
+                Button {
+                    Task { await send() }
+                } label: {
+                    if model.sending {
+                        ProgressView().tint(Palette.onPrimary)
+                    } else {
+                        Text(isQuote ? String(localized: "Send request") : String(localized: "Request booking"))
+                    }
+                }
+                .buttonStyle(.primary)
+                .disabled(!canSend || model.sending)
             }
-            .buttonStyle(.primary)
-            .disabled(!canSend || model.sending)
         }
         .task {
             if model.address.isEmpty { model.address = savedAddress }
             if model.district.isEmpty { model.district = districts.contains(savedDistrict) ? savedDistrict : (districts.first ?? "") }
+            if model.address.isEmpty { editingAddress = true }
+            await model.loadDays()
             await model.loadSlots()
         }
     }
@@ -90,113 +106,173 @@ struct BookingFormView: View {
             && (isQuote || model.selectedSlot != nil)
     }
 
-    // MARK: Sections
-
-    private var summary: some View {
-        HStack(spacing: 14) {
-            Avatar(name: providerName, size: 48)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(service.title).font(Fonts.headline).foregroundStyle(Palette.ink)
-                Text(providerName).font(Fonts.caption).foregroundStyle(Palette.muted)
-            }
-            Spacer()
-            Text(service.basePrice.map { Format.money($0, service.currency) } ?? String(localized: "Quote"))
-                .font(Fonts.app(15, .semibold, relativeTo: .headline))
-                .foregroundStyle(Palette.primaryDark)
+    /// "Sat 19 Dec, 09:00" once a time is picked.
+    private var whenText: String {
+        if let slot = model.selectedSlot {
+            let day = slot.start.formatted(Date.FormatStyle(locale: AppLanguage.current.locale, timeZone: CambodiaTime.zone).weekday(.abbreviated).day().month(.abbreviated))
+            return "\(day), \(CambodiaTime.time(slot.start))"
         }
-        .padding(16)
-        .card()
+        return isQuote ? String(localized: "Any time that suits them") : String(localized: "Pick a time")
     }
 
-    private var whenSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SectionTitle(isQuote ? "Preferred visit time" : "Date and time", note: isQuote ? "Optional" : nil)
+    // MARK: Day
 
+    private var daySection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                SectionTitle(isQuote ? "Preferred day" : "Pick a day", note: isQuote ? "Optional" : nil)
+                Spacer()
+                Text(model.day.formatted(Date.FormatStyle(locale: AppLanguage.current.locale, timeZone: CambodiaTime.zone).month(.wide).year()))
+                    .font(Fonts.app(13, .regular, relativeTo: .subheadline)).foregroundStyle(Palette.muted)
+            }
+            .padding(.top, 6)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(model.days, id: \.self) { day in
-                        DayButton(day: day, selected: CambodiaTime.calendar.isDate(day, inSameDayAs: model.day)) {
+                        DayButton(day: day,
+                                  selected: CambodiaTime.calendar.isDate(day, inSameDayAs: model.day),
+                                  state: model.dayState(day)) {
                             model.day = day
                             Task { await model.loadSlots() }
                         }
                     }
                 }
+                .padding(.vertical, 2)
             }
+            .contentMargins(.horizontal, Metrics.screenPadding, for: .scrollContent)
+            .padding(.horizontal, -Metrics.screenPadding)
+        }
+    }
 
+    // MARK: Time
+
+    private var timeSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionTitle(isQuote ? "Preferred time" : "Pick a time", note: isQuote ? "Optional" : nil)
+                .padding(.top, 6)
             switch model.slots {
             case .loading:
-                ProgressView().frame(maxWidth: .infinity, minHeight: 60)
+                SkeletonGroup {
+                    LazyVGrid(columns: Self.slotColumns, spacing: 8) {
+                        ForEach(0..<8, id: \.self) { _ in SkeletonBlock(height: 44, radius: 12) }
+                    }
+                }
             case .failed(let message):
-                Text(message).font(Fonts.body).foregroundStyle(Palette.danger)
-            case .loaded(let slots) where slots.isEmpty:
-                Text("No free times on this day. Try another day.")
+                ErrorStateView(message: message) { Task { await model.loadSlots() } }.frame(maxWidth: .infinity)
+            case .loaded(let slots) where !slots.contains(where: \.available):
+                Text(slots.isEmpty ? String(localized: "The provider doesn't work on this day. Pick another day.")
+                                   : String(localized: "Every time on this day is taken. Pick another day."))
                     .font(Fonts.body).foregroundStyle(Palette.muted)
-                    .frame(maxWidth: .infinity, minHeight: 60)
+                    .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
             case .loaded(let slots):
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 88), spacing: 8)], spacing: 8) {
-                    ForEach(slots, id: \.self) { slot in
-                        let selected = model.selectedSlot == slot
-                        Button {
-                            model.selectedSlot = selected && isQuote ? nil : slot
-                        } label: {
-                            Text(CambodiaTime.time(slot.start))
-                                .font(Fonts.label)
-                                .frame(maxWidth: .infinity, minHeight: 44)
-                                .foregroundStyle(selected ? Color.white : Palette.ink)
-                                .background(selected ? Palette.primary : Palette.surface, in: .rect(cornerRadius: Metrics.fieldRadius))
-                                .overlay(RoundedRectangle(cornerRadius: Metrics.fieldRadius).stroke(selected ? Palette.primary : Palette.border, lineWidth: 1.5))
+                ForEach(PartOfDay.allCases, id: \.self) { part in
+                    let inPart = slots.filter { PartOfDay(of: $0.start) == part }
+                    if !inPart.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(spacing: 6) {
+                                Circle().fill(Palette.primary).frame(width: 8, height: 8)
+                                Text(part.name).font(Fonts.app(13, .regular, relativeTo: .subheadline)).foregroundStyle(Palette.muted)
+                            }
+                            .accessibilityElement(children: .combine)
+                            .accessibilityAddTraits(.isHeader)
+                            LazyVGrid(columns: Self.slotColumns, spacing: 8) {
+                                ForEach(inPart, id: \.self) { slot in
+                                    SlotButton(slot: slot, selected: model.selectedSlot == slot.slot) {
+                                        let picked = slot.slot
+                                        model.selectedSlot = model.selectedSlot == picked && isQuote ? nil : picked
+                                    }
+                                }
+                            }
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(selected ? .isSelected : [])
                     }
                 }
             }
         }
     }
 
-    private var whereSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SectionTitle("Address")
-            AppTextField(label: "House, street and area", text: $model.address, prompt: "House 12, Street 51")
-                .textContentType(.fullStreetAddress)
-                .focused($focusedField, equals: .address)
-            VStack(alignment: .leading, spacing: 6) {
-                Text("District").font(Fonts.label).foregroundStyle(Palette.ink)
-                Menu {
-                    Picker("District", selection: $model.district) {
-                        ForEach(districts, id: \.self) { Text($0).tag($0) }
+    private static let slotColumns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 4)
+
+    // MARK: Address
+
+    @ViewBuilder private var addressSection: some View {
+        if editingAddress {
+            VStack(alignment: .leading, spacing: 12) {
+                SectionTitle("Address")
+                    .padding(.top, 6)
+                AppTextField(label: "House, street and area", text: $model.address, prompt: "House 12, Street 51")
+                    .textContentType(.fullStreetAddress)
+                    .focused($focusedField, equals: .address)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("District").font(Fonts.label).foregroundStyle(Palette.ink)
+                    Menu {
+                        Picker("District", selection: $model.district) {
+                            ForEach(districts, id: \.self) { Text($0).tag($0) }
+                        }
+                    } label: {
+                        HStack {
+                            Text(model.district.isEmpty ? String(localized: "Choose a district") : model.district)
+                                .font(Fonts.body)
+                                .foregroundStyle(model.district.isEmpty ? Palette.muted : Palette.ink)
+                            Spacer()
+                            Image(systemName: "chevron.up.chevron.down").foregroundStyle(Palette.muted)
+                        }
+                        .padding(.horizontal, 14)
+                        .frame(minHeight: Metrics.controlHeight)
+                        .background(Palette.surface, in: .rect(cornerRadius: Metrics.fieldRadius))
+                        .overlay(RoundedRectangle(cornerRadius: Metrics.fieldRadius).stroke(Palette.border, lineWidth: 1.5))
                     }
-                } label: {
-                    HStack {
-                        Text(model.district.isEmpty ? String(localized: "Choose a district") : model.district)
-                            .font(Fonts.body)
-                            .foregroundStyle(model.district.isEmpty ? Palette.muted : Palette.ink)
-                        Spacer()
-                        Image(systemName: "chevron.up.chevron.down").foregroundStyle(Palette.muted)
-                    }
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: Metrics.controlHeight)
-                    .background(Palette.surface, in: .rect(cornerRadius: Metrics.fieldRadius))
-                    .overlay(RoundedRectangle(cornerRadius: Metrics.fieldRadius).stroke(Palette.border, lineWidth: 1.5))
+                    Text("\(providerName) works in these districts.").font(Fonts.caption).foregroundStyle(Palette.muted)
                 }
-                Text("\(providerName) works in these districts.").font(Fonts.caption).foregroundStyle(Palette.muted)
             }
+        } else {
+            HStack(spacing: 12) {
+                Image(systemName: "mappin.and.ellipse")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(Palette.primaryDark)
+                    .frame(width: 40, height: 40)
+                    .background(Palette.primaryTint, in: .rect(cornerRadius: 12))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(model.district).font(Fonts.app(14, .semibold, relativeTo: .subheadline)).foregroundStyle(Palette.ink)
+                    Text(model.address).font(Fonts.app(13, .regular, relativeTo: .subheadline)).foregroundStyle(Palette.muted).lineLimit(2)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(Text("Address: \(model.address), \(model.district)"))
+                Spacer(minLength: 8)
+                Button("Change") { withAnimation(.snappy) { editingAddress = true } }
+                    .font(Fonts.app(14, .medium, relativeTo: .subheadline))
+                    .foregroundStyle(Palette.primaryDark)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .accessibilityLabel("Change address")
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(Palette.surface, in: .rect(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Palette.cardStroke, lineWidth: 1))
+            .shadow(color: Palette.cardShadow, radius: 7, y: 4)
+            .padding(.top, 4)
         }
     }
 
-    private var problemSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SectionTitle(isQuote ? "What's the problem?" : "Anything the provider should know?", note: "Optional")
-            TextField(isQuote ? "For example: the AC is leaking water and makes a noise." : "For example: please bring a ladder.",
+    // MARK: Note
+
+    private var noteSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionTitle(isQuote ? "What's the problem?" : "Note for the provider", note: "Optional")
+                .padding(.top, 4)
+            TextField(isQuote ? "For example: the AC is leaking water and makes a noise." : "Two split units in the bedrooms. Please bring a ladder.",
                       text: $model.problem, axis: .vertical)
-                .lineLimit(4...8)
-                .font(Fonts.body)
-                .padding(14)
-                .background(Palette.surface, in: .rect(cornerRadius: Metrics.fieldRadius))
-                .overlay(RoundedRectangle(cornerRadius: Metrics.fieldRadius).stroke(Palette.border, lineWidth: 1.5))
+                .lineLimit(3...8)
+                .font(Fonts.app(14, .regular, relativeTo: .body))
+                .padding(12)
+                .background(Palette.surface, in: .rect(cornerRadius: 14))
+                .overlay(RoundedRectangle(cornerRadius: 14).stroke(focusedField == .problem ? Palette.primary : Palette.border, lineWidth: focusedField == .problem ? 1.5 : 1))
                 .focused($focusedField, equals: .problem)
-            Text(verbatim: "\(model.problem.count)/2000").font(Fonts.caption).foregroundStyle(model.problem.count > 2000 ? Palette.danger : Palette.muted)
-                .frame(maxWidth: .infinity, alignment: .trailing)
+                .accessibilityLabel(isQuote ? Text("What's the problem?") : Text("Note for the provider"))
+            if model.problem.count > 1800 {
+                Text(verbatim: "\(model.problem.count)/2000").font(Fonts.caption).foregroundStyle(model.problem.count > 2000 ? Palette.danger : Palette.muted)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
         }
     }
 
@@ -211,6 +287,24 @@ struct BookingFormView: View {
 
 // MARK: - Pieces
 
+/// Morning, afternoon or evening, to group the times like people think of them.
+private enum PartOfDay: CaseIterable {
+    case morning, afternoon, evening
+
+    init(of date: Date) {
+        let hour = CambodiaTime.calendar.component(.hour, from: date)
+        self = hour < 12 ? .morning : (hour < 17 ? .afternoon : .evening)
+    }
+
+    var name: String {
+        switch self {
+        case .morning: String(localized: "Morning")
+        case .afternoon: String(localized: "Afternoon")
+        case .evening: String(localized: "Evening")
+        }
+    }
+}
+
 private struct SectionTitle: View {
     let title: LocalizedStringKey
     let note: LocalizedStringKey?
@@ -221,33 +315,75 @@ private struct SectionTitle: View {
     }
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(title).font(Fonts.headline).foregroundStyle(Palette.ink)
-            if let note { Text(note).font(Fonts.caption).foregroundStyle(Palette.muted) }
+            if let note { Text(note).font(Fonts.app(13, .regular, relativeTo: .subheadline)).foregroundStyle(Palette.muted) }
         }
+        .accessibilityAddTraits(.isHeader)
     }
 }
 
 private struct DayButton: View {
     let day: Date
     let selected: Bool
+    let state: BookingFormModel.DayState
     let action: () -> Void
+
+    private var off: Bool { state != .open }
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 4) {
-                Text(day.formatted(Date.FormatStyle(timeZone: CambodiaTime.zone).weekday(.abbreviated)))
+            VStack(spacing: 0) {
+                Text(day.formatted(Date.FormatStyle(locale: AppLanguage.current.locale, timeZone: CambodiaTime.zone).weekday(.abbreviated)))
                     .font(Fonts.caption)
                 Text(day.formatted(Date.FormatStyle(timeZone: CambodiaTime.zone).day()))
                     .font(Fonts.app(18, .semibold, relativeTo: .headline))
             }
-            .frame(width: 56, height: 64)
-            .foregroundStyle(selected ? Color.white : Palette.ink)
-            .background(selected ? Palette.primary : Palette.surface, in: .rect(cornerRadius: Metrics.fieldRadius))
-            .overlay(RoundedRectangle(cornerRadius: Metrics.fieldRadius).stroke(selected ? Palette.primary : Palette.border, lineWidth: 1.5))
+            .frame(width: 52, height: 64)
+            .foregroundStyle(selected ? Palette.onPrimary : (off ? Palette.disabledText : Palette.ink))
+            .background(selected ? Palette.primary : (off ? Palette.neutralTint : Palette.surface), in: .rect(cornerRadius: 16))
+            .overlay {
+                if !selected && !off { RoundedRectangle(cornerRadius: 16).stroke(Palette.border, lineWidth: 1) }
+            }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(CambodiaTime.day(day))
+        .disabled(off)
+        .accessibilityLabel(accessibilityText)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var accessibilityText: Text {
+        switch state {
+        case .open: Text(CambodiaTime.day(day))
+        case .full: Text("\(CambodiaTime.day(day)), fully booked")
+        case .closed: Text("\(CambodiaTime.day(day)), closed")
+        }
+    }
+}
+
+private struct SlotButton: View {
+    let slot: SlotState
+    let selected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(CambodiaTime.time(slot.start))
+                .font(Fonts.app(14, .medium, relativeTo: .subheadline))
+                .strikethrough(!slot.available)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .foregroundStyle(selected ? Palette.onPrimary : (slot.available ? Palette.ink : Palette.disabledText))
+                .background(selected ? Palette.primary : (slot.available ? Palette.surface : Color.clear), in: .rect(cornerRadius: 12))
+                .overlay {
+                    if !selected {
+                        RoundedRectangle(cornerRadius: 12)
+                            .stroke(Palette.border, style: StrokeStyle(lineWidth: 1, dash: slot.available ? [] : [4, 3]))
+                    }
+                }
+        }
+        .buttonStyle(.plain)
+        .disabled(!slot.available)
+        .accessibilityLabel(slot.available ? Text(CambodiaTime.time(slot.start)) : Text("\(CambodiaTime.time(slot.start)), taken"))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
@@ -293,10 +429,12 @@ private struct BookingSentView: View {
 @MainActor
 @Observable
 final class BookingFormModel {
+    enum DayState { case open, full, closed }
+
     let service: ServiceInfo
     let days: [Date]
     var day: Date
-    var slots: LoadState<[Slot]> = .loading
+    var slots: LoadState<[SlotState]> = .loading
     var selectedSlot: Slot?
     var address = ""
     var district = ""
@@ -304,6 +442,8 @@ final class BookingFormModel {
     private(set) var sending = false
     private(set) var error: String?
     private(set) var created: BookingCreated?
+    /// Free and total times per day ("2026-12-19"). Empty if the server could not say: then every day can be picked.
+    private(set) var dayInfo: [String: DayAvailability] = [:]
     private let api: APIClient
 
     init(service: ServiceInfo, api: APIClient? = nil) {
@@ -316,16 +456,36 @@ final class BookingFormModel {
         day = today
     }
 
+    func dayState(_ day: Date) -> DayState {
+        guard let info = dayInfo[CambodiaTime.apiDate(day)] else { return .open }
+        if info.total == 0 { return .closed }
+        return info.free == 0 ? .full : .open
+    }
+
+    /// Which days are full or closed, then moves to the first day that has a free time.
+    func loadDays() async {
+        guard let first = days.first,
+              let list: [DayAvailability] = try? await api.get(
+                "api/v1/services/\(service.id.uuidString)/availability/days",
+                query: [URLQueryItem(name: "from", value: CambodiaTime.apiDate(first)), URLQueryItem(name: "days", value: String(days.count))])
+        else { return }
+        dayInfo = Dictionary(list.map { ($0.date, $0) }, uniquingKeysWith: { a, _ in a })
+        if dayState(day) != .open, let open = days.first(where: { dayState($0) == .open }) {
+            day = open
+        }
+    }
+
     func loadSlots() async {
         slots = .loading
         let wanted = day
         do throws(APIError) {
-            let free: [Slot] = try await api.get(
+            let all: [SlotState] = try await api.get(
                 "api/v1/services/\(service.id.uuidString)/availability",
-                query: [URLQueryItem(name: "date", value: CambodiaTime.apiDate(wanted))])
+                query: [URLQueryItem(name: "date", value: CambodiaTime.apiDate(wanted)), URLQueryItem(name: "include", value: "taken")])
             guard wanted == day else { return } // the customer picked another day meanwhile
-            slots = .loaded(free.sorted { $0.start < $1.start })
-            if let chosen = selectedSlot, !free.contains(chosen) { selectedSlot = nil }
+            let sorted = all.sorted { $0.start < $1.start }
+            slots = .loaded(sorted)
+            if let chosen = selectedSlot, !sorted.contains(where: { $0.available && $0.slot == chosen }) { selectedSlot = nil }
         } catch {
             if error.isCancelled { return } // the screen closed or refreshed: not a network problem
             if wanted == day { slots = .failed(error.message) }
