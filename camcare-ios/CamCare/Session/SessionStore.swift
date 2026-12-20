@@ -75,19 +75,43 @@ final class SessionStore {
         }
 
         tokens = saved
+
+        // A slow or missing connection must not hold the app on the splash: after a few seconds it opens
+        // with the profile saved last time, and the check below finishes in the background.
+        // The check itself is never cancelled, because a renewal the phone stops waiting for would be lost.
+        let check = Task { await self.checkSavedSession() }
+        let fallback = Task {
+            try? await Task.sleep(for: Self.launchWait)
+            if !Task.isCancelled, self.state == .checking { self.openWithSavedProfile() }
+        }
+        await check.value
+        fallback.cancel()
+    }
+
+    /// How long the splash waits for CamCare before the app opens with the saved profile.
+    private static let launchWait: Duration = .seconds(3)
+
+    private func checkSavedSession() async {
         do throws(APIError) {
             let me: Me = try await api.get("api/v1/me")
+            // Signed out in the meantime (a 401 while checking): don't sign back in.
+            guard tokens != nil else { return }
             signIn(me)
         } catch where error.code == APIError.offline.code || error.isCancelled {
-            // No connection right now: keep the session with the profile saved last time.
-            // The screens show their own "can't reach" message, and reloadProfileIfNeeded() catches up later.
-            let savedMe = Keychain.load(Self.meKey).flatMap { try? JSONCoding.decoder.decode(Me.self, from: $0) }
-            // Signed in before this version saved the profile: show the app with a blank profile until CamCare answers.
-            state = .signedIn(savedMe ?? Me(id: Me.unknownId, displayName: "", phone: nil, email: nil, roles: ["customer"], language: AppLanguage.current.code))
-            profileIsSaved = true
+            // No connection right now: keep the session. The screens show their own "can't reach" message,
+            // and reloadProfileIfNeeded() catches up when the app comes back to the front.
+            if state == .checking { openWithSavedProfile() }
         } catch {
             endLocally()
         }
+    }
+
+    /// Opens the app with the profile saved at the last sign-in, until CamCare answers.
+    private func openWithSavedProfile() {
+        let savedMe = Keychain.load(Self.meKey).flatMap { try? JSONCoding.decoder.decode(Me.self, from: $0) }
+        // Signed in before this version saved the profile: show the app with a blank profile until CamCare answers.
+        state = .signedIn(savedMe ?? Me(id: Me.unknownId, displayName: "", phone: nil, email: nil, roles: ["customer"], language: AppLanguage.current.code))
+        profileIsSaved = true
     }
 
     /// After an offline start: load the real profile once CamCare answers. Called when the app comes to the front.

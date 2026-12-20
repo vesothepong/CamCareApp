@@ -2,8 +2,14 @@ import Foundation
 
 /// Where the app finds the CamCare backend.
 enum AppConfig {
-    /// The Simulator reaches the backend on your Mac as localhost (from `docker compose up`).
+    /// Where a debug build looks first. The Simulator reaches the backend on your Mac as localhost (from `docker compose up`).
+    /// A real iPhone finds the Mac by its Bonjour name on the same Wi-Fi or hotspot, so a changing IP address needs no edit.
+    /// Check the name on the Mac with `scutil --get LocalHostName` (System Settings › General › Sharing).
+    #if targetEnvironment(simulator)
     static let defaultServer = URL(string: "http://localhost:8080/")!
+    #else
+    static let defaultServer = URL(string: "http://Ross-MacBook-Pro.local:8080/")!
+    #endif
 
     /// UserDefaults key for the address typed on the Profile screen (debug builds only).
     static let serverKey = "debug.serverAddress"

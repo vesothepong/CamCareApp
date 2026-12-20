@@ -53,7 +53,7 @@ struct DeveloperServerSection: View {
                     typed = ""
                     result = .note("Back to \(AppConfig.defaultServer.absoluteString).")
                 } label: {
-                    Text(verbatim: "Use localhost (Simulator)")
+                    Text(verbatim: "Use the default (\(AppConfig.defaultServer.host() ?? ""))")
                 }
                 .buttonStyle(.borderless)
                 .font(Fonts.label)
