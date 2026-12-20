@@ -99,6 +99,10 @@ namespace CamCare.Infrastructure
             services.AddSingleton<IOtpRepository, MemOtps>();
             services.AddSingleton<IRefreshTokenRepository, MemTokens>();
             services.AddSingleton<IOtpSender>(sender);
+            var mail = new HarnessEmail();
+            services.AddSingleton(mail);
+            services.AddSingleton<CamCare.Application.Features.Auth.IEmailSender>(mail);
+            services.AddSingleton<CamCare.Application.Features.Auth.IPasswordResetStore, MemResets>();
             services.AddSingleton<IAccessTokenIssuer, HarnessIssuer>();
             services.AddSingleton<ITotpSecretProtector, MemProtector>();
             services.AddSingleton<ISecretHasher>(new SecretHasher(new byte[32]));
@@ -160,6 +164,84 @@ namespace CamCare.Infrastructure
         }
     }
 
+    /// <summary>Keeps the last email per address; the code is the last word of the subject.</summary>
+    internal sealed class HarnessEmail : CamCare.Application.Features.Auth.IEmailSender
+    {
+        private readonly Dictionary<string, (string Subject, string Body)> _mail = new(StringComparer.OrdinalIgnoreCase);
+
+        public int Count { get; private set; }
+
+        public Task SendAsync(string recipient, string subject, string body, CancellationToken cancellationToken)
+        {
+            lock (_mail) { _mail[recipient] = (subject, body); Count++; }
+            return Task.CompletedTask;
+        }
+
+        public string? LastCode(string to)
+        {
+            lock (_mail) { return _mail.TryGetValue(to, out var m) ? m.Subject.Split(' ')[^1] : null; }
+        }
+    }
+
+    internal sealed class MemResets : CamCare.Application.Features.Auth.IPasswordResetStore
+    {
+        private sealed class Row
+        {
+            public Guid Id { get; init; }
+            public Guid UserId { get; init; }
+            public string Hash { get; init; } = "";
+            public DateTimeOffset Expires { get; init; }
+            public DateTimeOffset Created { get; init; }
+            public int Attempts { get; set; }
+            public DateTimeOffset? Consumed { get; set; }
+        }
+
+        private readonly List<Row> _rows = [];
+
+        public Task AddAsync(Guid userId, string codeHash, DateTimeOffset expiresAt, DateTimeOffset now, CancellationToken ct)
+        {
+            lock (_rows) { _rows.Add(new Row { Id = Guid.NewGuid(), UserId = userId, Hash = codeHash, Expires = expiresAt, Created = now }); }
+            return Task.CompletedTask;
+        }
+
+        public Task<CamCare.Application.Features.Auth.ResetCode?> FindOpenAsync(Guid userId, DateTimeOffset now, CancellationToken ct)
+        {
+            lock (_rows)
+            {
+                var r = _rows.Where(x => x.UserId == userId && x.Consumed is null && x.Expires > now && x.Attempts < CamCare.Application.Features.Auth.ResetPasswordHandler.MaxAttempts)
+                    .OrderByDescending(x => x.Created).FirstOrDefault();
+                return Task.FromResult(r is null ? null : new CamCare.Application.Features.Auth.ResetCode(r.Id, r.Hash, r.Attempts, r.Expires));
+            }
+        }
+
+        public Task RecordAttemptAsync(Guid id, CancellationToken ct)
+        {
+            lock (_rows) { _rows.First(x => x.Id == id).Attempts++; }
+            return Task.CompletedTask;
+        }
+
+        public Task<bool> ConsumeAsync(Guid id, DateTimeOffset now, CancellationToken ct)
+        {
+            lock (_rows)
+            {
+                var r = _rows.First(x => x.Id == id);
+                if (r.Consumed is not null) { return Task.FromResult(false); }
+                r.Consumed = now;
+                return Task.FromResult(true);
+            }
+        }
+
+        public Task<int> CountSinceAsync(Guid userId, DateTimeOffset since, CancellationToken ct)
+        {
+            lock (_rows) { return Task.FromResult(_rows.Count(x => x.UserId == userId && x.Created >= since)); }
+        }
+
+        public Task<DateTimeOffset?> LastCreatedAsync(Guid userId, CancellationToken ct)
+        {
+            lock (_rows) { return Task.FromResult(_rows.Where(x => x.UserId == userId).Select(x => (DateTimeOffset?)x.Created).Max()); }
+        }
+    }
+
     /// <summary>Provider applications kept in the market's list, checked against the market's categories.</summary>
     internal sealed class HarnessProviders(MemMarket market) : IProviderApplicationRepository
     {
@@ -212,6 +294,9 @@ namespace CamCare.Infrastructure
                         return;
                     case "otp": // /test/otp/{phone}: the last one-time code sent to that phone
                         await ctx.Response.WriteAsJsonAsync(new { code = ctx.RequestServices.GetRequiredService<HarnessSender>().Last(Uri.UnescapeDataString(seg[2])) });
+                        return;
+                    case "email": // /test/email/{address}: the last code emailed to that address
+                        await ctx.Response.WriteAsJsonAsync(new { code = ctx.RequestServices.GetRequiredService<HarnessEmail>().LastCode(Uri.UnescapeDataString(seg[2])) });
                         return;
                     case "now":
                         break;
