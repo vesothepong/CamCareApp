@@ -13,6 +13,9 @@ struct BookingDetailView: View {
     @State private var pendingDecision: Decision?
     @State private var paying = false
     @State private var chatting = false
+    /// For a finished job: whether it can be rated, and the customer's review once written.
+    @State private var reviewState: BookingReviewState?
+    @State private var rating = false
     /// Counts finished actions, so the phone gives a short success tap each time.
     @State private var successes = 0
 
@@ -36,8 +39,11 @@ struct BookingDetailView: View {
         return latest
     }
 
+    /// A finished job the customer has not rated yet.
+    private var canRate: Bool { booking.status == .completed && reviewState?.canReview == true }
+
     private var hasMainAction: Bool {
-        booking.status == .paymentPending || booking.status == .awaitingConfirmation || pendingQuotation != nil
+        booking.status == .paymentPending || booking.status == .awaitingConfirmation || pendingQuotation != nil || canRate
     }
 
     var body: some View {
@@ -59,6 +65,9 @@ struct BookingDetailView: View {
                         .padding(12)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(Palette.dangerTint, in: .rect(cornerRadius: Metrics.fieldRadius))
+                }
+                if let review = reviewState?.review {
+                    YourReviewCard(review: review)
                 }
                 providerCard
                 if let latest = quotation?.versions.last {
@@ -106,6 +115,11 @@ struct BookingDetailView: View {
             Button("Keep it", role: .cancel) {}
         } message: {
             Text("The provider will be told. Nothing has been charged yet.")
+        }
+        .navigationDestination(isPresented: $rating) {
+            RateJobView(booking: booking) { review in
+                reviewState = BookingReviewState(canReview: false, review: review)
+            }
         }
         .navigationDestination(isPresented: $chatting) {
             ChatView(opener: .booking(booking.id, title: booking.otherPartyName ?? String(localized: "Provider")))
@@ -190,6 +204,13 @@ struct BookingDetailView: View {
         } else if let version = pendingQuotation {
             Button("Accept \(Format.money(version.total, version.currency))") { pendingDecision = .accept }
                 .buttonStyle(.primary)
+        } else if canRate {
+            Button {
+                rating = true
+            } label: {
+                Label("Rate this job", systemImage: "star")
+            }
+            .buttonStyle(.primary)
         }
     }
 
@@ -237,6 +258,10 @@ struct BookingDetailView: View {
         } catch {
             if error.isCancelled { return } // the screen closed or refreshed: not a network problem
             self.error = error.message
+        }
+
+        if booking.status == .completed {
+            reviewState = try? await APIClient.shared.get("api/v1/bookings/\(booking.id.uuidString)/review")
         }
 
         guard isQuote else { return }
@@ -291,6 +316,32 @@ struct BookingDetailView: View {
     private func update(_ fresh: Booking) {
         booking = fresh.keepingLabels(of: booking)
         onChange(booking)
+    }
+}
+
+/// The customer's own review of this job, after they posted it.
+private struct YourReviewCard: View {
+    let review: MyReview
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Your review").font(Fonts.headline).foregroundStyle(Palette.ink)
+            HStack(spacing: 2) {
+                ForEach(1...5, id: \.self) { star in
+                    Image(systemName: star <= review.rating ? "star.fill" : "star")
+                        .font(.system(size: 16))
+                        .foregroundStyle(star <= review.rating ? Palette.star : Palette.border)
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text("\(review.rating) out of 5 stars"))
+            if let comment = review.comment, !comment.isEmpty {
+                Text(comment).font(Fonts.body).foregroundStyle(Palette.ink)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card()
     }
 }
 
