@@ -14,15 +14,42 @@
         }
       }
     },
-    "·" : {
-      "shouldTranslate" : false
-    },
     "· Seen" : {
       "localizations" : {
         "km" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "· បានឃើញ"
+          }
+        }
+      }
+    },
+    "%@ (%lld reviews)" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ (%2$lld មតិ)"
+          }
+        }
+      }
+    },
+    "%@ and %@" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ និង %2$@"
+          }
+        }
+      }
+    },
+    "%@ and %lld more districts" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ និង %2$lld ខណ្ឌទៀត"
           }
         }
       }
@@ -79,6 +106,56 @@
         }
       }
     },
+    "%@, %@" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@, %2$@"
+          }
+        }
+      }
+    },
+    "%@, closed" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ឈប់សម្រាក"
+          }
+        }
+      }
+    },
+    "%@, fixed price" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ តម្លៃថេរ"
+          }
+        }
+      }
+    },
+    "%@, fully booked" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ពេញហើយ"
+          }
+        }
+      }
+    },
+    "%@, taken" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ មានគេកក់ហើយ"
+          }
+        }
+      }
+    },
     "%lld" : {
       "shouldTranslate" : false
     },
@@ -112,12 +189,52 @@
         }
       }
     },
+    "%lld months" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld ខែ"
+          }
+        }
+      }
+    },
+    "%lld out of 5 stars" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld លើ 5 ផ្កាយ"
+          }
+        }
+      }
+    },
     "%lld providers" : {
       "localizations" : {
         "km" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "អ្នកផ្តល់សេវា %lld នាក់"
+          }
+        }
+      }
+    },
+    "%lld reviews" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld មតិ"
+          }
+        }
+      }
+    },
+    "%lld stars" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld ផ្កាយ"
           }
         }
       }
@@ -142,6 +259,16 @@
         }
       }
     },
+    "%lld years" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld ឆ្នាំ"
+          }
+        }
+      }
+    },
     "%lld+ stars" : {
       "localizations" : {
         "km" : {
@@ -158,12 +285,52 @@
     "000000" : {
       "shouldTranslate" : false
     },
+    "1 month" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 ខែ"
+          }
+        }
+      }
+    },
     "1 provider" : {
       "localizations" : {
         "km" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "អ្នកផ្តល់សេវា ១ នាក់"
+          }
+        }
+      }
+    },
+    "1 review" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 មតិ"
+          }
+        }
+      }
+    },
+    "1 star" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 ផ្កាយ"
+          }
+        }
+      }
+    },
+    "1 year" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1 ឆ្នាំ"
           }
         }
       }
@@ -183,6 +350,26 @@
     },
     "99+" : {
       "shouldTranslate" : false
+    },
+    "About %@, fixed price" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ប្រហែល %@ តម្លៃថេរ"
+          }
+        }
+      }
+    },
+    "AC leaking, a broken tap…" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ម៉ាស៊ីនត្រជាក់លេចទឹក ក្បាលរ៉ូប៊ីណេខូច…"
+          }
+        }
+      }
     },
     "Accept %@" : {
       "localizations" : {
@@ -254,12 +441,32 @@
         }
       }
     },
+    "Address: %@, %@" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អាសយដ្ឋាន៖ %1$@, %2$@"
+          }
+        }
+      }
+    },
     "After the quotation" : {
       "localizations" : {
         "km" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "បន្ទាប់ពីសម្រង់តម្លៃ"
+          }
+        }
+      }
+    },
+    "Afternoon" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ពេលរសៀល"
           }
         }
       }
@@ -304,7 +511,18 @@
         }
       }
     },
+    "Any time that suits them" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ពេលណាដែលពួកគេស្រួល"
+          }
+        }
+      }
+    },
     "Anything the provider should know?" : {
+      "extractionState" : "stale",
       "localizations" : {
         "km" : {
           "stringUnit" : {
@@ -335,6 +553,7 @@
       }
     },
     "Ask a question" : {
+      "extractionState" : "stale",
       "localizations" : {
         "km" : {
           "stringUnit" : {
@@ -374,6 +593,16 @@
         }
       }
     },
+    "Back" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ត្រឡប់ក្រោយ"
+          }
+        }
+      }
+    },
     "Best rated" : {
       "localizations" : {
         "km" : {
@@ -394,7 +623,18 @@
         }
       }
     },
+    "Book %@" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "កក់ %@"
+          }
+        }
+      }
+    },
     "Book now" : {
+      "extractionState" : "stale",
       "localizations" : {
         "km" : {
           "stringUnit" : {
@@ -500,6 +740,16 @@
         }
       }
     },
+    "Came on time, cleaned both units and showed me the dirty filter." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មកទាន់ពេល សម្អាតទាំងពីរគ្រឿង ហើយបង្ហាញតម្រងដែលកខ្វក់ឱ្យខ្ញុំមើល។"
+          }
+        }
+      }
+    },
     "Can't reach CamCare. Check your internet connection and try again." : {
       "localizations" : {
         "km" : {
@@ -546,6 +796,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "បានបោះបង់"
+          }
+        }
+      }
+    },
+    "Change" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ប្តូរ"
+          }
+        }
+      }
+    },
+    "Change address" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ប្តូរអាសយដ្ឋាន"
           }
         }
       }
@@ -610,6 +880,16 @@
         }
       }
     },
+    "Clear search" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "សម្អាតការស្វែងរក"
+          }
+        }
+      }
+    },
     "Close" : {
       "localizations" : {
         "km" : {
@@ -663,6 +943,7 @@
       }
     },
     "Company" : {
+      "extractionState" : "stale",
       "localizations" : {
         "km" : {
           "stringUnit" : {
@@ -722,10 +1003,21 @@
         }
       }
     },
+    "Customers can rate a job once it is finished." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អតិថិជនអាចវាយតម្លៃការងារ នៅពេលការងារបានបញ្ចប់។"
+          }
+        }
+      }
+    },
     "Dara" : {
       "shouldTranslate" : false
     },
     "Date and time" : {
+      "extractionState" : "stale",
       "localizations" : {
         "km" : {
           "stringUnit" : {
@@ -805,6 +1097,16 @@
         }
       }
     },
+    "Done and paid. Thanks for using CamCare." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "រួចរាល់ និងបានបង់ប្រាក់។ សូមអរគុណដែលបានប្រើ CamCare។"
+          }
+        }
+      }
+    },
     "Done. Thank you for using CamCare." : {
       "localizations" : {
         "km" : {
@@ -841,6 +1143,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "បញ្ចូលលេខកូដ"
+          }
+        }
+      }
+    },
+    "Evening" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ពេលល្ងាច"
+          }
+        }
+      }
+    },
+    "Every time on this day is taken. Pick another day." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ម៉ោងទាំងអស់នៅថ្ងៃនេះមានគេកក់អស់ហើយ។ សូមជ្រើសថ្ងៃផ្សេង។"
+          }
+        }
+      }
+    },
+    "Excellent" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ល្អណាស់"
           }
         }
       }
@@ -886,6 +1218,7 @@
       }
     },
     "Find a provider near you" : {
+      "extractionState" : "stale",
       "localizations" : {
         "km" : {
           "stringUnit" : {
@@ -901,6 +1234,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ការកក់ដែលបានបញ្ចប់ ឬបោះបង់ នឹងបង្ហាញនៅទីនេះ។"
+          }
+        }
+      }
+    },
+    "Finished on %@" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បានបញ្ចប់នៅ %@"
           }
         }
       }
@@ -926,6 +1269,7 @@
       }
     },
     "For example: please bring a ladder." : {
+      "extractionState" : "stale",
       "localizations" : {
         "km" : {
           "stringUnit" : {
@@ -975,7 +1319,48 @@
         }
       }
     },
+    "Good" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ល្អ"
+          }
+        }
+      }
+    },
+    "Good afternoon," : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ទិវាសួស្តី,"
+          }
+        }
+      }
+    },
+    "Good evening," : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "សាយណ្ហសួស្តី,"
+          }
+        }
+      }
+    },
+    "Good morning," : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អរុណសួស្តី,"
+          }
+        }
+      }
+    },
     "Hello, %@!" : {
+      "extractionState" : "stale",
       "localizations" : {
         "km" : {
           "stringUnit" : {
@@ -986,6 +1371,7 @@
       }
     },
     "Hello!" : {
+      "extractionState" : "stale",
       "localizations" : {
         "km" : {
           "stringUnit" : {
@@ -1018,6 +1404,16 @@
         }
       }
     },
+    "How did %@ do?" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "តើ %@ ធ្វើការបានល្អទេ?"
+          }
+        }
+      }
+    },
     "How to pay" : {
       "localizations" : {
         "km" : {
@@ -1029,6 +1425,7 @@
       }
     },
     "Individual provider" : {
+      "extractionState" : "stale",
       "localizations" : {
         "km" : {
           "stringUnit" : {
@@ -1048,12 +1445,32 @@
         }
       }
     },
+    "Inspection first, then a quotation" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ត្រួតពិនិត្យជាមុន បន្ទាប់មកផ្ញើសម្រង់តម្លៃ"
+          }
+        }
+      }
+    },
     "Job day" : {
       "localizations" : {
         "km" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "ថ្ងៃធ្វើការ"
+          }
+        }
+      }
+    },
+    "job done" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ការងារបានធ្វើរួច"
           }
         }
       }
@@ -1074,6 +1491,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ការងារ៖ %@ នៅម៉ោង %@"
+          }
+        }
+      }
+    },
+    "jobs done" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ការងារបានធ្វើរួច"
           }
         }
       }
@@ -1161,6 +1588,16 @@
         }
       }
     },
+    "Morning" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ពេលព្រឹក"
+          }
+        }
+      }
+    },
     "My bookings" : {
       "localizations" : {
         "km" : {
@@ -1197,6 +1634,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ថ្មី"
+          }
+        }
+      }
+    },
+    "New on CamCare" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ថ្មីនៅលើ CamCare"
           }
         }
       }
@@ -1252,6 +1699,7 @@
       }
     },
     "No free times on this day. Try another day." : {
+      "extractionState" : "stale",
       "localizations" : {
         "km" : {
           "stringUnit" : {
@@ -1301,6 +1749,36 @@
         }
       }
     },
+    "No reviews yet" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មិនទាន់មានមតិនៅឡើយ"
+          }
+        }
+      }
+    },
+    "No reviews yet. Customers can rate a job once it is finished." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មិនទាន់មានមតិនៅឡើយ។ អតិថិជនអាចវាយតម្លៃការងារ នៅពេលការងារបានបញ្ចប់។"
+          }
+        }
+      }
+    },
+    "No service matches “%@”." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "គ្មានសេវាកម្មត្រូវនឹង “%@” ទេ។"
+          }
+        }
+      }
+    },
     "No services listed yet." : {
       "localizations" : {
         "km" : {
@@ -1317,6 +1795,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "មិនទាន់មានសេវាកម្មទេ"
+          }
+        }
+      }
+    },
+    "Not great" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មិនសូវល្អ"
           }
         }
       }
@@ -1341,12 +1829,42 @@
         }
       }
     },
+    "Note for the provider" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "កំណត់សម្គាល់សម្រាប់អ្នកផ្តល់សេវា"
+          }
+        }
+      }
+    },
     "Nothing was charged. Get a new code to pay %@." : {
       "localizations" : {
         "km" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "មិនមានការគិតប្រាក់ទេ។ សូមយកលេខកូដថ្មី ដើម្បីទូទាត់ %@។"
+          }
+        }
+      }
+    },
+    "Okay" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មធ្យម"
+          }
+        }
+      }
+    },
+    "on CamCare" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "នៅលើ CamCare"
           }
         }
       }
@@ -1387,6 +1905,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "បើករូបថតពេញអេក្រង់"
+          }
+        }
+      }
+    },
+    "Opens the provider's page" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បើកទំព័ររបស់អ្នកផ្តល់សេវា"
           }
         }
       }
@@ -1437,6 +1965,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "បានទូទាត់។ អ្នកផ្តល់សេវានឹងមកដល់តាមពេលវេលាដែលបានកក់។"
+          }
+        }
+      }
+    },
+    "Paid. They come at %@." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បានបង់ប្រាក់។ ពួកគេនឹងមកម៉ោង %@។"
           }
         }
       }
@@ -1521,6 +2059,26 @@
         }
       }
     },
+    "Pick a day" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ជ្រើសថ្ងៃ"
+          }
+        }
+      }
+    },
+    "Pick a time" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ជ្រើសម៉ោង"
+          }
+        }
+      }
+    },
     "Please shorten the description to 2000 characters." : {
       "localizations" : {
         "km" : {
@@ -1531,7 +2089,48 @@
         }
       }
     },
+    "Poor" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មិនល្អ"
+          }
+        }
+      }
+    },
+    "Post review" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បង្ហោះមតិ"
+          }
+        }
+      }
+    },
+    "Preferred day" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ថ្ងៃដែលអ្នកចង់បាន"
+          }
+        }
+      }
+    },
+    "Preferred time" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ម៉ោងដែលអ្នកចង់បាន"
+          }
+        }
+      }
+    },
     "Preferred visit time" : {
+      "extractionState" : "stale",
       "localizations" : {
         "km" : {
           "stringUnit" : {
@@ -1642,11 +2241,32 @@
       }
     },
     "Quote" : {
+      "extractionState" : "stale",
       "localizations" : {
         "km" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "សម្រង់តម្លៃ"
+          }
+        }
+      }
+    },
+    "Quote first" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "សម្រង់តម្លៃជាមុន"
+          }
+        }
+      }
+    },
+    "Rate this job" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "វាយតម្លៃការងារនេះ"
           }
         }
       }
@@ -1767,6 +2387,16 @@
         }
       }
     },
+    "Request a visit for %@" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ស្នើសុំឱ្យមកពិនិត្យសម្រាប់ %@"
+          }
+        }
+      }
+    },
     "Request booking" : {
       "localizations" : {
         "km" : {
@@ -1783,6 +2413,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "បានផ្ញើសំណើ"
+          }
+        }
+      }
+    },
+    "Request visit" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ស្នើឱ្យមកពិនិត្យ"
           }
         }
       }
@@ -1837,6 +2477,16 @@
         }
       }
     },
+    "Reviews" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មតិអតិថិជន"
+          }
+        }
+      }
+    },
     "Save" : {
       "localizations" : {
         "km" : {
@@ -1863,6 +2513,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "និយាយសួស្តី"
+          }
+        }
+      }
+    },
+    "Search for a service" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ស្វែងរកសេវាកម្ម"
+          }
+        }
+      }
+    },
+    "See all" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មើលទាំងអស់"
+          }
+        }
+      }
+    },
+    "See all %lld" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មើលទាំង %lld"
+          }
+        }
+      }
+    },
+    "See all providers" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មើលអ្នកផ្តល់សេវាទាំងអស់"
           }
         }
       }
@@ -2043,6 +2733,26 @@
         }
       }
     },
+    "Tap a star to rate" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ចុចលើផ្កាយដើម្បីវាយតម្លៃ"
+          }
+        }
+      }
+    },
+    "Tell others what went well (optional)" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ប្រាប់អ្នកដទៃពីអ្វីដែលល្អ (មិនចាំបាច់)"
+          }
+        }
+      }
+    },
     "The app could not prepare this request." : {
       "localizations" : {
         "km" : {
@@ -2119,6 +2829,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "អ្នកផ្តល់សេវាមិនបានឆ្លើយតបទាន់ពេលទេ។ មិនមានការគិតប្រាក់ទេ។"
+          }
+        }
+      }
+    },
+    "The provider doesn't work on this day. Pick another day." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកផ្តល់សេវាមិនធ្វើការនៅថ្ងៃនេះទេ។ សូមជ្រើសថ្ងៃផ្សេង។"
           }
         }
       }
@@ -2303,6 +3023,16 @@
         }
       }
     },
+    "Top rated near you" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ពេញនិយមបំផុតនៅជិតអ្នក"
+          }
+        }
+      }
+    },
     "Total" : {
       "localizations" : {
         "km" : {
@@ -2339,6 +3069,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "សាកល្បងខណ្ឌផ្សេង ឬការវាយតម្លៃទាបជាងនេះ។"
+          }
+        }
+      }
+    },
+    "Two split units in the bedrooms. Please bring a ladder." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ម៉ាស៊ីនត្រជាក់ពីរគ្រឿងនៅបន្ទប់គេង។ សូមយកជណ្តើរមកផង។"
           }
         }
       }
@@ -2383,7 +3123,18 @@
         }
       }
     },
+    "Verified provider" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកផ្តល់សេវាដែលបានផ្ទៀងផ្ទាត់"
+          }
+        }
+      }
+    },
     "Verified since %@" : {
+      "extractionState" : "stale",
       "localizations" : {
         "km" : {
           "stringUnit" : {
@@ -2453,6 +3204,16 @@
         }
       }
     },
+    "Welcome to CamCare" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "សូមស្វាគមន៍មកកាន់ CamCare"
+          }
+        }
+      }
+    },
     "Welcome to CamCare!" : {
       "localizations" : {
         "km" : {
@@ -2464,6 +3225,7 @@
       }
     },
     "What needs fixing at home today?" : {
+      "extractionState" : "stale",
       "localizations" : {
         "km" : {
           "stringUnit" : {
@@ -2504,6 +3266,7 @@
       }
     },
     "Works in" : {
+      "extractionState" : "stale",
       "localizations" : {
         "km" : {
           "stringUnit" : {
@@ -2573,6 +3336,26 @@
         }
       }
     },
+    "Your first name and review show on %@'s page." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "នាមខ្លួន និងមតិរបស់អ្នកនឹងបង្ហាញនៅលើទំព័ររបស់ %@។"
+          }
+        }
+      }
+    },
+    "Your job" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ការងាររបស់អ្នក"
+          }
+        }
+      }
+    },
     "Your name" : {
       "localizations" : {
         "km" : {
@@ -2613,12 +3396,32 @@
         }
       }
     },
+    "Your profile" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ប្រវត្តិរូបរបស់អ្នក"
+          }
+        }
+      }
+    },
     "Your provider" : {
       "localizations" : {
         "km" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "អ្នកផ្តល់សេវារបស់អ្នក"
+          }
+        }
+      }
+    },
+    "Your review" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មតិរបស់អ្នក"
           }
         }
       }
