@@ -56,6 +56,10 @@ struct SplashView: View {
     @State private var nameShown = false
     @State private var introDone = false
     @State private var showSpinner = false
+    /// A live copy of `isReady`. The intro's task keeps the view as it was when the task started,
+    /// so it must read readiness from state, or a quick sign-in check would never let the splash go.
+    @State private var ready = false
+    @State private var finished = false
 
     private let markSize: CGFloat = 132
 
@@ -85,7 +89,10 @@ struct SplashView: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: "CamCare"))
         .task { await play() }
-        .onChange(of: isReady) { finishIfPossible() }
+        .onChange(of: isReady, initial: true) { _, now in
+            ready = now
+            finishIfPossible()
+        }
     }
 
     private var mark: some View {
@@ -146,11 +153,12 @@ struct SplashView: View {
 
         // Still checking the sign-in after the intro (a slow connection): show that something is happening.
         try? await Task.sleep(for: .seconds(1))
-        if !isReady { withAnimation { showSpinner = true } }
+        if !ready, !finished { withAnimation { showSpinner = true } }
     }
 
     private func finishIfPossible() {
-        guard introDone, isReady else { return }
+        guard introDone, ready, !finished else { return }
+        finished = true
         onFinished()
     }
 }
