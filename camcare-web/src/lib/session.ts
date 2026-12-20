@@ -52,17 +52,26 @@ class Session {
     }
   }
 
-  // Providers (and customers who want to become one) sign in with their phone number.
-  async requestCode(phone: string) {
-    await api<{ expiresInSeconds: number }>('auth/otp/request', { method: 'POST', body: { phone }, auth: false })
-  }
-
-  async verifyCode(phone: string, code: string) {
-    this.keep(await api<Tokens>('auth/otp/verify', { method: 'POST', body: { phone, code }, auth: false }))
+  // Providers (and customers who want to become one) sign in with email and password, as in the iOS app.
+  /** Creates a customer account (the start of becoming a provider) and signs in. The phone number is required. */
+  async register(details: { displayName: string; email: string; phone: string; password: string }) {
+    const language = i18n.language === 'km' ? 'km' : 'en'
+    this.keep(await api<Tokens>('auth/register', { method: 'POST', body: { ...details, language }, auth: false }))
     await this.loadMe()
   }
 
-  /** Admins: email and password, then the authenticator code when the backend asks for it (auth.mfa_required). */
+  /** Emails a 6-digit code to reset the password. The answer is the same whether or not the email has an account. */
+  async requestPasswordReset(email: string) {
+    await api<{ expiresInSeconds: number }>('auth/password/forgot', { method: 'POST', body: { email }, auth: false })
+  }
+
+  /** Sets a new password with the emailed code, and signs in. */
+  async resetPassword(email: string, code: string, newPassword: string) {
+    this.keep(await api<Tokens>('auth/password/reset', { method: 'POST', body: { email, code, newPassword }, auth: false }))
+    await this.loadMe()
+  }
+
+  /** Email and password. Admins also give the authenticator code when the backend asks for it (auth.mfa_required). */
   async signInWithPassword(email: string, password: string, totpCode?: string) {
     this.keep(await api<Tokens>('auth/login', { method: 'POST', body: { email, password, totpCode: totpCode || null }, auth: false }))
     await this.loadMe()
@@ -82,7 +91,7 @@ class Session {
   }
 
   /** Name and preferred language (used for texts we send); the answer replaces the signed-in person's details. */
-  async updateMe(change: { displayName?: string; language?: 'en' | 'km' }) {
+  async updateMe(change: { displayName?: string; language?: 'en' | 'km'; phone?: string }) {
     const me = await api<Me>('me', { method: 'PATCH', body: change })
     this.set({ status: 'signedIn', me })
     return me

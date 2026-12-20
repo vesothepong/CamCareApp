@@ -30,15 +30,15 @@ describe('session', () => {
     expect((me.init.headers as Record<string, string>)['X-CamCare-Client']).toBe('web')
   })
 
-  it('signs in with a phone code and never stores a token in the browser', async () => {
+  it('signs in with email and password and never stores a token in the browser', async () => {
     fakeApi({
       'POST /api/v1/auth/refresh': () => ({ status: 401 }),
-      'POST /api/v1/auth/otp/verify': () => ({ status: 200, body: tokens }),
+      'POST /api/v1/auth/login': () => ({ status: 200, body: tokens }),
       'GET /api/v1/me': () => ({ status: 200, body: sampleMe(['customer', 'provider']) }),
     })
     const session = await freshSession()
     await session.restore()
-    await session.verifyCode('+85512345678', '123456')
+    await session.signInWithPassword('sokha@gmail.com', 'Cool-air-2026')
     expect(session.snapshot().status).toBe('signedIn')
     expect(JSON.stringify({ ...localStorage })).not.toContain('access-1')
     expect(JSON.stringify({ ...sessionStorage })).not.toContain('access-1')
