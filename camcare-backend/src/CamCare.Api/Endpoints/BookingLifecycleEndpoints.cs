@@ -1,5 +1,6 @@
 using CamCare.Api.Infrastructure;
 using CamCare.Application.Features.Bookings;
+using CamCare.Application.Features.Reviews;
 using CamCare.Domain;
 using CamCare.Domain.Auth;
 
@@ -81,6 +82,16 @@ public static class BookingLifecycleEndpoints
 
         bookings.MapPost("/{id:guid}/confirm", async (Guid id, BookingLifecycleHandler handler, CancellationToken ct) =>
             (await handler.ConfirmAsync(id, ct)).ToOk()).RequireAuthorization(Policies.Customer).WithName("ConfirmJob");
+
+        // ---------- Customer: review the finished job ----------
+        bookings.MapGet("/{id:guid}/review", async (Guid id, ReviewHandler handler, CancellationToken ct) =>
+            (await handler.GetForBookingAsync(id, ct)).ToOk()).RequireAuthorization(Policies.Customer).WithName("GetBookingReview");
+
+        bookings.MapPost("/{id:guid}/review", async (Guid id, ReviewRequest body, ReviewHandler handler, CancellationToken ct) =>
+        {
+            var result = await handler.PostAsync(id, body, ct);
+            return result.IsSuccess ? Results.Created($"/api/v1/bookings/{id}/review", result.Value) : result.Failure!.ToProblem();
+        }).RequireAuthorization(Policies.Customer).WithName("ReviewJob");
 
         // ---------- Either side, until payment ----------
         bookings.MapPost("/{id:guid}/cancel", async (Guid id, ReasonBody body, BookingLifecycleHandler handler, CancellationToken ct) =>

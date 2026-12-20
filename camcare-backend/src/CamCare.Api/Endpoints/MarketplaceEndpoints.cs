@@ -1,6 +1,7 @@
 using CamCare.Api.Infrastructure;
 using CamCare.Application.Abstractions;
 using CamCare.Application.Features.Marketplace;
+using CamCare.Application.Features.Reviews;
 using CamCare.Domain;
 using CamCare.Domain.Auth;
 
@@ -34,8 +35,16 @@ public static class MarketplaceEndpoints
         browse.MapGet("/providers/{providerId:guid}", async (Guid providerId, string? lang, DiscoveryHandler handler, CancellationToken ct) =>
             (await handler.GetProfileAsync(providerId, lang ?? "en", ct)).ToOk()).WithName("GetProviderProfile");
 
-        browse.MapGet("/services/{serviceId:guid}/availability", async (Guid serviceId, DateOnly date, DiscoveryHandler handler, CancellationToken ct) =>
-            (await handler.GetAvailabilityAsync(serviceId, date, ct)).ToOk()).WithName("GetAvailability");
+        browse.MapGet("/providers/{providerId:guid}/reviews", async (Guid providerId, int? page, int? pageSize, string? lang, ReviewHandler handler, CancellationToken ct) =>
+            (await handler.ListAsync(providerId, lang ?? "en", page ?? 1, pageSize ?? 20, ct)).ToOk()).WithName("ListProviderReviews");
+
+        browse.MapGet("/services/{serviceId:guid}/availability", async (Guid serviceId, DateOnly date, string? include, DiscoveryHandler handler, CancellationToken ct) =>
+            string.Equals(include, "taken", StringComparison.OrdinalIgnoreCase)
+                ? (await handler.GetDaySlotsAsync(serviceId, date, ct)).ToOk()
+                : (await handler.GetAvailabilityAsync(serviceId, date, ct)).ToOk()).WithName("GetAvailability");
+
+        browse.MapGet("/services/{serviceId:guid}/availability/days", async (Guid serviceId, DateOnly from, int? days, DiscoveryHandler handler, CancellationToken ct) =>
+            (await handler.GetDaysAsync(serviceId, from, days ?? 14, ct)).ToOk()).WithName("GetAvailabilityDays");
 
         // ---------- Admin: categories ----------
         var admin = v1.MapGroup("/admin/categories").WithTags("Admin").RequireAuthorization(Policies.AdminWithMfa);

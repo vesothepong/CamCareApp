@@ -75,8 +75,11 @@ All routes are under `/api/v1`. Enums travel in snake case (`fixed_price`, `paym
 |---|---|---|
 | Anyone | `GET /categories?lang=km` | Active categories, Khmer name when present |
 | Anyone | `GET /providers?categoryId=&district=&minRating=&maxPrice=&sort=rating\|price\|response&page=&pageSize=` | Search: verified providers only, up to 50 a page |
-| Anyone | `GET /providers/{id}` | Public profile: services in active categories, districts, rating |
+| Anyone | `GET /providers/{id}` | Public profile: services in active categories, districts, rating, finished jobs (`completedJobs`) and the 3 newest reviews (`recentReviews`) |
+| Anyone | `GET /providers/{id}/reviews?page=&pageSize=&lang=` | All visible reviews, newest first, up to 50 a page. The reviewer shows as a short name ("Srey P."), never a phone number |
 | Anyone | `GET /services/{id}/availability?date=2026-12-17` | Free start times that day (Phnom Penh time, every 30 minutes, at least 2 hours ahead, up to 60 days) |
+| Anyone | `GET /services/{id}/availability?date=2026-12-17&include=taken` | Every time in the provider's hours that day, each with `available: true/false`, so the app can grey out taken times (time off is left out) |
+| Anyone | `GET /services/{id}/availability/days?from=2026-12-17&days=14` | Free and total times for each day (1 to 31 days), for the day picker: `free: 0` means full, `total: 0` means closed |
 | Admin + second factor | `GET/POST /admin/categories`, `PUT /admin/categories/{id}`, `POST .../retire`, `.../restore` | Category list, create, edit, retire |
 | Verified provider | `GET/POST /provider/services`, `PUT /provider/services/{id}`, `POST .../activate`, `.../deactivate` | Own services, only in approved categories |
 | Verified provider | `GET /provider/schedule`, `PUT /provider/schedule/hours`, `PUT /provider/schedule/districts`, `POST/DELETE /provider/schedule/time-off` | Weekly hours (send times as `08:00:00`), districts, time off |
@@ -85,6 +88,7 @@ All routes are under `/api/v1`. Enums travel in snake case (`fixed_price`, `paym
 | Provider | `POST /bookings/{id}/accept`, `/decline`, `/inspection`, `/quotation`, `/start`, `/done` | Provider steps |
 | Customer | `POST /bookings/{id}/quotation/{versionId}/decision` (`accept`, `request_revision`, `reject`), `/confirm` | Customer steps |
 | Either | `POST /bookings/{id}/cancel` | Until payment; after payment it waits for Phase 8 refunds |
+| Customer | `GET /bookings/{id}/review`, `POST /bookings/{id}/review` (`{"rating": 1-5, "comment": "…"}`) | Review a completed job once. `canReview` says whether to show the rating card. 409 `review.not_finished` before completion, 409 `review.exists` the second time |
 
 How bookings hold time: a request does not block the calendar. Accepting a fixed-price job (or accepting a quotation) moves it to `payment_pending`, which holds the time for 15 minutes. The database exclusion constraint makes two holds on the same time impossible, even if two accepts arrive at once (the second gets 409 `booking.slot_taken`). A background job runs every minute: unanswered requests expire after 2 hours, unpaid holds after 15 minutes, and finished jobs confirm themselves after 48 hours. Set `Jobs__BookingTimeouts=false` on extra servers if only one should run it.
 
@@ -206,6 +210,8 @@ Every route below needs an admin signed in with a second factor.
 - Both actions are written to the audit log.
 
 HTTP checks: `tests/ApiHarness/e2e_admin_console.py` (28 checks, on a fresh harness).
+
+**Reviews:** the `reviews` table has been in the schema since Phase 4. Its triggers refuse a review of a booking that is not completed or not the customer's, and refresh the provider's `rating_avg` and `rating_count` after every change, so the API only inserts and reads. HTTP checks: `tests/ApiHarness/e2e_reviews.py` (20 checks, on a fresh harness).
 
 ## Payments with KHQR (Phase 8)
 

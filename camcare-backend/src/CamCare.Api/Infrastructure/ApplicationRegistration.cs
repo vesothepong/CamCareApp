@@ -5,6 +5,7 @@ using CamCare.Application.Features.Categories;
 using CamCare.Application.Features.Chat;
 using CamCare.Application.Features.Marketplace;
 using CamCare.Application.Features.Providers;
+using CamCare.Application.Features.Reviews;
 using CamCare.Application.Payments;
 
 namespace CamCare.Api.Infrastructure;
@@ -25,6 +26,7 @@ public static class ApplicationRegistration
         services.AddScoped<ScheduleHandler>();
         services.AddScoped<EarningsHandler>();
         services.AddScoped<DiscoveryHandler>();
+        services.AddScoped<ReviewHandler>();
         services.AddScoped<PaymentHandler>();
         services.AddScoped<PaymentConfirmer>();
         services.AddScoped<CheckPendingPaymentsHandler>();

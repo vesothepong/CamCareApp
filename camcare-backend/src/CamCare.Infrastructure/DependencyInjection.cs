@@ -9,6 +9,7 @@ using CamCare.Application.Abstractions;
 using CamCare.Application.Auth;
 using CamCare.Application.Features.Bookings;
 using CamCare.Application.Features.Marketplace;
+using CamCare.Application.Features.Reviews;
 using CamCare.Domain;
 using CamCare.Infrastructure.Auth;
 using CamCare.Infrastructure.Jobs;
@@ -86,6 +87,7 @@ public static class DependencyInjection
         services.AddScoped<IPaymentRepository, PaymentRepository>();
         services.AddScoped<IChatRepository, ChatRepository>();
         services.AddScoped<IEarningsSource, EarningsSource>();
+        services.AddScoped<IReviewStore, ReviewStore>();
         services.AddScoped<CamCare.Application.Features.Admin.IAdminQueries, AdminQueries>();
         services.AddScoped<IBookingLabelSource, BookingLabelSource>();
         services.AddScoped<IAttachmentRepository, AttachmentRepository>();
