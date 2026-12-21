@@ -1,7 +1,8 @@
 using CamCare.Application.Abstractions;
 using CamCare.Application.Common;
-using CamCare.Application.Features.Marketplace;
+using CamCare.Application.Features.Alerts;
 using CamCare.Application.Features.Chat;
+using CamCare.Application.Features.Marketplace;
 using CamCare.Domain;
 using CamCare.Domain.Bookings;
 using CamCare.Domain.Common;
@@ -29,6 +30,7 @@ public sealed class BookingLifecycleHandler(
     IAuditLog audit,
     BookingChatPoster chat,
     IUnitOfWork unitOfWork,
+    IAlerts alerts,
     IClock clock)
 {
     public const int MaxPageSize = 50;
@@ -72,7 +74,7 @@ public sealed class BookingLifecycleHandler(
     // ---------- Provider steps ----------
 
     public Task<Result<BookingView>> AcceptAsync(Guid bookingId, CancellationToken cancellationToken) =>
-        AsProviderAsync(bookingId, "booking.accepted", async (booking, now) =>
+        AsProviderAsync(bookingId, "booking.accepted", BookingAlert.Accepted, async (booking, now) =>
         {
             if (booking.Slot is { } slot && slot.Start <= now)
             {
@@ -93,14 +95,14 @@ public sealed class BookingLifecycleHandler(
         }, cancellationToken);
 
     public Task<Result<BookingView>> DeclineAsync(Guid bookingId, string reason, CancellationToken cancellationToken) =>
-        AsProviderAsync(bookingId, "booking.declined", (booking, now) =>
+        AsProviderAsync(bookingId, "booking.declined", BookingAlert.Declined, (booking, now) =>
         {
             booking.Decline(reason, now);
             return Task.CompletedTask;
         }, cancellationToken);
 
     public Task<Result<BookingView>> ScheduleInspectionAsync(Guid bookingId, DateTimeOffset start, DateTimeOffset end, CancellationToken cancellationToken) =>
-        AsProviderAsync(bookingId, "booking.inspection_scheduled", (booking, now) =>
+        AsProviderAsync(bookingId, "booking.inspection_scheduled", null, (booking, now) =>
         {
             booking.ScheduleInspection(new TimeRange(start, end), now);
             return Task.CompletedTask;
@@ -109,7 +111,9 @@ public sealed class BookingLifecycleHandler(
     public async Task<Result<QuotationView>> SendQuotationAsync(Guid bookingId, SendQuotationCommand command, CancellationToken cancellationToken)
     {
         Quotation? result = null;
-        var outcome = await AsProviderAsync(bookingId, "quotation.sent", async (booking, now) =>
+        Booking? quoted = null;
+        decimal sentTotal = 0m;
+        var outcome = await AsProviderAsync(bookingId, "quotation.sent", null, async (booking, now) =>
         {
             if (booking.Status is not (BookingStatus.Accepted or BookingStatus.InspectionScheduled or BookingStatus.Quoted))
             {
@@ -130,6 +134,8 @@ public sealed class BookingLifecycleHandler(
             // The card goes into the booking chat in the same save, so the quotation and its card exist together.
             await chat.CardAsync(booking, version, now, cancellationToken);
             result = quotation;
+            quoted = booking;
+            sentTotal = version.Total.Amount;
         }, cancellationToken);
 
         if (!outcome.IsSuccess)
@@ -138,18 +144,19 @@ public sealed class BookingLifecycleHandler(
         }
 
         await chat.PublishAsync(cancellationToken);
+        await alerts.BookingAsync(quoted!, BookingAlert.QuotationSent, cancellationToken, sentTotal);
         return Result.Ok(QuotationView.From(result!));
     }
 
     public Task<Result<BookingView>> StartAsync(Guid bookingId, CancellationToken cancellationToken) =>
-        AsProviderAsync(bookingId, "booking.started", (booking, now) =>
+        AsProviderAsync(bookingId, "booking.started", BookingAlert.Started, (booking, now) =>
         {
             booking.Start(now);
             return Task.CompletedTask;
         }, cancellationToken);
 
     public Task<Result<BookingView>> MarkDoneAsync(Guid bookingId, CancellationToken cancellationToken) =>
-        AsProviderAsync(bookingId, "booking.done", (booking, now) =>
+        AsProviderAsync(bookingId, "booking.done", BookingAlert.Done, (booking, now) =>
         {
             booking.MarkDone(now);
             return Task.CompletedTask;
@@ -185,6 +192,7 @@ public sealed class BookingLifecycleHandler(
         var decided = quotation.Versions.FirstOrDefault(v => v.Id == versionId);
         string action;
         string note;
+        BookingAlert alert;
         switch (decision)
         {
             case QuotationDecision.Accept:
@@ -196,17 +204,20 @@ public sealed class BookingLifecycleHandler(
                 var commissionBase = version.Lines.Where(l => l.Kind != LineKind.Material).Aggregate(Money.Zero(version.Currency), (sum, l) => sum + l.Amount);
                 booking.AgreePrice(version.Total, rate, version.Id, version.ProposedSlot, now, commissionBase);
                 action = "quotation.accepted";
+                alert = BookingAlert.QuotationAccepted;
                 note = $"Accepted the quotation (version {version.VersionNo}).";
                 break;
             case QuotationDecision.RequestRevision:
                 quotation.RequestRevision(versionId);
                 action = "quotation.revision_requested";
+                alert = BookingAlert.RevisionRequested;
                 note = $"Asked for a new price (version {decided?.VersionNo}).";
                 break;
             default:
                 quotation.Reject(versionId);
                 booking.RejectQuotation(now);
                 action = "quotation.rejected";
+                alert = BookingAlert.QuotationDeclined;
                 note = $"Declined the quotation (version {decided?.VersionNo}).";
                 break;
         }
@@ -215,6 +226,7 @@ public sealed class BookingLifecycleHandler(
         await audit.RecordAsync(customerId, action, "booking", booking.Id, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await chat.PublishAsync(cancellationToken);
+        await alerts.BookingAsync(booking, alert, cancellationToken);
         return Result.Ok(BookingView.For(booking, customerId));
     }
 
@@ -234,6 +246,7 @@ public sealed class BookingLifecycleHandler(
         booking.Confirm(clock.UtcNow);
         await audit.RecordAsync(customerId, "booking.confirmed", "booking", booking.Id, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
+        await alerts.BookingAsync(booking, BookingAlert.Confirmed, cancellationToken);
         return Result.Ok(BookingView.For(booking, customerId));
     }
 
@@ -250,6 +263,7 @@ public sealed class BookingLifecycleHandler(
         booking!.Cancel(reason, clock.UtcNow);
         await audit.RecordAsync(userId, "booking.cancelled", "booking", booking.Id, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
+        await alerts.BookingAsync(booking, booking.CustomerId == userId ? BookingAlert.CancelledByCustomer : BookingAlert.CancelledByProvider, cancellationToken);
         return Result.Ok(BookingView.For(booking, userId));
     }
 
@@ -270,7 +284,7 @@ public sealed class BookingLifecycleHandler(
             : (null, booking, userId);
     }
 
-    private async Task<Result<BookingView>> AsProviderAsync(Guid bookingId, string action, Func<Booking, DateTimeOffset, Task> step, CancellationToken cancellationToken)
+    private async Task<Result<BookingView>> AsProviderAsync(Guid bookingId, string action, BookingAlert? alert, Func<Booking, DateTimeOffset, Task> step, CancellationToken cancellationToken)
     {
         var (failure, booking, userId) = await LoadForParticipantAsync(bookingId, cancellationToken);
         if (failure is not null)
@@ -292,25 +306,53 @@ public sealed class BookingLifecycleHandler(
         await step(booking, clock.UtcNow);
         await audit.RecordAsync(userId, action, "booking", booking.Id, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
+        if (alert is { } happened)
+        {
+            await alerts.BookingAsync(booking, happened, cancellationToken);
+        }
         return Result.Ok(BookingView.For(booking, userId));
     }
 }
 
-/// <summary>Run every minute by a background job: applies the time limits that free slots and close stale bookings.</summary>
-public sealed class ProcessTimeoutsHandler(IBookingRepository bookings, IUnitOfWork unitOfWork, IClock clock)
+/// <summary>
+/// Run every minute by a background job: applies the time limits that free slots and close stale bookings, and reminds
+/// providers 30 minutes before an unanswered request expires.
+/// </summary>
+public sealed class ProcessTimeoutsHandler(IBookingRepository bookings, IUnitOfWork unitOfWork, IAlerts alerts, IClock clock)
 {
     public const int BatchSize = 200;
+
+    public static readonly TimeSpan ReminderBefore = TimeSpan.FromMinutes(30);
 
     public async Task<int> HandleAsync(CancellationToken cancellationToken)
     {
         var now = clock.UtcNow;
         var due = await bookings.ListDueForTimeoutAsync(now, BatchSize, cancellationToken);
-        var changed = due.Count(booking => booking.ApplyTimeout(now));
-        if (changed > 0)
+        var before = due.ToDictionary(b => b.Id, b => b.Status);
+        var changed = due.Where(booking => booking.ApplyTimeout(now)).ToList();
+        if (changed.Count > 0)
         {
             await unitOfWork.SaveChangesAsync(cancellationToken);
         }
 
-        return changed;
+        foreach (var booking in changed)
+        {
+            if (before[booking.Id] == BookingStatus.Requested)
+            {
+                await alerts.BookingAsync(booking, BookingAlert.Expired, cancellationToken);
+            }
+            else if (booking.Status == BookingStatus.Completed)
+            {
+                await alerts.BookingAsync(booking, BookingAlert.Confirmed, cancellationToken);
+            }
+        }
+
+        // Still waiting, with half an hour or less to answer: one reminder (the alert service sends each once).
+        foreach (var booking in due.Where(b => b.Status == BookingStatus.Requested && b.RespondBy - now <= ReminderBefore))
+        {
+            await alerts.BookingAsync(booking, BookingAlert.Reminder, cancellationToken);
+        }
+
+        return changed.Count;
     }
 }

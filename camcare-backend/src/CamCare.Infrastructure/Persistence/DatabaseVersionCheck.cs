@@ -14,11 +14,13 @@ internal sealed class DatabaseVersionCheck(NpgsqlDataSource dataSource) : IHoste
 
     public async Task StartAsync(CancellationToken cancellationToken)
     {
-        // Each newer migration leaves a mark: password_resets comes from 007, disputes.provider_response from 008.
+        // Each newer migration leaves a mark: password_resets comes from 007, disputes.provider_response from 008,
+        // telegram_links from 009.
         (string Sql, string File)[] migrations =
         [
             ("SELECT to_regclass('password_resets') IS NOT NULL", "007_email_accounts.sql"),
             ("SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'disputes' AND column_name = 'provider_response')", "008_money_safety.sql"),
+            ("SELECT to_regclass('telegram_links') IS NOT NULL", "009_alerts.sql"),
         ];
 
         foreach (var (sql, file) in migrations)

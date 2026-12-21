@@ -1,5 +1,6 @@
 using CamCare.Application.Abstractions;
 using CamCare.Application.Common;
+using CamCare.Application.Features.Alerts;
 using CamCare.Application.Features.Marketplace;
 using CamCare.Domain;
 using CamCare.Domain.Bookings;
@@ -26,6 +27,7 @@ public sealed class RequestBookingHandler(
     IScheduleRepository schedule,
     IBookingRepository bookings,
     IUnitOfWork unitOfWork,
+    IAlerts alerts,
     IClock clock)
 {
     public async Task<Result<BookingCreated>> HandleAsync(RequestBookingCommand command, CancellationToken cancellationToken)
@@ -83,6 +85,7 @@ public sealed class RequestBookingHandler(
 
         await bookings.AddAsync(booking, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
+        await alerts.BookingAsync(booking, BookingAlert.Requested, cancellationToken);
 
         return Result.Ok(new BookingCreated(booking.Id, booking.Code, booking.Status));
     }

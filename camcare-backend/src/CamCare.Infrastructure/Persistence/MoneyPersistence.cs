@@ -38,7 +38,7 @@ internal sealed class MoneyStore(AppDbContext db, IDataProtectionProvider protec
                    r.reason AS "Reason", r.status::text AS "Status", r.gateway_ref AS "Reference", r.created_at AS "CreatedAt", r.sent_at AS "SentAt"
             FROM refunds r JOIN payments p ON p.id = r.payment_id
             WHERE r.id = {refundId}
-            """), cancellationToken)).FirstOrDefault();
+            """), cancellationToken)) is [var refund, ..] ? refund : null;
 
     public Task<IReadOnlyList<RefundRecord>> ListRefundsAsync(Guid bookingId, CancellationToken cancellationToken) =>
         RefundsAsync(db.Database.SqlQuery<RefundRow>($"""

@@ -7,11 +7,13 @@ using Microsoft.Extensions.Options;
 using Npgsql;
 using CamCare.Application.Abstractions;
 using CamCare.Application.Auth;
+using CamCare.Application.Features.Alerts;
 using CamCare.Application.Features.Auth;
 using CamCare.Application.Features.Bookings;
 using CamCare.Application.Features.Marketplace;
 using CamCare.Application.Features.Reviews;
 using CamCare.Domain;
+using CamCare.Infrastructure.Alerts;
 using CamCare.Infrastructure.Auth;
 using CamCare.Infrastructure.Jobs;
 using CamCare.Infrastructure.Payments;
@@ -94,6 +96,32 @@ public static class DependencyInjection
         services.AddScoped<CamCare.Application.Features.Admin.IAdminQueries, AdminQueries>();
         services.AddScoped<IBookingLabelSource, BookingLabelSource>();
         services.AddScoped<IAttachmentRepository, AttachmentRepository>();
+        services.AddScoped<INotificationStore, NotificationStore>();
+        services.AddSingleton<IAlertProblems, LoggedAlertProblems>();
+
+        // ----- Telegram alerts -----
+        // Optional. With a bot from @BotFather (TELEGRAM_BOT_TOKEN and TELEGRAM_BOT_USERNAME), people can link Telegram and
+        // get their alerts there. Without it, alerts stay in the app's bell.
+        var telegram = new TelegramSettings(configuration["Telegram:BotToken"]?.Trim(), configuration["Telegram:BotUsername"]?.Trim().TrimStart('@'));
+        services.AddSingleton(telegram);
+        if (telegram.Enabled)
+        {
+            if (!TelegramBotApi.LooksLikeToken(telegram.BotToken!))
+            {
+                throw new InvalidOperationException("TELEGRAM_BOT_TOKEN does not look like a bot token from @BotFather (digits, a colon, then letters). Check .env.");
+            }
+
+            services.AddSingleton<ITelegramApi>(new TelegramBotApi(telegram.BotToken!));
+            if (configuration.GetValue("Jobs:Telegram", true))
+            {
+                services.AddHostedService<TelegramUpdatesWorker>();
+                services.AddHostedService<TelegramDeliveryWorker>();
+            }
+        }
+        else
+        {
+            services.AddSingleton<ITelegramApi, NoTelegramApi>();
+        }
 
         // ----- Payments (KHQR) -----
         // The merchant details printed into every code. Development uses a placeholder account, since nothing real is paid there.

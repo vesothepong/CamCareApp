@@ -5,7 +5,8 @@ namespace CamCare.Domain.Bookings;
 /// <summary>One job, from request to completion. All status changes go through <see cref="MoveTo"/>.</summary>
 public sealed class Booking : Entity
 {
-    public static readonly TimeSpan ResponseTime = TimeSpan.FromHours(2);
+    /// <summary>The provider's time to answer before the overnight pause and the job-time limit (see <see cref="ResponseDeadline"/>).</summary>
+    public static readonly TimeSpan ResponseTime = ResponseDeadline.Window;
     public static readonly TimeSpan PaymentHold = TimeSpan.FromMinutes(15);
     public static readonly TimeSpan ConfirmationWindow = TimeSpan.FromHours(48);
 
@@ -37,6 +38,9 @@ public sealed class Booking : Entity
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
     public DateTimeOffset StatusChangedAt { get; private set; }
+
+    /// <summary>While the request waits for the provider: when it expires (see <see cref="ResponseDeadline"/>).</summary>
+    public DateTimeOffset? RespondBy => Status == BookingStatus.Requested ? ResponseDeadline.For(StatusChangedAt, ScheduledStart) : null;
 
     public TimeRange? Slot => ScheduledStart is { } start && ScheduledEnd is { } end ? new TimeRange(start, end) : null;
 
@@ -303,7 +307,7 @@ public sealed class Booking : Entity
     {
         switch (Status)
         {
-            case BookingStatus.Requested when now - StatusChangedAt >= ResponseTime:
+            case BookingStatus.Requested when now >= RespondBy:
                 MoveTo(BookingStatus.Expired, now);
                 CancelReason = "The provider did not answer in time.";
                 return true;

@@ -176,7 +176,9 @@ internal sealed class BookingRepository(AppDbContext db) : IBookingRepository
     public async Task<IReadOnlyList<Booking>> ListDueForTimeoutAsync(DateTimeOffset now, int limit, CancellationToken cancellationToken)
     {
         now = now.ToUniversalTime();
-        var requestCutoff = now - Booking.ResponseTime;
+        // A request's deadline depends on the time of day and the job time (ResponseDeadline); every one older than the
+        // shortest possible window is loaded and the booking itself decides.
+        var requestCutoff = now - ResponseDeadline.Minimum;
         var holdCutoff = now - Booking.PaymentHold;
         var confirmCutoff = now - Booking.ConfirmationWindow;
         return await db.Bookings

@@ -1,4 +1,5 @@
 using CamCare.Application.Abstractions;
+using CamCare.Application.Features.Alerts;
 using CamCare.Domain;
 using CamCare.Domain.Bookings;
 using CamCare.Domain.Payments;
@@ -17,6 +18,7 @@ public sealed class PaymentConfirmer(
     KhqrMerchant merchant,
     IAuditLog audit,
     IUnitOfWork unitOfWork,
+    IAlerts alerts,
     IClock clock)
 {
     public async Task<ConfirmOutcome> ConfirmAsync(Payment payment, Booking booking, CancellationToken cancellationToken)
@@ -74,6 +76,7 @@ public sealed class PaymentConfirmer(
         await payments.AddLedgerEntriesAsync(LedgerEntry.ForBookingPayment(payment, booking.ProviderId, booking.CommissionAmount ?? 0m, now), cancellationToken);
         await audit.RecordAsync(null, "payment.succeeded", "payment", payment.Id, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
+        await alerts.BookingAsync(booking, BookingAlert.Paid, cancellationToken);
         return ConfirmOutcome.Paid;
     }
 }

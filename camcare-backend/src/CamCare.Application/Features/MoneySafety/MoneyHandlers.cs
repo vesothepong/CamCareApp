@@ -1,5 +1,6 @@
 using CamCare.Application.Abstractions;
 using CamCare.Application.Common;
+using CamCare.Application.Features.Alerts;
 using CamCare.Application.Features.Bookings;
 using CamCare.Application.Features.Chat;
 using CamCare.Application.Features.Marketplace;
@@ -40,6 +41,7 @@ public sealed class BookingMoneyHandler(
     BookingChatPoster chat,
     IAuditLog audit,
     IUnitOfWork unitOfWork,
+    IAlerts alerts,
     IClock clock)
 {
     public const int MaxReasonLength = 2000;
@@ -110,6 +112,7 @@ public sealed class BookingMoneyHandler(
         await audit.RecordAsync(userId, byProvider ? "booking.cancelled_by_provider_after_payment" : "booking.cancelled_after_payment", "booking", bookingId, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await chat.PublishAsync(cancellationToken);
+        await alerts.BookingAsync(booking, byProvider ? BookingAlert.CancelledByProvider : BookingAlert.CancelledByCustomer, cancellationToken);
         return Result.Ok(BookingView.For(booking, userId));
     }
 
@@ -150,6 +153,7 @@ public sealed class BookingMoneyHandler(
         await audit.RecordAsync(userId, "dispute.opened", "booking", bookingId, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await chat.PublishAsync(cancellationToken);
+        await alerts.BookingAsync(booking, BookingAlert.ProblemReported, cancellationToken);
         return await GetAsync(bookingId, cancellationToken);
     }
 
@@ -338,6 +342,7 @@ public sealed class AdminMoneyHandler(
     IEarningsSource earnings,
     IAuditLog audit,
     IUnitOfWork unitOfWork,
+    IAlerts alerts,
     IClock clock)
 {
     public async Task<Result<AdminMoneyView>> GetAsync(CancellationToken cancellationToken)
@@ -403,6 +408,7 @@ public sealed class AdminMoneyHandler(
         await payments.AddLedgerEntriesAsync(LedgerEntry.ForRefundSent(booking.Id, payment.Id, booking.CustomerId, refund.Amount, refund.Currency, now), cancellationToken);
         await audit.RecordAsync(adminId, "refund.sent", "booking", booking.Id, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
+        await alerts.BookingAsync(booking, BookingAlert.RefundSent, cancellationToken, refund.Amount);
         return await GetAsync(cancellationToken);
     }
 
@@ -470,6 +476,7 @@ public sealed class AdminMoneyHandler(
 
         await audit.RecordAsync(adminId, "dispute." + decision.ToString().ToLowerInvariant(), "booking", booking.Id, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
+        await alerts.BookingAsync(booking, BookingAlert.DisputeDecided, cancellationToken);
         return await GetAsync(cancellationToken);
     }
 
@@ -508,6 +515,7 @@ public sealed class AdminMoneyHandler(
         await payments.AddLedgerEntriesAsync(LedgerEntry.ForPayout(providerId, amount, currency, now), cancellationToken);
         await audit.RecordAsync(adminId, "payout.paid", "provider", providerId, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
+        await alerts.PayoutAsync(providerId, amount, currency, checkedReference, cancellationToken);
         return await GetAsync(cancellationToken);
     }
 

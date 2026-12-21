@@ -62,6 +62,9 @@ public sealed record BookingView(
     /// <summary>Where the booking's quotation stands (pending, revision_requested, …); null without a quotation. Set with the labels.</summary>
     public QuotationStatus? QuotationStatus { get; init; }
 
+    /// <summary>While the request waits for the provider: when it expires (2 hours of daytime, ending 1 hour before the job).</summary>
+    public DateTimeOffset? RespondBy { get; init; }
+
     public static BookingView For(Booking b, Guid viewerId)
     {
         var isProvider = viewerId == b.ProviderId;
@@ -85,7 +88,7 @@ public sealed record BookingView(
             isProvider && b.Total is { } total && b.CommissionAmount is { } commission ? total - commission : null,
             b.CancelReason,
             b.CreatedAt,
-            b.StatusChangedAt);
+            b.StatusChangedAt) { RespondBy = b.RespondBy };
     }
 }
 

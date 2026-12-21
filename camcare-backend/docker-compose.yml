@@ -17,6 +17,7 @@ services:
       - ./db/migrations/006_quotation_cards.sql:/docker-entrypoint-initdb.d/006-quotation-cards.sql:ro
       - ./db/migrations/007_email_accounts.sql:/docker-entrypoint-initdb.d/007-email-accounts.sql:ro
       - ./db/migrations/008_money_safety.sql:/docker-entrypoint-initdb.d/008-money-safety.sql:ro
+      - ./db/migrations/009_alerts.sql:/docker-entrypoint-initdb.d/009-alerts.sql:ro
       - dbdata:/var/lib/postgresql/data
     ports:
       # Only this computer can reach the database (not other devices on the same Wi-Fi).
@@ -55,6 +56,8 @@ services:
       Email__Username: ${SMTP_USERNAME:-}
       Email__Password: ${SMTP_PASSWORD:-}
       Email__From: ${SMTP_FROM:-}
+      Telegram__BotToken: ${TELEGRAM_BOT_TOKEN:-}
+      Telegram__BotUsername: ${TELEGRAM_BOT_USERNAME:-}
     volumes:
       - apikeys:/keys
       - apifiles:/files

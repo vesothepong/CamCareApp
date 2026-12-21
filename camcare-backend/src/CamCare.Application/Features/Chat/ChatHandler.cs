@@ -1,5 +1,6 @@
 using CamCare.Application.Abstractions;
 using CamCare.Application.Common;
+using CamCare.Application.Features.Alerts;
 using CamCare.Application.Features.Marketplace;
 using CamCare.Domain;
 using CamCare.Domain.Auth;
@@ -37,6 +38,7 @@ public sealed class ChatHandler(
     IFileStorage storage,
     MessageViewBuilder views,
     IUnitOfWork unitOfWork,
+    IAlerts alerts,
     IClock clock)
 {
     public const int MaxPageSize = 50;
@@ -158,6 +160,7 @@ public sealed class ChatHandler(
 
         var view = (await views.BuildAsync([message], cancellationToken))[0];
         await notifier.MessageSentAsync([conversation.CustomerId, conversation.ProviderId], view, cancellationToken);
+        await alerts.MessageAsync(conversation.OtherParty(userId), userId, conversation.Id, conversation.BookingId, cancellationToken);
         return Result.Ok(view);
     }
 
@@ -207,6 +210,7 @@ public sealed class ChatHandler(
         var view = new MessageView(message.Id, message.ConversationId, message.SenderId, message.Kind, message.Body,
             storage.GetReadUrl(attachment.FileKey, MessageViewBuilder.PhotoLinkLifetime).ToString(), null, message.SentAt, message.ReadAt);
         await notifier.MessageSentAsync([conversation.CustomerId, conversation.ProviderId], view, cancellationToken);
+        await alerts.MessageAsync(conversation.OtherParty(userId), userId, conversation.Id, conversation.BookingId, cancellationToken);
         return Result.Ok(view);
     }
 

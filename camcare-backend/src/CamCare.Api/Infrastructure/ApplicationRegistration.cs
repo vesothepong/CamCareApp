@@ -1,4 +1,5 @@
 using CamCare.Application.Auth;
+using CamCare.Application.Features.Alerts;
 using CamCare.Application.Features.Auth;
 using CamCare.Application.Features.Bookings;
 using CamCare.Application.Features.Categories;
@@ -28,6 +29,12 @@ public static class ApplicationRegistration
         services.AddScoped<CamCare.Application.Features.MoneySafety.BookingMoneyHandler>();
         services.AddScoped<CamCare.Application.Features.MoneySafety.ProviderPayoutHandler>();
         services.AddScoped<CamCare.Application.Features.MoneySafety.AdminMoneyHandler>();
+        services.AddScoped<IAlerts, AlertService>();
+        services.AddScoped<NotificationInboxHandler>();
+        services.AddScoped<TelegramLinkHandler>();
+        services.AddScoped<TelegramBotHandler>();
+        services.AddScoped<TelegramDeliveryHandler>();
+        services.AddScoped<BookingAlternativesHandler>();
         services.AddScoped<DiscoveryHandler>();
         services.AddScoped<ReviewHandler>();
         services.AddScoped<PaymentHandler>();
