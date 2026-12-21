@@ -1,0 +1,209 @@
+import SwiftUI
+
+/// What cancelling a paid booking would mean right now (GET /api/v1/bookings/{id}/money).
+struct CancellationTerms: Codable, Hashable, Sendable {
+    let allowed: Bool
+    let refund: Decimal
+    let providerKeeps: Decimal
+    let currency: String
+    let freeUntil: Date?
+    let notAllowedReason: String?
+}
+
+/// A refund owed to the customer: waiting until CamCare sends it, then sent.
+struct RefundItem: Codable, Hashable, Identifiable, Sendable {
+    let id: UUID
+    let amount: Decimal
+    let currency: String
+    let state: String
+    let createdAt: Date
+    let sentAt: Date?
+
+    var isSent: Bool { state == "sent" }
+}
+
+/// A problem the customer reported, and CamCare's decision once made.
+struct ProblemReport: Codable, Hashable, Identifiable, Sendable {
+    let id: UUID
+    let reason: String
+    let isOpen: Bool
+    /// "refund", "partial_refund" or "release".
+    let decision: String?
+    let refundAmount: Decimal?
+    let providerResponse: String?
+    let adminNote: String?
+    let createdAt: Date
+    let decidedAt: Date?
+}
+
+/// The money side of a booking: what was paid, whether CamCare still holds it, cancelling, refunds and a reported problem.
+struct BookingMoney: Codable, Hashable, Sendable {
+    let paidAmount: Decimal?
+    let currency: String
+    let heldByCamCare: Bool
+    let cancellation: CancellationTerms?
+    let canReport: Bool
+    let refunds: [RefundItem]
+    let dispute: ProblemReport?
+
+    /// Statuses where a payment may exist, so the money is worth loading.
+    static func worthLoading(_ status: BookingStatus) -> Bool {
+        switch status {
+        case .paid, .inProgress, .awaitingConfirmation, .completed, .cancelled, .disputed, .refunded: true
+        default: false
+        }
+    }
+}
+
+/// On a paid booking: that CamCare holds the money until the job is done, any refund, and any reported problem.
+struct BookingMoneyCard: View {
+    let money: BookingMoney
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if money.heldByCamCare, let paid = money.paidAmount {
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: "lock.shield.fill").foregroundStyle(Palette.success).accessibilityHidden(true)
+                    Text("Your \(Format.money(paid, money.currency)) is held safely by CamCare. The provider is paid only after the job is done.")
+                        .font(Fonts.body).foregroundStyle(Palette.ink)
+                }
+            }
+            if let report = money.dispute {
+                ProblemReportView(report: report, currency: money.currency)
+            }
+            ForEach(money.refunds) { refund in
+                HStack(alignment: .top, spacing: 10) {
+                    Image(systemName: refund.isSent ? "checkmark.circle.fill" : "arrow.uturn.backward.circle.fill")
+                        .foregroundStyle(refund.isSent ? Palette.success : Palette.primary)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Refund of \(Format.money(refund.amount, refund.currency))").font(Fonts.headline).foregroundStyle(Palette.ink)
+                        if refund.isSent, let sent = refund.sentAt {
+                            Text("Sent back to you on \(CambodiaTime.day(sent)).").font(Fonts.caption).foregroundStyle(Palette.muted)
+                        } else {
+                            Text("CamCare will send it back to the account you paid from.")
+                                .font(Fonts.caption).foregroundStyle(Palette.muted)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    StatusPill(text: refund.isSent ? String(localized: "Sent") : String(localized: "On its way"), kind: refund.isSent ? .done : .waiting)
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card()
+    }
+}
+
+private struct ProblemReportView: View {
+    let report: ProblemReport
+    let currency: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Label("Problem reported", systemImage: "exclamationmark.bubble.fill")
+                    .font(Fonts.headline).foregroundStyle(Palette.ink)
+                Spacer()
+                StatusPill(text: report.isOpen ? String(localized: "Being reviewed") : String(localized: "Decided"), kind: report.isOpen ? .problem : .ended)
+            }
+            Text(verbatim: "“\(report.reason)”").font(Fonts.body).foregroundStyle(Palette.muted)
+            if report.isOpen {
+                Text("CamCare holds the payment and will look at both sides. We may call you.")
+                    .font(Fonts.caption).foregroundStyle(Palette.muted)
+            } else if let decision = report.decision {
+                Text(decisionText(decision)).font(Fonts.body.weight(.semibold)).foregroundStyle(Palette.ink)
+                if let note = report.adminNote, !note.isEmpty {
+                    Text(note).font(Fonts.caption).foregroundStyle(Palette.muted)
+                }
+            }
+        }
+        .padding(12)
+        .background(Palette.page, in: .rect(cornerRadius: Metrics.fieldRadius))
+    }
+
+    private func decisionText(_ decision: String) -> String {
+        let amount = Format.money(report.refundAmount ?? 0, currency)
+        return switch decision {
+        case "refund": String(localized: "CamCare decided: you get the full \(amount) back.")
+        case "partial_refund": String(localized: "CamCare decided: you get \(amount) back.")
+        default: String(localized: "CamCare decided the job was done, so the provider is paid.")
+        }
+    }
+}
+
+/// "Report a problem": the provider did not come, or the work is not right. The money stays with CamCare until it is decided.
+struct ReportProblemView: View {
+    let bookingId: UUID
+    let onReported: (BookingMoney) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var text = ""
+    @State private var sending = false
+    @State private var error: String?
+    @FocusState private var focused: Bool
+
+    private var trimmed: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Tell us what went wrong. CamCare keeps your payment safe until we have looked at it, and the provider can give their side.")
+                    .font(Fonts.body).foregroundStyle(Palette.muted)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("What happened?").font(Fonts.label).foregroundStyle(Palette.ink)
+                    TextEditor(text: $text)
+                        .focused($focused)
+                        .font(Fonts.body)
+                        .frame(minHeight: 140)
+                        .padding(8)
+                        .scrollContentBackground(.hidden)
+                        .background(Palette.surface, in: .rect(cornerRadius: Metrics.fieldRadius))
+                        .overlay(RoundedRectangle(cornerRadius: Metrics.fieldRadius).stroke(error == nil ? Palette.border : Palette.danger, lineWidth: 1.5))
+                        .accessibilityLabel(Text("What happened?"))
+                    Text("For example: nobody came, the work is not finished, or something was damaged.")
+                        .font(Fonts.caption).foregroundStyle(Palette.muted)
+                }
+                if let error {
+                    Text(error).font(Fonts.app(13, .medium, relativeTo: .subheadline)).foregroundStyle(Palette.danger)
+                }
+                Button {
+                    Task { await send() }
+                } label: {
+                    if sending { ProgressView().tint(.white) } else { Text("Send report") }
+                }
+                .buttonStyle(.primary)
+                .disabled(sending)
+            }
+            .padding(Metrics.screenPadding)
+        }
+        .background(Palette.page)
+        .navigationTitle("Report a problem")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+        }
+        .onAppear { focused = true }
+    }
+
+    private func send() async {
+        guard trimmed.count >= 10 else {
+            error = String(localized: "Please describe the problem in a few more words.")
+            return
+        }
+
+        struct Body: Encodable { let reason: String }
+        sending = true
+        defer { sending = false }
+        do throws(APIError) {
+            let money: BookingMoney = try await APIClient.shared.post("api/v1/bookings/\(bookingId.uuidString)/report", body: Body(reason: trimmed))
+            onReported(money)
+            dismiss()
+        } catch {
+            if error.isCancelled { return }
+            self.error = error.message
+        }
+    }
+}

@@ -138,6 +138,12 @@ struct KhqrPaymentView: View {
             StepRow(number: 1, text: "Open your bank app (ABA, ACLEDA, Wing, or any Bakong member bank).")
             StepRow(number: 2, text: "Tap Scan and point it at the code. On this phone, save the code first, then scan it from your photos.")
             StepRow(number: 3, text: "Check the amount and confirm. Come back here to see it confirmed.")
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "lock.shield.fill").foregroundStyle(Palette.success).accessibilityHidden(true)
+                Text("CamCare holds your payment safely and pays the provider only after the job is done. Cancel up to 3 hours before for a full refund.")
+                    .font(Fonts.caption).foregroundStyle(Palette.muted)
+            }
+            .padding(.top, 4)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)

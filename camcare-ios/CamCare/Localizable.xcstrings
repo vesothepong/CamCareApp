@@ -3594,9 +3594,7 @@
         }
       }
     },
-    "you@gmail.com" : {
-
-    },
+    "you@gmail.com" : {},
     "Your booking is confirmed. The provider has been told." : {
       "localizations" : {
         "km" : {
@@ -3734,6 +3732,226 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ការចូលរបស់អ្នកបានផុតកំណត់។ សូមចូលម្តងទៀត។"
+          }
+        }
+      }
+    },
+    "Your %@ is held safely by CamCare. The provider is paid only after the job is done." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ប្រាក់ %@ របស់អ្នកត្រូវបាន CamCare រក្សាទុកដោយសុវត្ថិភាព។ អ្នកផ្តល់សេវាទទួលបានប្រាក់ លុះត្រាតែការងាររួចរាល់។"
+          }
+        }
+      }
+    },
+    "Refund of %@" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ប្រាក់សងវិញ %@"
+          }
+        }
+      }
+    },
+    "Sent back to you on %@." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បានផ្ទេរត្រឡប់មកអ្នកវិញនៅថ្ងៃ %@។"
+          }
+        }
+      }
+    },
+    "CamCare will send it back to the account you paid from." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CamCare នឹងផ្ទេរប្រាក់នេះត្រឡប់ទៅគណនីដែលអ្នកបានបង់វិញ។"
+          }
+        }
+      }
+    },
+    "Sent" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បានផ្ទេររួច"
+          }
+        }
+      }
+    },
+    "On its way" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "កំពុងផ្ទេរ"
+          }
+        }
+      }
+    },
+    "Being reviewed" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "កំពុងពិនិត្យ"
+          }
+        }
+      }
+    },
+    "Decided" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បានសម្រេចរួច"
+          }
+        }
+      }
+    },
+    "CamCare holds the payment and will look at both sides. We may call you." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CamCare រក្សាទុកប្រាក់នេះ ហើយនឹងពិនិត្យទាំងពីរភាគី។ យើងអាចនឹងទូរស័ព្ទទៅអ្នក។"
+          }
+        }
+      }
+    },
+    "CamCare decided: you get the full %@ back." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CamCare បានសម្រេច៖ អ្នកទទួលបានប្រាក់ %@ វិញទាំងស្រុង។"
+          }
+        }
+      }
+    },
+    "CamCare decided: you get %@ back." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CamCare បានសម្រេច៖ អ្នកទទួលបានប្រាក់ %@ វិញ។"
+          }
+        }
+      }
+    },
+    "CamCare decided the job was done, so the provider is paid." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CamCare បានសម្រេចថាការងារបានធ្វើរួច ដូច្នេះអ្នកផ្តល់សេវាទទួលបានប្រាក់។"
+          }
+        }
+      }
+    },
+    "Tell us what went wrong. CamCare keeps your payment safe until we have looked at it, and the provider can give their side." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "សូមប្រាប់យើងពីអ្វីដែលមិនប្រក្រតី។ CamCare រក្សាប្រាក់របស់អ្នកដោយសុវត្ថិភាព រហូតដល់យើងពិនិត្យរួច ហើយអ្នកផ្តល់សេវាអាចពន្យល់ពីភាគីរបស់ពួកគេ។"
+          }
+        }
+      }
+    },
+    "What happened?" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "តើមានអ្វីកើតឡើង?"
+          }
+        }
+      }
+    },
+    "For example: nobody came, the work is not finished, or something was damaged." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ឧទាហរណ៍៖ គ្មាននរណាមក ការងារមិនទាន់រួចរាល់ ឬមានរបស់ខូចខាត។"
+          }
+        }
+      }
+    },
+    "Send report" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ផ្ញើរបាយការណ៍"
+          }
+        }
+      }
+    },
+    "Report a problem" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "រាយការណ៍បញ្ហា"
+          }
+        }
+      }
+    },
+    "Please describe the problem in a few more words." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "សូមរៀបរាប់បញ្ហាឲ្យបានលម្អិតបន្តិចទៀត។"
+          }
+        }
+      }
+    },
+    "It is less than 3 hours before the job, so you get %@ back and the provider keeps %@ for keeping the time free." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "នៅសល់តិចជាង 3 ម៉ោងមុនការងារ ដូច្នេះអ្នកទទួលបានប្រាក់ %1$@ វិញ ហើយអ្នកផ្តល់សេវារក្សាទុក %2$@ សម្រាប់ការទុកពេលវេលាឲ្យអ្នក។"
+          }
+        }
+      }
+    },
+    "You get the full %@ back. Free cancellation ends %@ at %@." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកទទួលបានប្រាក់ %1$@ វិញទាំងស្រុង។ ការលុបចោលដោយឥតគិតថ្លៃ បញ្ចប់នៅ %2$@ ម៉ោង %3$@។"
+          }
+        }
+      }
+    },
+    "You get the full %@ back." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកទទួលបានប្រាក់ %@ វិញទាំងស្រុង។"
+          }
+        }
+      }
+    },
+    "CamCare holds your payment safely and pays the provider only after the job is done. Cancel up to 3 hours before for a full refund." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CamCare រក្សាប្រាក់របស់អ្នកដោយសុវត្ថិភាព ហើយផ្ទេរឲ្យអ្នកផ្តល់សេវាតែក្រោយការងាររួចរាល់ប៉ុណ្ណោះ។ លុបចោលបានរហូតដល់ 3 ម៉ោងមុន ដើម្បីទទួលបានប្រាក់វិញទាំងស្រុង។"
           }
         }
       }

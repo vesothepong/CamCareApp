@@ -16,6 +16,9 @@ struct BookingDetailView: View {
     /// For a finished job: whether it can be rated, and the customer's review once written.
     @State private var reviewState: BookingReviewState?
     @State private var rating = false
+    /// Paid bookings: what was paid, whether CamCare holds it, cancelling with a refund, refunds and a reported problem.
+    @State private var money: BookingMoney?
+    @State private var reporting = false
     /// Counts finished actions, so the phone gives a short success tap each time.
     @State private var successes = 0
 
@@ -69,6 +72,9 @@ struct BookingDetailView: View {
                 if let review = reviewState?.review {
                     YourReviewCard(review: review)
                 }
+                if let money, money.heldByCamCare || money.dispute != nil || !money.refunds.isEmpty {
+                    BookingMoneyCard(money: money)
+                }
                 providerCard
                 if let latest = quotation?.versions.last {
                     QuotationCardView(version: latest, isLatest: true)
@@ -91,7 +97,15 @@ struct BookingDetailView: View {
                     }
                 }
                 details
-                if booking.status.customerCanCancel {
+                if money?.canReport == true {
+                    Button {
+                        reporting = true
+                    } label: {
+                        Label("Report a problem", systemImage: "exclamationmark.bubble")
+                    }
+                    .buttonStyle(.secondary)
+                }
+                if booking.status.customerCanCancel || money?.cancellation?.allowed == true {
                     Button("Cancel booking", role: .destructive) { askCancel = true }
                         .font(Fonts.label)
                         .foregroundStyle(Palette.danger)
@@ -114,7 +128,16 @@ struct BookingDetailView: View {
             Button("Cancel booking", role: .destructive) { Task { await cancel() } }
             Button("Keep it", role: .cancel) {}
         } message: {
-            Text("The provider will be told. Nothing has been charged yet.")
+            Text(cancelMessage)
+        }
+        .sheet(isPresented: $reporting) {
+            NavigationStack {
+                ReportProblemView(bookingId: booking.id) { reported in
+                    money = reported
+                    successes += 1
+                    Task { await refresh() }
+                }
+            }
         }
         .navigationDestination(isPresented: $rating) {
             RateJobView(booking: booking) { review in
@@ -233,6 +256,24 @@ struct BookingDetailView: View {
 
     // MARK: Actions
 
+    /// What cancelling means for the money: nothing charged yet, a full refund, or 80% back when it is late.
+    private var cancelMessage: String {
+        guard let terms = money?.cancellation, terms.allowed else {
+            return String(localized: "The provider will be told. Nothing has been charged yet.")
+        }
+
+        let refund = Format.money(terms.refund, terms.currency)
+        if terms.providerKeeps > 0 {
+            return String(localized: "It is less than 3 hours before the job, so you get \(refund) back and the provider keeps \(Format.money(terms.providerKeeps, terms.currency)) for keeping the time free.")
+        }
+
+        if let until = terms.freeUntil {
+            return String(localized: "You get the full \(refund) back. Free cancellation ends \(CambodiaTime.day(until)) at \(CambodiaTime.time(until)).")
+        }
+
+        return String(localized: "You get the full \(refund) back.")
+    }
+
     private var dialogTitle: String {
         switch pendingDecision {
         case .accept: String(localized: "Accept this quotation? You then pay with KHQR.")
@@ -262,6 +303,14 @@ struct BookingDetailView: View {
 
         if booking.status == .completed {
             reviewState = try? await APIClient.shared.get("api/v1/bookings/\(booking.id.uuidString)/review")
+        }
+
+        if BookingMoney.worthLoading(booking.status) {
+            if let fresh: BookingMoney = try? await APIClient.shared.get("api/v1/bookings/\(booking.id.uuidString)/money") {
+                money = fresh
+            }
+        } else {
+            money = nil
         }
 
         guard isQuote else { return }
