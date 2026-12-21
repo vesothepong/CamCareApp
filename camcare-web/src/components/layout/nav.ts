@@ -1,5 +1,5 @@
 import {
-  BadgeCheck, Banknote, CalendarCheck, CreditCard, LayoutDashboard, MessageCircle, Settings, Shapes, Users, Wrench,
+  BadgeCheck, Banknote, CalendarCheck, CreditCard, HandCoins, LayoutDashboard, MessageCircle, Settings, Shapes, Users, Wrench,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -30,6 +30,7 @@ export const navigation: Record<Area, NavItem[]> = {
     { to: '/admin/applications', label: 'applications', short: 'applicationsShort', icon: BadgeCheck, primary: true },
     { to: '/admin/bookings', label: 'bookings', icon: CalendarCheck, primary: true },
     { to: '/admin/categories', label: 'categories', icon: Shapes, primary: true },
+    { to: '/admin/money', label: 'money', icon: HandCoins },
     { to: '/admin/payments', label: 'payments', icon: CreditCard },
     { to: '/admin/users', label: 'users', icon: Users },
   ],

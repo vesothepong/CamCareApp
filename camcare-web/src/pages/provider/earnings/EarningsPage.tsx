@@ -10,6 +10,7 @@ import { StatusPill } from '@/components/ui/status-pill'
 import { earningsApi, mainCurrency, monthKey, monthLabel, shiftMonth, stateKind, type Earnings, type EarningsBalance, type EarningsItem } from '@/lib/earnings'
 import { money, shortDay, type Language } from '@/lib/format'
 import { cn } from '@/lib/utils'
+import { PayoutsSection } from './Payouts'
 
 /**
  * /provider/earnings?month=2026-12: what the provider earned, what is still on hold, and every paid job of a month,
@@ -41,6 +42,7 @@ export function EarningsPage() {
         <Card><ErrorState message={earnings.error.message} onRetry={() => void earnings.refetch()} /></Card>
       ) : (
         <div className="flex flex-col gap-5">
+          <PayoutsSection language={language} />
           <Balances balances={earnings.data.balances} language={language} />
           <Card className="p-4 sm:p-6">
             <MonthSwitcher month={month} current={current} language={language} onChoose={choose} />
@@ -200,6 +202,7 @@ function HowItWorks() {
         <li>{t('earnings.how1')}</li>
         <li>{t('earnings.how2')}</li>
         <li>{t('earnings.how3')}</li>
+        <li>{t('earnings.how4')}</li>
       </ol>
     </Card>
   )

@@ -18,6 +18,7 @@ import { InspectionDialog, ReasonDialog, useBookingAction, type ActionName } fro
 import { countdownText } from './BookingCard'
 import { useNow } from './hooks'
 import { QuotationSummary } from '../quotations/QuotationCard'
+import { MoneyPanel, useBookingMoney } from './MoneyPanel'
 
 export function BookingDetailPage() {
   const { id = '' } = useParams()
@@ -62,6 +63,9 @@ function Detail({ booking }: { booking: Booking }) {
     queryFn: () => bookingsApi.quotation(booking.id),
     enabled: booking.bookingType === 'quote_based',
   })
+  const moneyQuery = useBookingMoney(booking)
+  const paidCancel = booking.status === 'paid' || booking.status === 'in_progress'
+  const refund = moneyQuery.data?.cancellation
   const action = useBookingAction(booking, (name) => {
     setDialog(null)
     const done = { accept: 'accepted', decline: 'declined', inspection: 'inspection', start: 'started', done: 'finished', cancel: 'cancelled' }[name]
@@ -121,6 +125,8 @@ function Detail({ booking }: { booking: Booking }) {
         </section>
       )}
 
+      <MoneyPanel booking={booking} money={moneyQuery.data} language={language} />
+
       <Card className="p-5 sm:p-6">
         <dl className="grid gap-4 sm:grid-cols-2">
           <Item icon={User} label={t('bookings.customer')} value={booking.otherPartyName ?? '—'} />
@@ -140,7 +146,8 @@ function Detail({ booking }: { booking: Booking }) {
 
       <ReasonDialog kind="decline" open={dialog === 'decline'} onOpenChange={(o) => setDialog(o ? 'decline' : null)}
         onConfirm={(reason) => run('decline', { reason })} pending={action.isPending} error={action.error} />
-      <ReasonDialog kind="cancel" open={dialog === 'cancel'} onOpenChange={(o) => setDialog(o ? 'cancel' : null)}
+      <ReasonDialog kind={paidCancel ? 'cancelPaid' : 'cancel'} open={dialog === 'cancel'} onOpenChange={(o) => setDialog(o ? 'cancel' : null)}
+        description={paidCancel && refund ? t('bookings.dialogs.cancelPaidBody', { amount: money(refund.refund, refund.currency, language) }) : undefined}
         onConfirm={(reason) => run('cancel', { reason })} pending={action.isPending} error={action.error} />
       <InspectionDialog open={dialog === 'inspection'} onOpenChange={(o) => setDialog(o ? 'inspection' : null)}
         onConfirm={(start, end) => run('inspection', { start, end })} pending={action.isPending} error={action.error} />
@@ -201,7 +208,8 @@ function Actions({ booking, now, quoteBased, pending, onAccept, onStart, onOpen,
   if (booking.status === 'in_progress') {
     buttons.push(<Button key="done" onClick={() => onOpen('done')}>{t('bookings.actions.done')}</Button>)
   }
-  if (canCancel(booking) && booking.status !== 'requested') {
+  // A paid job can be cancelled too (the customer gets everything back); see the money panel.
+  if ((canCancel(booking) && booking.status !== 'requested') || booking.status === 'paid' || booking.status === 'in_progress') {
     buttons.push(<Button key="cancel" variant="ghost" className="text-danger hover:bg-danger-tint" onClick={() => onOpen('cancel')}>{t('bookings.actions.cancel')}</Button>)
   }
 

@@ -10,6 +10,7 @@ import { OverviewPage } from '@/pages/provider/OverviewPage'
 import { AdminBookingsPage } from '@/pages/admin/console/BookingsPage'
 import { AdminOverviewPage } from '@/pages/admin/console/OverviewPage'
 import { AdminPaymentsPage } from '@/pages/admin/console/PaymentsPage'
+import { AdminMoneyPage } from '@/pages/admin/money/MoneyPage'
 import { AdminUsersPage } from '@/pages/admin/console/UsersPage'
 import { ApplicationsPage } from '@/pages/admin/applications/ApplicationsPage'
 import { ReviewPage } from '@/pages/admin/applications/ReviewPage'
@@ -56,6 +57,7 @@ export const router = createBrowserRouter([
       { path: 'categories', element: <CategoriesPage /> },
       { path: 'bookings', element: <AdminBookingsPage /> },
       { path: 'payments', element: <AdminPaymentsPage /> },
+      { path: 'money', element: <AdminMoneyPage /> },
       { path: 'users', element: <AdminUsersPage /> },
     ],
   },

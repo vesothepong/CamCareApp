@@ -1,0 +1,219 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Banknote, CheckCircle2, Landmark, ShieldAlert, Undo2 } from 'lucide-react'
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router'
+import { PageHeader } from '@/components/layout/PageHeader'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { ChoiceCard } from '@/components/ui/choice'
+import { Field } from '@/components/ui/field'
+import { Spinner } from '@/components/ui/spinner'
+import { ErrorState, Skeleton } from '@/components/ui/states'
+import { TextareaField } from '@/components/ui/textarea'
+import { ApiError } from '@/lib/api'
+import { day, money, shortDay, type Language } from '@/lib/format'
+import { moneyApi, type AdminDispute, type AdminMoney, type AdminRefund, type DisputeDecision, type Payee } from '@/lib/money'
+
+export const adminMoneyKey = ['admin', 'money'] as const
+
+/**
+ * /admin/money: everything that needs the admin's hand with real money. Refunds to send back to customers, problems
+ * customers reported, and the weekly payouts to providers. Each one is done by sending the money from CamCare's bank
+ * or app first, then recording the transfer reference here.
+ */
+export function AdminMoneyPage() {
+  const { t, i18n } = useTranslation()
+  const language = (i18n.language === 'km' ? 'km' : 'en') as Language
+  const queue = useQuery({ queryKey: adminMoneyKey, queryFn: moneyApi.admin, refetchInterval: 60_000 })
+
+  return (
+    <div className="mx-auto max-w-4xl">
+      <PageHeader title={t('adminMoney.title')} description={t('adminMoney.description')} />
+      {queue.isPending ? (
+        <div className="flex flex-col gap-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-40" />)}</div>
+      ) : queue.isError ? (
+        <Card><ErrorState message={queue.error.message} onRetry={() => void queue.refetch()} /></Card>
+      ) : (
+        <div className="flex flex-col gap-8">
+          <Section icon={Undo2} title={t('adminMoney.refunds', { count: queue.data.refunds.length })} empty={t('adminMoney.noRefunds')} help={t('adminMoney.refundsHelp')}>
+            {queue.data.refunds.map((r) => <RefundCard key={r.id} refund={r} language={language} />)}
+          </Section>
+          <Section icon={ShieldAlert} title={t('adminMoney.disputes', { count: queue.data.disputes.length })} empty={t('adminMoney.noDisputes')} help={t('adminMoney.disputesHelp')}>
+            {queue.data.disputes.map((d) => <DisputeCard key={d.id} dispute={d} language={language} />)}
+          </Section>
+          <Section icon={Banknote} title={t('adminMoney.payouts', { count: queue.data.payouts.length })} empty={t('adminMoney.noPayouts')} help={t('adminMoney.payoutsHelp')}>
+            {queue.data.payouts.map((p) => <PayeeCard key={p.providerId} payee={p} language={language} />)}
+          </Section>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function Section({ icon: Icon, title, empty, help, children }: { icon: React.ComponentType<{ className?: string }>; title: string; empty: string; help: string; children: React.ReactNode[] }) {
+  return (
+    <section aria-label={title} className="flex flex-col gap-3">
+      <div>
+        <h2 className="flex items-center gap-2 text-[18px] font-semibold text-ink"><Icon aria-hidden className="size-5 text-primary" />{title}</h2>
+        <p className="text-[14px] text-muted">{help}</p>
+      </div>
+      {children.length === 0 ? (
+        <Card className="flex items-center gap-3 p-4 text-[15px] text-muted"><CheckCircle2 aria-hidden className="size-5 text-success" />{empty}</Card>
+      ) : children}
+    </section>
+  )
+}
+
+/** After any action the whole queue comes back, so the list updates in one step. */
+function useQueueAction<T>(run: (input: T) => Promise<AdminMoney>) {
+  const queryClient = useQueryClient()
+  return useMutation({ mutationFn: run, onSuccess: (data) => queryClient.setQueryData(adminMoneyKey, data) })
+}
+
+function errorFor(error: unknown, codes: string[]) {
+  return error instanceof ApiError && codes.includes(error.code) ? error.message : null
+}
+
+function OtherError({ error, codes }: { error: unknown; codes: string[] }) {
+  return error instanceof ApiError && !codes.includes(error.code) ? <p role="alert" className="text-[13px] font-medium text-danger">{error.message}</p> : null
+}
+
+function RefundCard({ refund, language }: { refund: AdminRefund; language: Language }) {
+  const { t } = useTranslation()
+  const [reference, setReference] = useState('')
+  const send = useQueueAction(() => moneyApi.markRefundSent(refund.id, reference.trim()))
+  return (
+    <Card className="p-4 sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[22px] font-semibold text-ink tabular-nums">{money(refund.amount, refund.currency, language)}</p>
+          <p className="text-[15px] font-medium text-ink">{refund.customerName}</p>
+          <p className="text-[14px] text-muted">{[refund.customerPhone, refund.customerEmail].filter(Boolean).join(' · ')}</p>
+        </div>
+        <div className="text-right text-[13px] text-muted">
+          <Link to={`/admin/bookings?q=${refund.bookingCode}`} className="font-medium text-primary-dark hover:underline">{refund.bookingCode}</Link>
+          <p>{t('adminMoney.owedSince', { day: shortDay(refund.createdAt, language) })}</p>
+          {refund.paymentReference && <p>{t('adminMoney.paidWith', { reference: refund.paymentReference })}</p>}
+        </div>
+      </div>
+      {refund.reason && <p className="mt-2 text-[14px] text-ink">{refund.reason}</p>}
+      <div className="mt-3 flex flex-col gap-2 border-t border-border/70 pt-3 sm:flex-row sm:items-start">
+        <Field className="flex-1" label={t('adminMoney.refundReference')} hint={t('adminMoney.referenceHint')} value={reference} maxLength={100}
+          onChange={(e) => setReference(e.target.value)} error={errorFor(send.error, ['refund.reference'])} />
+        <Button disabled={send.isPending} onClick={() => send.mutate(undefined)} className="sm:mt-[1.6rem]">
+          {send.isPending ? <Spinner /> : t('adminMoney.markSent')}
+        </Button>
+      </div>
+      <OtherError error={send.error} codes={['refund.reference']} />
+    </Card>
+  )
+}
+
+function DisputeCard({ dispute, language }: { dispute: AdminDispute; language: Language }) {
+  const { t } = useTranslation()
+  const [decision, setDecision] = useState<DisputeDecision>('refund')
+  const [amount, setAmount] = useState('')
+  const [note, setNote] = useState('')
+  const decide = useQueueAction(() =>
+    moneyApi.decide(dispute.id, decision, decision === 'partial_refund' ? Number(amount) : null, note.trim() || null))
+  const total = money(dispute.total, dispute.currency, language)
+
+  return (
+    <Card className="p-4 sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[16px] font-semibold text-ink">{dispute.serviceTitle}</p>
+          <p className="text-[14px] text-muted">{t('adminMoney.between', { customer: dispute.customerName, provider: dispute.providerName })}</p>
+        </div>
+        <div className="text-right text-[13px] text-muted">
+          <Link to={`/admin/bookings?q=${dispute.bookingCode}`} className="font-medium text-primary-dark hover:underline">{dispute.bookingCode}</Link>
+          <p className="text-[15px] font-semibold text-ink tabular-nums">{total}</p>
+          <p>{t('adminMoney.reportedOn', { day: day(dispute.createdAt, language) })}</p>
+        </div>
+      </div>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <div className="rounded-[var(--radius-field)] bg-page px-3.5 py-3">
+          <h3 className="text-[13px] font-medium text-muted">{t('adminMoney.customerSays')}</h3>
+          <p className="text-[15px] text-ink">{dispute.reason}</p>
+        </div>
+        <div className="rounded-[var(--radius-field)] bg-page px-3.5 py-3">
+          <h3 className="text-[13px] font-medium text-muted">{t('adminMoney.providerSays')}</h3>
+          <p className={dispute.providerResponse ? 'text-[15px] text-ink' : 'text-[15px] italic text-muted'}>{dispute.providerResponse ?? t('adminMoney.noAnswerYet')}</p>
+        </div>
+      </div>
+      <fieldset className="mt-4 grid gap-2 border-t border-border/70 pt-4 sm:grid-cols-3">
+        <legend className="mb-1.5 text-[13px] font-medium text-ink">{t('adminMoney.decision')}</legend>
+        <ChoiceCard type="radio" name={`decision-${dispute.id}`} checked={decision === 'refund'} onChange={() => setDecision('refund')}
+          title={t('adminMoney.fullRefund')} description={t('adminMoney.fullRefundHelp', { total })} />
+        <ChoiceCard type="radio" name={`decision-${dispute.id}`} checked={decision === 'partial_refund'} onChange={() => setDecision('partial_refund')}
+          title={t('adminMoney.partRefund')} description={t('adminMoney.partRefundHelp')} />
+        <ChoiceCard type="radio" name={`decision-${dispute.id}`} checked={decision === 'release'} onChange={() => setDecision('release')}
+          title={t('adminMoney.release')} description={t('adminMoney.releaseHelp')} />
+      </fieldset>
+      <div className="mt-3 flex flex-col gap-3">
+        {decision === 'partial_refund' && (
+          <Field label={t('adminMoney.refundAmount', { currency: dispute.currency })} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)}
+            error={errorFor(decide.error, ['dispute.refund_amount'])} />
+        )}
+        <TextareaField label={t('adminMoney.note')} hint={t('adminMoney.noteHint')} value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)}
+          error={errorFor(decide.error, ['dispute.note'])} />
+        <div>
+          <Button variant={decision === 'release' ? 'primary' : 'danger'} disabled={decide.isPending} onClick={() => decide.mutate(undefined)}>
+            {decide.isPending ? <Spinner /> : t(`adminMoney.confirm.${decision}`)}
+          </Button>
+        </div>
+        <OtherError error={decide.error} codes={['dispute.refund_amount', 'dispute.note']} />
+      </div>
+    </Card>
+  )
+}
+
+function PayeeCard({ payee, language }: { payee: Payee; language: Language }) {
+  const { t } = useTranslation()
+  const owed = payee.balances.filter((b) => b.available > 0)
+  const first = owed[0]
+  const [amount, setAmount] = useState(first ? first.available.toFixed(2) : '')
+  const [reference, setReference] = useState('')
+  const pay = useQueueAction(() => moneyApi.pay(payee.providerId, Number(amount), first?.currency ?? 'USD', reference.trim()))
+
+  return (
+    <Card className="p-4 sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[16px] font-semibold text-ink">{payee.businessName}</p>
+          {payee.phone && <p className="text-[14px] text-muted">{payee.phone}</p>}
+          <p className="text-[13px] text-muted">{payee.lastPaidAt ? t('adminMoney.lastPaid', { day: shortDay(payee.lastPaidAt, language) }) : t('adminMoney.neverPaid')}</p>
+        </div>
+        <div className="text-right">
+          <p className="text-[13px] text-muted">{t('adminMoney.owed')}</p>
+          {owed.map((b) => <p key={b.currency} className="text-[22px] font-semibold text-ink tabular-nums">{money(b.available, b.currency, language)}</p>)}
+        </div>
+      </div>
+      {payee.account ? (
+        <div className="mt-3 flex items-start gap-3 rounded-[var(--radius-field)] bg-page px-3.5 py-3">
+          <Landmark aria-hidden className="mt-0.5 size-5 shrink-0 text-primary" />
+          <dl className="grid gap-x-6 gap-y-1 text-[14px] sm:grid-cols-3">
+            <div><dt className="text-muted">{t('adminMoney.sendTo')}</dt><dd className="font-medium text-ink">{payee.account.bankName} ({t(`payouts.${payee.account.type}`)})</dd></div>
+            <div><dt className="text-muted">{t('payouts.accountName')}</dt><dd className="font-medium text-ink">{payee.account.accountName}</dd></div>
+            <div><dt className="text-muted">{t('payouts.accountNumber')}</dt><dd className="font-mono font-medium text-ink">{payee.account.accountNumber}</dd></div>
+          </dl>
+        </div>
+      ) : (
+        <p className="mt-3 rounded-[var(--radius-field)] bg-warning-tint px-3.5 py-3 text-[14px] font-medium text-warning">{t('adminMoney.noAccount')}</p>
+      )}
+      {payee.account && first && (
+        <div className="mt-3 flex flex-col gap-2 border-t border-border/70 pt-3 sm:flex-row sm:items-start">
+          <Field className="sm:w-36" label={t('adminMoney.amount', { currency: first.currency })} inputMode="decimal" value={amount}
+            onChange={(e) => setAmount(e.target.value)} error={errorFor(pay.error, ['payout.amount'])} />
+          <Field className="flex-1" label={t('adminMoney.payoutReference')} hint={t('adminMoney.referenceHint')} value={reference} maxLength={100}
+            onChange={(e) => setReference(e.target.value)} error={errorFor(pay.error, ['payout.reference'])} />
+          <Button disabled={pay.isPending} onClick={() => pay.mutate(undefined)} className="sm:mt-[1.6rem]">
+            {pay.isPending ? <Spinner /> : t('adminMoney.recordPayout')}
+          </Button>
+        </div>
+      )}
+      <OtherError error={pay.error} codes={['payout.amount', 'payout.reference']} />
+    </Card>
+  )
+}

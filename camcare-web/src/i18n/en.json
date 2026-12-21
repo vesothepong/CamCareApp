@@ -22,7 +22,8 @@
     "applicationsShort": "Applications",
     "servicesShort": "Services",
     "unread": "{{count}} unread",
-    "waiting": "{{count}} waiting"
+    "waiting": "{{count}} waiting",
+    "money": "Refunds & payouts"
   },
   "language": {
     "label": "Language",
@@ -255,7 +256,11 @@
       "duration": "How long",
       "inspectionConfirm": "Book inspection",
       "doneTitle": "Is the job finished?",
-      "doneBody": "The customer is asked to confirm. If they don't answer, it confirms by itself after 48 hours and your earnings are released."
+      "doneBody": "The customer is asked to confirm. If they don't answer, it confirms by itself after 48 hours and your earnings are released.",
+      "cancelPaidTitle": "Cancel this paid job?",
+      "cancelPaidBody": "The customer gets the full {{amount}} back, and the job leaves your earnings. Cancelling a paid job hurts your rating, so only do it when you must.",
+      "cancelPaidReason": "Reason for the customer",
+      "cancelPaidConfirm": "Cancel and refund"
     },
     "help": {
       "requested": "A customer wants this job. Accept or decline before the time runs out, or it expires.",
@@ -272,7 +277,7 @@
       "expired": "This request expired before it was answered.",
       "rejected": "The customer declined your quotation.",
       "cancelled": "This booking was cancelled.",
-      "disputed": "The customer reported a problem. CamCare support will contact you.",
+      "disputed": "The customer reported a problem. Give your side below; CamCare reads both before deciding.",
       "refunded": "The payment was refunded to the customer.",
       "quoted_revision": "The customer asked for a new price. Send a new version of your quotation."
     },
@@ -500,7 +505,7 @@
     "onHold": "On hold",
     "onHoldHelp": "Paid, released when the job is finished and confirmed.",
     "underReview": "Under review",
-    "underReviewHelp": "A problem was reported or the job was cancelled after payment.",
+    "underReviewHelp": "A customer reported a problem. CamCare decides, then it moves to earned or refunded.",
     "previous": "Previous month",
     "next": "Next month",
     "chart": "Earnings per month, in {{currency}}",
@@ -524,7 +529,8 @@
     "howTitle": "How your money moves",
     "how1": "The customer pays the full price to CamCare by KHQR before you start.",
     "how2": "The money stays on hold while you do the job.",
-    "how3": "When the customer confirms (or 48 hours after you mark it done), it counts as earned, minus CamCare's fee."
+    "how3": "When the customer confirms (or 48 hours after you mark it done), it counts as earned, minus CamCare's fee.",
+    "how4": "Every Monday, CamCare sends what you earned to your bank or wallet account."
   },
   "review": {
     "title": "Provider applications",
@@ -773,5 +779,102 @@
     "signOutEverywhere": "Sign out on all devices",
     "signOutTitle": "Sign out on all devices?",
     "signOutBody": "Every phone and computer signed in to your account is signed out, including this one. Use this if you lost a phone or signed in somewhere public."
+  },
+  "payouts": {
+    "title": "Payouts",
+    "available": "Ready to pay out",
+    "schedule": "Paid every Monday",
+    "paidOut": "Paid out so far",
+    "noAccount": "Add the account where CamCare should send your money.",
+    "add": "Add payout account",
+    "change": "Change",
+    "history": "Recent payouts",
+    "reference": "Reference {{reference}}",
+    "dialogTitle": "Payout account",
+    "dialogBody": "Where CamCare sends your earnings every Monday. After you save, only the last 4 digits are shown.",
+    "save": "Save account",
+    "type": "Type of account",
+    "bank": "Bank account",
+    "wallet": "Mobile wallet",
+    "bankName": "Bank or wallet",
+    "otherBank": "Other…",
+    "otherBankName": "Name of your bank or wallet",
+    "accountName": "Name on the account",
+    "accountNameHint": "Exactly as the bank shows it.",
+    "accountNumber": "Account number",
+    "accountNumberHint": "Spaces and dashes are fine.",
+    "accountNumberHintChange": "Type the whole number again to change the account."
+  },
+  "money": {
+    "title": "Money for this booking",
+    "refundsTitle": "Refund to the customer",
+    "refundSentOn": "Sent on {{day}}",
+    "refundPending": "CamCare will send it back to the customer.",
+    "refundState": {
+      "pending": "Waiting to be sent",
+      "sent": "Sent"
+    },
+    "refundProviderNote": "A refund only comes out of what this booking earns you, never from your other jobs.",
+    "disputeTitle": "The customer reported a problem",
+    "disputeOpen": "Being reviewed",
+    "disputeClosed": "Decided",
+    "reportedOn": "Reported on {{day}}",
+    "yourAnswer": "Your answer",
+    "answerLabel": "Your side of what happened",
+    "answerHint": "CamCare reads both sides before deciding. You can answer once.",
+    "answerTooShort": "Write at least 10 characters.",
+    "sendAnswer": "Send my answer",
+    "decision": {
+      "refund": "Decision: the customer gets the full {{amount}} back.",
+      "partial_refund": "Decision: {{amount}} goes back to the customer; you keep the rest.",
+      "release": "Decision: the job counts as done and you are paid as normal."
+    },
+    "disputeHeld": "CamCare holds the payment until this is decided."
+  },
+  "adminMoney": {
+    "title": "Refunds & payouts",
+    "description": "Send the money from CamCare's bank or app first, then record the transfer reference here.",
+    "refunds": "Refunds to send ({{count}})",
+    "noRefunds": "No refunds waiting.",
+    "refundsHelp": "Money owed back to customers after a cancellation or a decided problem.",
+    "disputes": "Problems to decide ({{count}})",
+    "noDisputes": "No problems reported.",
+    "disputesHelp": "Read both sides, then choose. The money stays on hold until you decide.",
+    "payouts": "Payouts this week ({{count}})",
+    "noPayouts": "No provider is owed money right now.",
+    "payoutsHelp": "Pay every Monday: what each provider earned on finished jobs, minus what was already paid.",
+    "owedSince": "Owed since {{day}}",
+    "paidWith": "Customer paid with {{reference}}",
+    "refundReference": "Refund transfer reference",
+    "referenceHint": "From your bank or app, for example ABA 1234567.",
+    "markSent": "Mark as sent",
+    "between": "{{customer}} and {{provider}}",
+    "reportedOn": "Reported {{day}}",
+    "customerSays": "The customer says",
+    "providerSays": "The provider says",
+    "noAnswerYet": "No answer yet.",
+    "decision": "Decision",
+    "fullRefund": "Full refund",
+    "fullRefundHelp": "{{total}} back to the customer.",
+    "partRefund": "Part refund",
+    "partRefundHelp": "Some back; the provider keeps the rest.",
+    "release": "Pay the provider",
+    "releaseHelp": "The job counts as done.",
+    "refundAmount": "Refund amount ({{currency}})",
+    "note": "Note for both sides (optional)",
+    "noteHint": "Explain the decision in a sentence or two. Both people see it.",
+    "confirm": {
+      "refund": "Refund everything",
+      "partial_refund": "Refund this amount",
+      "release": "Pay the provider"
+    },
+    "lastPaid": "Last paid {{day}}",
+    "neverPaid": "Not paid out before",
+    "owed": "Owed",
+    "sendTo": "Send to",
+    "noAccount": "No payout account yet. Ask the provider to add one on their Earnings page.",
+    "amount": "Amount ({{currency}})",
+    "payoutReference": "Payout transfer reference",
+    "recordPayout": "Record payout"
   }
 }

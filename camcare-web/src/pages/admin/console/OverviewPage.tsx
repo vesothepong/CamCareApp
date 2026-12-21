@@ -50,7 +50,7 @@ function Attention({ data }: { data: AdminOverview }) {
   const items = [
     { key: 'applications', count: a.pendingApplications, to: '/admin/applications', icon: BadgeCheck },
     { key: 'late', count: a.lateRequests, to: '/admin/bookings?status=requested', icon: Clock },
-    { key: 'disputes', count: a.disputes, to: '/admin/bookings?status=disputed', icon: ShieldAlert },
+    { key: 'disputes', count: a.disputes, to: '/admin/money', icon: ShieldAlert },
     { key: 'confirm', count: a.awaitingConfirmation, to: '/admin/bookings?status=awaiting_confirmation', icon: Hourglass },
     { key: 'unpaid', count: a.paymentPending, to: '/admin/bookings?status=payment_pending', icon: CreditCard },
   ]

@@ -1,0 +1,197 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { createMemoryRouter, RouterProvider } from 'react-router'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import '@/i18n'
+import type { Booking } from '@/lib/bookings'
+import type { AdminMoney, BookingMoney, ProviderPayouts } from '@/lib/money'
+import { fakeApi, sampleMe, tokens } from '@/test/fakeApi'
+
+afterEach(() => vi.unstubAllGlobals())
+
+const verified = { providerId: 'p1', status: 'verified', businessName: 'Sokha Cool Air', type: 'individual', bio: null, categoryIds: ['c-ac'], documents: [], decisionNote: null, submittedAt: null, verifiedAt: '2026-12-01T00:00:00Z' }
+const emptyEarnings = { month: '2026-12', balances: [], months: [], items: [] }
+
+async function renderApp(path: string, routes: Parameters<typeof fakeApi>[0], roles = ['customer', 'provider'], me: Record<string, unknown> = {}) {
+  const api = fakeApi({
+    'POST /api/v1/auth/refresh': () => ({ status: 200, body: tokens }),
+    'GET /api/v1/me': () => ({ status: 200, body: sampleMe(roles, me) }),
+    'GET /api/v1/provider/application': () => ({ status: 200, body: verified }),
+    'GET /api/v1/conversations': () => ({ status: 200, body: { items: [], total: 0, page: 1, pageSize: 50 } }),
+    'GET /api/v1/admin/provider-applications': () => ({ status: 200, body: [] }),
+    ...routes,
+  })
+  vi.resetModules()
+  const { session } = await import('@/lib/session')
+  const { router } = await import('@/router')
+  const memory = createMemoryRouter(router.routes, { initialEntries: [path] })
+  render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><RouterProvider router={memory} /></QueryClientProvider>)
+  await session.restore()
+  return api
+}
+
+const body = (init: RequestInit) => JSON.parse(String(init.body))
+
+describe('provider payouts', () => {
+  const noAccount: ProviderPayouts = { account: null, balances: [{ currency: 'USD', earned: 69.6, paidOut: 0, available: 69.6 }], history: [], schedule: 'Every Monday' }
+
+  it('shows what is ready to pay out, asks for an account, and saves it with only the last digits coming back', async () => {
+    const user = userEvent.setup()
+    const saved: ProviderPayouts = {
+      ...noAccount,
+      account: { type: 'bank', bankName: 'ABA', accountName: 'Sokha Chan', accountNumberMasked: '•••• 3456', updatedAt: '2026-12-21T00:00:00Z' },
+    }
+    const { calls } = await renderApp('/provider/earnings', {
+      'GET /api/v1/provider/earnings': () => ({ status: 200, body: emptyEarnings }),
+      'GET /api/v1/provider/payouts': () => ({ status: 200, body: noAccount }),
+      'PUT /api/v1/provider/payout-account': () => ({ status: 200, body: saved }),
+    })
+    const section = await screen.findByRole('region', { name: 'Payouts' })
+    expect(within(section).getByText('$69.60')).toBeInTheDocument()
+    expect(within(section).getByText('Paid every Monday')).toBeInTheDocument()
+    expect(within(section).getByText('Add the account where CamCare should send your money.')).toBeInTheDocument()
+
+    await user.click(within(section).getByRole('button', { name: 'Add payout account' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Payout account' })
+    await user.type(within(dialog).getByLabelText('Name on the account'), 'Sokha Chan')
+    await user.type(within(dialog).getByLabelText('Account number'), '000 123 456')
+    await user.click(within(dialog).getByRole('button', { name: 'Save account' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    const put = calls.find((c) => c.key === 'PUT /api/v1/provider/payout-account')!
+    expect(body(put.init)).toEqual({ type: 'bank', bankName: 'ABA', accountName: 'Sokha Chan', accountNumber: '000 123 456' })
+    expect(within(section).getByText('ABA •••• 3456')).toBeInTheDocument()
+  })
+
+  it('shows a refused account number next to the field', async () => {
+    const user = userEvent.setup()
+    await renderApp('/provider/earnings', {
+      'GET /api/v1/provider/earnings': () => ({ status: 200, body: emptyEarnings }),
+      'GET /api/v1/provider/payouts': () => ({ status: 200, body: noAccount }),
+      'PUT /api/v1/provider/payout-account': () => ({ status: 422, body: { title: 'x', detail: 'Give the account or wallet number: 6 to 30 letters and digits.', code: 'payout.number' } }),
+    })
+    await user.click(await screen.findByRole('button', { name: 'Add payout account' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Payout account' })
+    await user.type(within(dialog).getByLabelText('Name on the account'), 'Sokha Chan')
+    await user.type(within(dialog).getByLabelText('Account number'), '12')
+    await user.click(within(dialog).getByRole('button', { name: 'Save account' }))
+    expect(await within(dialog).findByText('Give the account or wallet number: 6 to 30 letters and digits.')).toBeInTheDocument()
+    expect(within(dialog).getByLabelText('Account number')).toHaveAttribute('aria-invalid', 'true')
+  })
+})
+
+describe('provider booking with a reported problem', () => {
+  const booking: Booking = {
+    id: 'b9', code: 'CC-1009', status: 'disputed', bookingType: 'fixed_price', serviceId: 's', customerId: 'c', providerId: 'p1',
+    addressLine: 'Street 63', addressDistrict: 'Chamkar Mon', problemDescription: null, scheduledStart: '2026-12-20T02:00:00Z', scheduledEnd: '2026-12-20T04:00:00Z',
+    total: 40, currency: 'USD', commissionAmount: 4.8, providerEarnings: 35.2, cancelReason: null, createdAt: '2026-12-18T00:00:00Z', statusChangedAt: '2026-12-20T05:00:00Z',
+    serviceTitle: 'Deep clean', otherPartyName: 'Srey Pov', quotationStatus: null,
+  }
+  const open: BookingMoney = {
+    paidAmount: 40, currency: 'USD', heldByCamCare: true, cancellation: null, canReport: false, refunds: [],
+    dispute: { id: 'd1', reason: 'The cleaner left after 30 minutes and the kitchen is not done.', isOpen: true, decision: null, refundAmount: null, providerResponse: null, adminNote: null, createdAt: '2026-12-20T05:00:00Z', decidedAt: null },
+  }
+
+  it('shows the customer’s report and sends the provider’s answer once', async () => {
+    const user = userEvent.setup()
+    const answered = { ...open, dispute: { ...open.dispute!, providerResponse: 'The customer asked me to stop; I can come back tomorrow.' } }
+    const { calls } = await renderApp('/provider/bookings/b9', {
+      'GET /api/v1/bookings/b9': () => ({ status: 200, body: booking }),
+      'GET /api/v1/bookings/b9/money': () => ({ status: 200, body: open }),
+      'POST /api/v1/bookings/b9/report/response': () => ({ status: 200, body: answered }),
+    })
+    expect(await screen.findByText('The cleaner left after 30 minutes and the kitchen is not done.')).toBeInTheDocument()
+    expect(screen.getByText('CamCare holds the payment until this is decided.')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Send my answer' }))
+    expect(screen.getByText('Write at least 10 characters.')).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Your side of what happened'), 'The customer asked me to stop; I can come back tomorrow.')
+    await user.click(screen.getByRole('button', { name: 'Send my answer' }))
+
+    expect(await screen.findByText('Your answer')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Send my answer' })).not.toBeInTheDocument()
+    expect(body(calls.find((c) => c.key === 'POST /api/v1/bookings/b9/report/response')!.init)).toEqual({ response: 'The customer asked me to stop; I can come back tomorrow.' })
+  })
+
+  it('tells the provider a cancelled paid job refunds the customer in full', async () => {
+    const user = userEvent.setup()
+    const paid: Booking = { ...booking, status: 'paid', scheduledStart: '2099-12-20T02:00:00Z', scheduledEnd: '2099-12-20T04:00:00Z' }
+    const money: BookingMoney = { ...open, dispute: null, cancellation: { allowed: true, refund: 40, providerKeeps: 0, currency: 'USD', freeUntil: '2099-12-19T23:00:00Z', notAllowedReason: null } }
+    await renderApp('/provider/bookings/b9', {
+      'GET /api/v1/bookings/b9': () => ({ status: 200, body: paid }),
+      'GET /api/v1/bookings/b9/money': () => ({ status: 200, body: money }),
+    })
+    await user.click(await screen.findByRole('button', { name: 'Cancel booking' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Cancel this paid job?' })
+    expect(within(dialog).getByText(/The customer gets the full \$40\.00 back/)).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Cancel and refund' })).toBeInTheDocument()
+  })
+})
+
+describe('admin refunds and payouts', () => {
+  const queue: AdminMoney = {
+    refunds: [{ id: 'r1', bookingId: 'b1', bookingCode: 'CC-1001', customerName: 'Srey Pov', customerPhone: '+85512800200', customerEmail: null, amount: 32, currency: 'USD', reason: 'Cancelled by the customer', paymentReference: 'demo-0001', createdAt: '2026-12-20T05:00:00Z' }],
+    disputes: [{ id: 'd1', bookingId: 'b4', bookingCode: 'CC-1004', serviceTitle: 'Deep clean', customerName: 'Srey Pov', providerName: 'Sparkle Cleaners', total: 40, currency: 'USD', reason: 'The kitchen is not done.', providerResponse: null, createdAt: '2026-12-20T05:00:00Z' }],
+    payouts: [{ providerId: 'p1', businessName: 'Sparkle Cleaners', phone: '+85512800100', lastPaidAt: null, balances: [{ currency: 'USD', earned: 69.6, paidOut: 0, available: 69.6 }],
+      account: { id: 'a1', type: 'bank', bankName: 'ABA', accountName: 'Sparkle Cleaners', accountNumber: '000123456', updatedAt: '2026-12-20T00:00:00Z' } }],
+  }
+  const admin = (routes: Parameters<typeof fakeApi>[0]) => renderApp('/admin/money', { 'GET /api/v1/admin/money': () => ({ status: 200, body: queue }), ...routes }, ['admin'], { email: 'admin@camcare.local', mfaEnabled: true })
+
+  it('lists refunds to send, problems to decide and providers to pay, with the full account to send to', async () => {
+    await admin({})
+    const refunds = await screen.findByRole('region', { name: 'Refunds to send (1)' })
+    expect(within(refunds).getByText('$32.00')).toBeInTheDocument()
+    expect(within(refunds).getByText('Srey Pov')).toBeInTheDocument()
+    const disputes = screen.getByRole('region', { name: 'Problems to decide (1)' })
+    expect(within(disputes).getByText('The kitchen is not done.')).toBeInTheDocument()
+    expect(within(disputes).getByText('No answer yet.')).toBeInTheDocument()
+    const payouts = screen.getByRole('region', { name: 'Payouts this week (1)' })
+    expect(within(payouts).getByText('000123456')).toBeInTheDocument()
+    expect(within(payouts).getByText('$69.60')).toBeInTheDocument()
+  })
+
+  it('marks a refund sent with its reference', async () => {
+    const user = userEvent.setup()
+    const { calls } = await admin({ 'POST /api/v1/admin/refunds/r1/sent': () => ({ status: 200, body: { ...queue, refunds: [] } }) })
+    const refunds = await screen.findByRole('region', { name: 'Refunds to send (1)' })
+    await user.type(within(refunds).getByLabelText('Refund transfer reference'), 'ABA 1234567')
+    await user.click(within(refunds).getByRole('button', { name: 'Mark as sent' }))
+    expect(await screen.findByText('No refunds waiting.')).toBeInTheDocument()
+    expect(body(calls.find((c) => c.key === 'POST /api/v1/admin/refunds/r1/sent')!.init)).toEqual({ reference: 'ABA 1234567' })
+  })
+
+  it('decides a part refund with an amount and a note', async () => {
+    const user = userEvent.setup()
+    const { calls } = await admin({ 'POST /api/v1/admin/disputes/d1/decision': () => ({ status: 200, body: { ...queue, disputes: [] } }) })
+    const disputes = await screen.findByRole('region', { name: 'Problems to decide (1)' })
+    await user.click(within(disputes).getByRole('radio', { name: /Part refund/ }))
+    await user.type(within(disputes).getByLabelText('Refund amount (USD)'), '10')
+    await user.type(within(disputes).getByLabelText('Note for both sides (optional)'), 'Half the kitchen was done.')
+    await user.click(within(disputes).getByRole('button', { name: 'Refund this amount' }))
+    expect(await screen.findByText('No problems reported.')).toBeInTheDocument()
+    expect(body(calls.find((c) => c.key === 'POST /api/v1/admin/disputes/d1/decision')!.init))
+      .toEqual({ decision: 'partial_refund', refundAmount: 10, note: 'Half the kitchen was done.' })
+  })
+
+  it('records a payout of what is owed, and shows a refused amount next to the field', async () => {
+    const user = userEvent.setup()
+    let tries = 0
+    const { calls } = await admin({
+      'POST /api/v1/admin/payouts': () => (++tries === 1
+        ? { status: 422, body: { title: 'x', detail: 'The payout must be more than zero and at most the $69.60 available.', code: 'payout.amount' } }
+        : { status: 200, body: { ...queue, payouts: [] } }),
+    })
+    const payouts = await screen.findByRole('region', { name: 'Payouts this week (1)' })
+    const amount = within(payouts).getByLabelText('Amount (USD)')
+    expect(amount).toHaveValue('69.60')
+    await user.clear(amount); await user.type(amount, '70')
+    await user.type(within(payouts).getByLabelText('Payout transfer reference'), 'ABA 20261221-01')
+    await user.click(within(payouts).getByRole('button', { name: 'Record payout' }))
+    expect(await within(payouts).findByText('The payout must be more than zero and at most the $69.60 available.')).toBeInTheDocument()
+    await user.clear(amount); await user.type(amount, '69.6')
+    await user.click(within(payouts).getByRole('button', { name: 'Record payout' }))
+    expect(await screen.findByText('No provider is owed money right now.')).toBeInTheDocument()
+    expect(body(calls.filter((c) => c.key === 'POST /api/v1/admin/payouts').at(-1)!.init)).toEqual({ providerId: 'p1', amount: 69.6, currency: 'USD', reference: 'ABA 20261221-01' })
+  })
+})
