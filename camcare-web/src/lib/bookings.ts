@@ -26,6 +26,8 @@ export type Booking = {
   cancelReason: string | null
   createdAt: string
   statusChangedAt: string
+  /** While the request waits: when it expires (2 hours counted 07:00–21:00, ending 1 hour before the job). */
+  respondBy?: string | null
   serviceTitle: string | null
   /** For a provider: the customer's name. */
   otherPartyName: string | null
@@ -155,7 +157,7 @@ export function deadline(b: Booking): Date | null {
   const from = (iso: string, ms: number) => new Date(new Date(iso).getTime() + ms)
   switch (b.status) {
     case 'requested':
-      return from(b.createdAt, responseTimeMs)
+      return b.respondBy ? new Date(b.respondBy) : from(b.createdAt, responseTimeMs)
     case 'payment_pending':
       return from(b.statusChangedAt, paymentHoldMs)
     case 'awaiting_confirmation':

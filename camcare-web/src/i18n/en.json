@@ -263,7 +263,7 @@
       "cancelPaidConfirm": "Cancel and refund"
     },
     "help": {
-      "requested": "A customer wants this job. Accept or decline before the time runs out, or it expires.",
+      "requested": "A customer wants this job. Accept or decline before the time runs out, or it expires. The clock pauses from 21:00 to 07:00.",
       "accepted_fixed": "Accepted. The customer pays with KHQR to confirm the time.",
       "accepted_quote": "Accepted. Book an inspection to look at the problem, or send a quotation straight away.",
       "inspection_scheduled": "Inspection booked. After your visit, send the customer a quotation.",
@@ -288,7 +288,8 @@
       "started": "Job started.",
       "finished": "Job marked done.",
       "cancelled": "Booking cancelled."
-    }
+    },
+    "answerBy": "Answer by {{time}}"
   },
   "quotation": {
     "title": "Quotation",
@@ -876,5 +877,32 @@
     "amount": "Amount ({{currency}})",
     "payoutReference": "Payout transfer reference",
     "recordPayout": "Record payout"
+  },
+  "alerts": {
+    "title": "Alerts",
+    "open": "Alerts",
+    "openUnread": "Alerts, {{count}} unread",
+    "readAll": "Mark all as read",
+    "unread": "unread",
+    "description": "New requests, payments, reminders and messages, newest first.",
+    "emptyTitle": "No alerts yet",
+    "emptyBody": "New requests, payments and messages show up here."
+  },
+  "telegram": {
+    "title": "Telegram alerts",
+    "connected": "Connected",
+    "off": "Telegram alerts are not switched on for this CamCare server yet. Your alerts still show in the bell.",
+    "offBody": "Get new requests and reminders on your phone straight away, free, from the CamCare bot on Telegram.",
+    "onBody": "New requests, reminders, payments and messages are sent to your Telegram.",
+    "justConnected": "Your Telegram is connected. New alerts will arrive there.",
+    "since": "Connected {{time}}",
+    "privacy": "Alerts never include the customer's address, phone number or what they write in the chat.",
+    "connect": "Connect Telegram",
+    "open": "Open Telegram",
+    "turnOff": "Turn off",
+    "step1": "Open Telegram with the button below.",
+    "step2": "Press Start in the chat with {{bot}}.",
+    "waiting": "Waiting for Telegram…",
+    "expires": "The link works once, for 10 minutes."
   }
 }

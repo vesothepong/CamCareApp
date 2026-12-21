@@ -4,7 +4,8 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { StatusPill } from '@/components/ui/status-pill'
 import { deadline, minutesLeft, pillFor, statusKey, type Booking } from '@/lib/bookings'
-import { day, money, time, type Language } from '@/lib/format'
+import i18n from '@/i18n'
+import { day, money, shortDay, time, type Language } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 /** One booking in a list: what, who, when, where, its status and, when a clock is running, how long is left. */
@@ -60,6 +61,11 @@ export function BookingCard({ booking, now, actions }: { booking: Booking; now: 
 
 export function countdownText(booking: Booking, minutes: number, t: TFunction) {
   const span = minutes >= 60 ? t('bookings.hours', { h: Math.floor(minutes / 60), m: minutes % 60 }) : t('bookings.minutes', { m: minutes })
+  // Overnight the clock pauses (21:00 to 07:00), so a long wait reads better as the clock time it ends.
+  if (booking.status === 'requested' && minutes > 120 && booking.respondBy) {
+    const language = i18n.language as Language
+    return t('bookings.answerBy', { time: `${shortDay(booking.respondBy, language)}, ${time(booking.respondBy, language)}` })
+  }
   if (booking.status === 'requested') return t('bookings.answerWithin', { time: span })
   if (booking.status === 'payment_pending') return t('bookings.paymentWithin', { minutes })
   return t('bookings.autoConfirmIn', { time: span })
