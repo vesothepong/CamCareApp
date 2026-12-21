@@ -324,8 +324,8 @@ internal static class MarketplaceChecks
             Life(Provider(provider)).DecideQuotationAsync(quoteReq.Id, v2.Versions[1].Id, QuotationDecision.Accept, ct).Result.IsSuccess == false && pushed.Messages.Count == 4);
         check("accepting version 2 sets the price, the job time from the quotation, and waits for payment", () =>
             agreed.Status == BookingStatus.PaymentPending && agreed.Total == 75m && agreed.ScheduledStart == jobSlot.Start);
-        check("the AC category's 10% override applies to the quoted job: 7.50", () =>
-            Life(Provider(provider)).GetAsync(quoteReq.Id, ct).Result.Value!.CommissionAmount == 7.50m);
+        check("the AC category's 10% override applies to the labour only: 10% of $45 (the $30 pipe is a material) is 4.50", () =>
+            Life(Provider(provider)).GetAsync(quoteReq.Id, ct).Result.Value!.CommissionAmount == 4.50m);
         check("the quotation is visible to both sides", () =>
             Life(Customer(customer)).GetQuotationAsync(quoteReq.Id, ct).Result.Value!.Status == QuotationStatus.Accepted
             && Life(Customer(stranger)).GetQuotationAsync(quoteReq.Id, ct).Result.Failure?.Kind == ErrorKind.NotFound);

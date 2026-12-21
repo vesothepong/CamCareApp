@@ -137,7 +137,7 @@ s, v = call("POST", f"/api/v1/bookings/{qid}/quotation/{qv['versions'][1]['id']}
 check("accepting version 2: payment_pending, 75.00, job time from the quotation", s == 200 and v["status"] == "payment_pending" and v["total"] == 75
       and datetime.fromisoformat(v["scheduledStart"]) == job[0])
 s, v = call("GET", f"/api/v1/bookings/{qid}", token=prov)
-check("the category's 10% override applies: commission 7.50", v["commissionAmount"] == 7.5)
+check("the category's 10% override applies to labour only: 10% of the 45.00 labour (the pipe is a material) is 4.50", v["commissionAmount"] == 4.5)
 
 s, lst = call("GET", "/api/v1/bookings", token=cust)
 row = next((b for b in lst["items"] if b["id"] == qid), None)
@@ -180,8 +180,9 @@ s, b = call("GET", "/api/v1/provider/earnings?month=2099-01", token=prov)
 check("a future month is refused (422 earnings.month)", s == 422 and b.get("code") == "earnings.month")
 
 # Paid path to completion
-s, b = call("POST", f"/api/v1/bookings/{qid}/cancel", {"reason": "Changed plans"}, cust)
-check("a paid booking cannot be cancelled here (422 booking.cancel_after_payment)", s == 422 and b.get("code") == "booking.cancel_after_payment")
+s, m = call("GET", f"/api/v1/bookings/{qid}/money", token=cust)
+check("a paid booking can be cancelled for a full refund days before the job (cancelling itself: e2e_money.py)",
+      s == 200 and m["heldByCamCare"] and m["cancellation"]["allowed"] and m["cancellation"]["refund"] == 75 and m["cancellation"]["providerKeeps"] == 0)
 s, b = call("POST", f"/api/v1/bookings/{qid}/start", token=prov)
 check("the job cannot start a day early (422 booking.too_early)", s == 422 and b.get("code") == "booking.too_early")
 

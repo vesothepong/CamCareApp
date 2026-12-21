@@ -251,6 +251,7 @@ PaymentChecks.Run(Check, Throws, now);
 EarningsChecks.Run(Check);
 ReviewChecks.Run(Check, now);
 StorageChecks.Run(Check);
+MoneyChecks.Run(Check, Throws, now);
 
 Console.WriteLine();
 Console.WriteLine($"{passed} passed, {failed} failed");

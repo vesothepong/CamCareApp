@@ -1,0 +1,255 @@
+using CamCare.Application.Features.Marketplace;
+using CamCare.Application.Features.MoneySafety;
+using CamCare.Domain;
+using CamCare.Domain.Bookings;
+using CamCare.Domain.Common;
+using CamCare.Domain.Payments;
+
+/// <summary>Self-checks for money safety: cancellation terms, refund shares, ledger balance, commission on labour, and earnings states.</summary>
+internal static class MoneyChecks
+{
+    public static void Run(Action<string, Func<bool>> check, Func<Action, string, bool> throws, DateTimeOffset now)
+    {
+        var jobStart = now.AddHours(10);
+
+        // ---- Cancellation terms ----
+        var early = CancellationTerms.For(50m, "USD", jobStart, byProvider: false, now);
+        check("a customer cancelling more than 3 hours before gets everything back", () => early.Refund == 50m && early.ProviderKeeps == 0m);
+        check("free cancellation ends exactly 3 hours before the job", () => early.FreeUntil == jobStart.AddHours(-3));
+        var onTheEdge = CancellationTerms.For(50m, "USD", jobStart, false, jobStart.AddHours(-3));
+        check("cancelling at the 3-hour mark itself is still free", () => onTheEdge.Refund == 50m);
+        var late = CancellationTerms.For(50m, "USD", jobStart, false, jobStart.AddHours(-2));
+        check("a late cancellation: the provider keeps 20% ($10.00 of $50.00), the customer gets $40.00", () => late.ProviderKeeps == 10m && late.Refund == 40m);
+        var lateOdd = CancellationTerms.For(33m, "USD", jobStart, false, jobStart.AddHours(-1));
+        check("a late cancellation of $33.00 rounds the 20% to cents and still adds up", () => lateOdd.ProviderKeeps == 6.60m && lateOdd.Refund + lateOdd.ProviderKeeps == 33m);
+        var byProvider = CancellationTerms.For(50m, "USD", jobStart, byProvider: true, jobStart.AddMinutes(-5));
+        check("a provider who cancels, even at the last minute, refunds everything", () => byProvider.Refund == 50m && byProvider.ProviderKeeps == 0m);
+        check("a booking with no price cannot be refunded", () => throws(() => CancellationTerms.For(0m, "USD", jobStart, false, now), "refund.amount"));
+
+        // ---- Refund shares ----
+        var (fromProvider, fromPlatform) = CancellationTerms.ShareOfRefund(20m, 80m, 6m, "USD");
+        check("a $20 part refund of an $80 job with $6 commission takes $1.50 from CamCare and $18.50 from the provider", () => fromPlatform == 1.50m && fromProvider == 18.50m);
+        check("a refund larger than what was paid is refused", () => throws(() => CancellationTerms.ShareOfRefund(81m, 80m, 6m, "USD"), "refund.amount"));
+
+        // ---- Ledger ----
+        static bool Balanced(IEnumerable<LedgerEntry> lines) =>
+            lines.Where(l => l.Direction == LedgerDirection.Debit).Sum(l => l.Amount) == lines.Where(l => l.Direction == LedgerDirection.Credit).Sum(l => l.Amount);
+        var booking = Guid.NewGuid();
+        var payment = Guid.NewGuid();
+        var customer = Guid.NewGuid();
+        var provider = Guid.NewGuid();
+        var cancellation = LedgerEntry.ForCancellation(booking, payment, customer, provider, 44m, 6m, late, now);
+        check("cancellation ledger lines balance", () => Balanced(cancellation));
+        check("cancellation ledger: the provider ends with their 20% share", () =>
+            cancellation.Where(l => l.AccountType == LedgerAccount.Provider).Sum(l => l.Direction == LedgerDirection.Credit ? l.Amount : -l.Amount) == 10m - 44m);
+        check("cancellation ledger: the customer is owed the refund", () =>
+            cancellation.Single(l => l.AccountType == LedgerAccount.Customer).Amount == 40m);
+        check("a cancellation that does not move exactly what was paid is refused", () => throws(() => LedgerEntry.ForCancellation(booking, payment, customer, provider, 44m, 5m, late, now), "ledger.unbalanced"));
+        check("a full refund leaves out the provider's zero share line", () => LedgerEntry.ForCancellation(booking, payment, customer, provider, 44m, 6m, early, now).Count == 3);
+        check("dispute refund ledger lines balance", () => Balanced(LedgerEntry.ForDisputeRefund(booking, payment, customer, provider, 18.5m, 1.5m, "USD", now)));
+        check("refund-sent ledger lines balance", () => Balanced(LedgerEntry.ForRefundSent(booking, payment, customer, 40m, "USD", now)));
+        check("payout ledger lines balance and take the money from the provider", () =>
+            LedgerEntry.ForPayout(provider, 57.2m, "USD", now) is var p && Balanced(p) && p.Single(l => l.AccountType == LedgerAccount.Provider).Direction == LedgerDirection.Debit);
+        check("a payout of zero is refused", () => throws(() => LedgerEntry.ForPayout(provider, 0m, "USD", now), "payout.amount"));
+
+        // ---- Commission on labour only ----
+        var slot = new TimeRange(now.AddDays(1), now.AddDays(1).AddHours(2));
+        var quoted = Booking.Request(customer, provider, Guid.NewGuid(), BookingType.QuoteBased, "USD", "[Street]", "Daun Penh", null, "AC install", slot, now);
+        quoted.Accept(now);
+        quoted.MarkQuoted(now);
+        quoted.AgreePrice(new Money(81m, "USD"), 12m, Guid.NewGuid(), slot, now, new Money(40m, "USD"));
+        check("commission is 12% of the $40 labour, not of the $81 total ($4.80)", () => quoted.CommissionAmount == 4.80m && quoted.Total == 81m);
+        var fixedJob = Booking.Request(customer, provider, Guid.NewGuid(), BookingType.FixedPrice, "USD", "[Street]", "Daun Penh", null, null, slot, now);
+        fixedJob.Accept(now);
+        fixedJob.AgreeFixedPrice(25m, 12m, now);
+        check("a fixed price counts as labour: 12% of $25 is $3.00", () => fixedJob.CommissionAmount == 3.00m);
+        var tooBig = Booking.Request(customer, provider, Guid.NewGuid(), BookingType.QuoteBased, "USD", "[Street]", "Daun Penh", null, null, slot, now);
+        tooBig.Accept(now);
+        tooBig.MarkQuoted(now);
+        check("a commission base larger than the total is refused", () => throws(() => tooBig.AgreePrice(new Money(10m, "USD"), 12m, null, slot, now, new Money(11m, "USD")), "booking.commission_base"));
+
+        // ---- Booking moves ----
+        Booking Paid()
+        {
+            var b = Booking.Request(customer, provider, Guid.NewGuid(), BookingType.FixedPrice, "USD", "[Street]", "Daun Penh", null, null, slot, now);
+            b.Accept(now);
+            b.AgreeFixedPrice(20m, 12m, now);
+            b.MarkPaid(true, now);
+            return b;
+        }
+
+        check("a customer can cancel a paid booking", () => { var b = Paid(); b.CancelAfterPayment("Plans changed", false, now); return b.Status == BookingStatus.Cancelled; });
+        check("a customer cannot cancel a job in progress", () =>
+        {
+            var b = Paid();
+            b.Start(slot.Start);
+            return throws(() => b.CancelAfterPayment("Too slow", false, slot.Start), "booking.cannot_cancel");
+        });
+        check("a provider can cancel a job in progress", () => { var b = Paid(); b.Start(slot.Start); b.CancelAfterPayment("Part not available", true, slot.Start); return b.Status == BookingStatus.Cancelled; });
+        check("a cancelled booking becomes refunded once the refund is sent", () => { var b = Paid(); b.CancelAfterPayment("x", false, now); b.MarkRefunded(now); return b.Status == BookingStatus.Refunded; });
+        check("'provider did not come' can't be reported before the job time", () => throws(() => Paid().OpenDispute(now), "booking.cannot_report"));
+        check("'provider did not come' can be reported once the job time starts", () => { var b = Paid(); b.OpenDispute(slot.Start); return b.Status == BookingStatus.Disputed; });
+        check("a problem can be reported within 7 days of completion", () =>
+        {
+            var b = Paid();
+            b.Start(slot.Start); b.MarkDone(slot.End); b.Confirm(slot.End);
+            b.OpenDispute(slot.End.AddDays(6));
+            return b.Status == BookingStatus.Disputed;
+        });
+        check("not after 7 days", () =>
+        {
+            var b = Paid();
+            b.Start(slot.Start); b.MarkDone(slot.End); b.Confirm(slot.End);
+            return throws(() => b.OpenDispute(slot.End.AddDays(8)), "booking.cannot_report");
+        });
+        check("a full refund decision ends the dispute as refunded, a release as completed", () =>
+        {
+            var a = Paid(); a.OpenDispute(slot.Start); a.ResolveDispute(true, slot.Start);
+            var b = Paid(); b.OpenDispute(slot.Start); b.ResolveDispute(false, slot.Start);
+            return a.Status == BookingStatus.Refunded && b.Status == BookingStatus.Completed;
+        });
+
+        // ---- Payment refunds ----
+        Payment PaidPayment()
+        {
+            var p = Payment.StartKhqr(Guid.NewGuid(), new Money(50m, "USD"), "qr", Guid.NewGuid().ToString("N"), now.AddMinutes(15), now);
+            p.Succeed("ref-1", 50m, "USD", now);
+            return p;
+        }
+
+        check("a part refund marks the payment partially refunded", () => { var p = PaidPayment(); p.RecordRefund(40m); return p.Status == PaymentStatus.PartiallyRefunded; });
+        check("a full refund marks the payment refunded", () => { var p = PaidPayment(); p.RecordRefund(50m); return p.Status == PaymentStatus.Refunded; });
+        check("refunding more than was paid is refused", () => throws(() => PaidPayment().RecordRefund(50.01m), "refund.amount"));
+
+        // ---- Earnings states after refunds ----
+        EarningLine Line(BookingStatus status, decimal earnings) => new(Guid.NewGuid(), "CC-1", status, 50m, 0m, earnings, "USD", now);
+        check("a late-cancelled booking where the provider kept a share counts as earned", () => EarningsHandler.StateOf(Line(BookingStatus.Cancelled, 10m)) == EarningState.Earned);
+        check("a fully refunded booking counts as refunded", () => EarningsHandler.StateOf(Line(BookingStatus.Refunded, 0m)) == EarningState.Refunded);
+        check("a completed booking counts as earned", () => EarningsHandler.StateOf(Line(BookingStatus.Completed, 44m)) == EarningState.Earned);
+        check("a disputed booking is under review", () => EarningsHandler.StateOf(Line(BookingStatus.Disputed, 44m)) == EarningState.UnderReview);
+        check("an account number shows only its last 4 digits", () => ProviderPayoutHandler.Mask("000123456789") == "•••• 6789");
+    }
+}
+
+/// <summary>Refunds, disputes and payouts in memory, with the database's rules (one open dispute per booking, refunds sent once).</summary>
+internal sealed class MemMoneyStore(MemMarket market, MemPayments payments, MemUsers? users = null) : IMoneyStore
+{
+    public List<RefundRecord> Refunds { get; } = [];
+    public List<DisputeRecord> Disputes { get; } = [];
+    public Dictionary<Guid, PayoutAccountRecord> Accounts { get; } = [];
+    public List<(Guid ProviderId, PayoutRecord Payout)> Payouts { get; } = [];
+
+    public Task<Guid?> FindPaidPaymentIdAsync(Guid bookingId, CancellationToken ct) =>
+        Task.FromResult(market.Payments.Where(p => p.BookingId == bookingId && p.Status is PaymentStatus.Succeeded or PaymentStatus.PartiallyRefunded or PaymentStatus.Refunded)
+            .Select(p => (Guid?)p.Id).FirstOrDefault());
+
+    public Task AddRefundAsync(Guid bookingId, Guid paymentId, decimal amount, string currency, string reason, Guid? decidedBy, DateTimeOffset now, CancellationToken ct)
+    {
+        Refunds.Add(new RefundRecord(Guid.NewGuid(), bookingId, paymentId, amount, currency, reason, RefundState.Pending, null, now, null));
+        return Task.CompletedTask;
+    }
+
+    public Task<RefundRecord?> FindRefundAsync(Guid refundId, CancellationToken ct) => Task.FromResult(Refunds.FirstOrDefault(r => r.Id == refundId));
+
+    public Task<IReadOnlyList<RefundRecord>> ListRefundsAsync(Guid bookingId, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<RefundRecord>>(Refunds.Where(r => r.BookingId == bookingId).OrderBy(r => r.CreatedAt).ToList());
+
+    public Task<bool> MarkRefundSentAsync(Guid refundId, string reference, Guid adminId, DateTimeOffset now, CancellationToken ct)
+    {
+        var i = Refunds.FindIndex(r => r.Id == refundId && r.State == RefundState.Pending);
+        if (i < 0)
+        {
+            return Task.FromResult(false);
+        }
+
+        Refunds[i] = Refunds[i] with { State = RefundState.Sent, Reference = reference, SentAt = now };
+        return Task.FromResult(true);
+    }
+
+    public Task<decimal> RefundedSoFarAsync(Guid paymentId, CancellationToken ct) =>
+        Task.FromResult(Refunds.Where(r => r.PaymentId == paymentId && r.State == RefundState.Sent).Sum(r => r.Amount));
+
+    public Task<IReadOnlyList<AdminRefundRow>> ListRefundsToSendAsync(CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<AdminRefundRow>>(Refunds.Where(r => r.State == RefundState.Pending).OrderBy(r => r.CreatedAt).Select(r =>
+        {
+            var b = market.Bookings.First(x => x.Id == r.BookingId);
+            var u = users?.All.FirstOrDefault(x => x.Id == b.CustomerId);
+            return new AdminRefundRow(r.Id, b.Id, b.Code, u?.DisplayName ?? "Customer", u?.Phone, u?.Email, r.Amount, r.Currency, r.Reason,
+                market.Payments.FirstOrDefault(p => p.Id == r.PaymentId)?.GatewayRef, r.CreatedAt);
+        }).ToList());
+
+    public Task<Guid?> OpenDisputeAsync(Guid bookingId, Guid openedBy, string reason, DateTimeOffset now, CancellationToken ct)
+    {
+        if (Disputes.Any(d => d.BookingId == bookingId && d.IsOpen))
+        {
+            return Task.FromResult<Guid?>(null);
+        }
+
+        var d = new DisputeRecord(Guid.NewGuid(), bookingId, openedBy, reason, true, null, null, null, null, null, now, null);
+        Disputes.Add(d);
+        return Task.FromResult<Guid?>(d.Id);
+    }
+
+    public Task<DisputeRecord?> FindDisputeForBookingAsync(Guid bookingId, CancellationToken ct) =>
+        Task.FromResult(Disputes.Where(d => d.BookingId == bookingId).OrderByDescending(d => d.CreatedAt).FirstOrDefault());
+
+    public Task<DisputeRecord?> FindDisputeAsync(Guid disputeId, CancellationToken ct) => Task.FromResult(Disputes.FirstOrDefault(d => d.Id == disputeId));
+
+    public Task<bool> RespondToDisputeAsync(Guid disputeId, string response, DateTimeOffset now, CancellationToken ct)
+    {
+        var i = Disputes.FindIndex(d => d.Id == disputeId && d.IsOpen && d.ProviderResponse is null);
+        if (i < 0)
+        {
+            return Task.FromResult(false);
+        }
+
+        Disputes[i] = Disputes[i] with { ProviderResponse = response, ProviderRespondedAt = now };
+        return Task.FromResult(true);
+    }
+
+    public Task<bool> ResolveDisputeAsync(Guid disputeId, DisputeDecision decision, decimal? refundAmount, Guid adminId, string? note, DateTimeOffset now, CancellationToken ct)
+    {
+        var i = Disputes.FindIndex(d => d.Id == disputeId && d.IsOpen);
+        if (i < 0)
+        {
+            return Task.FromResult(false);
+        }
+
+        Disputes[i] = Disputes[i] with { IsOpen = false, Decision = decision, RefundAmount = refundAmount, AdminNote = note, DecidedAt = now };
+        return Task.FromResult(true);
+    }
+
+    public Task<IReadOnlyList<AdminDisputeRow>> ListOpenDisputesAsync(CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<AdminDisputeRow>>(Disputes.Where(d => d.IsOpen).OrderBy(d => d.CreatedAt).Select(d =>
+        {
+            var b = market.Bookings.First(x => x.Id == d.BookingId);
+            return new AdminDisputeRow(d.Id, b.Id, b.Code, market.Services.FirstOrDefault(s => s.Id == b.ServiceId)?.TitleEn ?? "Service",
+                users?.All.FirstOrDefault(u => u.Id == b.CustomerId)?.DisplayName ?? "Customer",
+                market.Providers.All.FirstOrDefault(p => p.Id == b.ProviderId)?.BusinessName ?? "Provider",
+                b.Total ?? 0m, b.Currency, d.Reason, d.ProviderResponse, d.CreatedAt);
+        }).ToList());
+
+    public Task<PayoutAccountRecord?> FindPayoutAccountAsync(Guid providerId, CancellationToken ct) => Task.FromResult(Accounts.GetValueOrDefault(providerId));
+
+    public Task SavePayoutAccountAsync(Guid providerId, PayoutAccountType type, string bankName, string accountName, string accountNumber, DateTimeOffset now, CancellationToken ct)
+    {
+        Accounts[providerId] = new PayoutAccountRecord(Accounts.TryGetValue(providerId, out var old) ? old.Id : Guid.NewGuid(), type, bankName, accountName, accountNumber, now);
+        return Task.CompletedTask;
+    }
+
+    public Task AddPayoutAsync(Guid providerId, Guid accountId, decimal amount, string currency, string reference, Guid adminId, DateTimeOffset now, CancellationToken ct)
+    {
+        Payouts.Add((providerId, new PayoutRecord(Guid.NewGuid(), amount, currency, reference, now)));
+        return Task.CompletedTask;
+    }
+
+    public Task<IReadOnlyList<PayoutRecord>> ListPayoutsAsync(Guid providerId, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<PayoutRecord>>(Payouts.Where(p => p.ProviderId == providerId).Select(p => p.Payout).OrderByDescending(p => p.PaidAt).ToList());
+
+    public Task<IReadOnlyList<Payee>> ListPayeesAsync(CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<Payee>>(payments.Ledger.Where(l => l.AccountType == LedgerAccount.Provider && l.AccountId is not null)
+            .Select(l => l.AccountId!.Value).Distinct()
+            .Select(id => new Payee(id, market.Providers.All.FirstOrDefault(p => p.Id == id)?.BusinessName ?? "Provider",
+                users?.All.FirstOrDefault(u => u.Id == id)?.Phone, Payouts.Where(p => p.ProviderId == id).Select(p => (DateTimeOffset?)p.Payout.PaidAt).Max()))
+            .ToList());
+}

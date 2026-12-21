@@ -20,7 +20,7 @@ internal static class EarningsChecks
             Line(BookingStatus.Completed, 40m, now.AddDays(-2)),
             Line(BookingStatus.InProgress, 18m, now.AddHours(-3)),
             Line(BookingStatus.Disputed, 25m, now.AddDays(-5)),
-            Line(BookingStatus.Refunded, 30m, now.AddDays(-6)),
+            Line(BookingStatus.Refunded, 0m, now.AddDays(-6), commission: 0m), // fully refunded: the ledger leaves the provider nothing
             Line(BookingStatus.Completed, 60m, new DateTimeOffset(2026, 11, 30, 18, 0, 0, TimeSpan.Zero)), // 1 Dec, 01:00 in Phnom Penh
             Line(BookingStatus.Completed, 55m, new DateTimeOffset(2026, 11, 30, 16, 0, 0, TimeSpan.Zero)), // 30 Nov, 23:00 there
             Line(BookingStatus.Completed, 100000m, now.AddDays(-1), "KHR", 12000m),

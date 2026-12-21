@@ -114,6 +114,7 @@ namespace CamCare.Infrastructure
             var payments = new MemPayments(market);
             services.AddSingleton<IPaymentRepository>(payments);
             services.AddSingleton<CamCare.Application.Features.Marketplace.IEarningsSource>(new MemEarnings(market, payments));
+            services.AddSingleton<CamCare.Application.Features.MoneySafety.IMoneyStore>(new MemMoneyStore(market, payments, users));
             services.AddSingleton<CamCare.Application.Features.Reviews.IReviewStore>(new MemReviews(market, users));
             services.AddSingleton<CamCare.Application.Features.Admin.IAdminQueries>(new MemAdminQueries(market, users));
             services.AddSingleton<CamCare.Infrastructure.Payments.SimulatedKhqrGateway>();
@@ -311,14 +312,28 @@ namespace CamCare.Infrastructure
     /// <summary>Earnings from the in-memory ledger, like the database query.</summary>
     internal sealed class MemEarnings(MemMarket market, MemPayments payments) : CamCare.Application.Features.Marketplace.IEarningsSource
     {
-        public Task<IReadOnlyList<CamCare.Application.Features.Marketplace.EarningLine>> ListAsync(Guid providerId, CancellationToken cancellationToken) =>
-            Task.FromResult<IReadOnlyList<CamCare.Application.Features.Marketplace.EarningLine>>(payments.Ledger
-                .Where(l => l.AccountType == LedgerAccount.Provider && l.AccountId == providerId && l.EntryType == LedgerEntryType.ProviderEarning && l.BookingId != null)
-                .Select(l => (Line: l, Booking: market.Bookings.First(b => b.Id == l.BookingId)))
-                .OrderByDescending(x => x.Line.CreatedAt)
-                .Select(x => new CamCare.Application.Features.Marketplace.EarningLine(x.Booking.Id, x.Booking.Code, x.Booking.Status,
-                    x.Booking.Total ?? x.Line.Amount + (x.Booking.CommissionAmount ?? 0m), x.Booking.CommissionAmount ?? 0m, x.Line.Amount, x.Line.Currency, x.Line.CreatedAt))
-                .ToList());
+        // Like the SQL: one line per booking, with what the provider keeps after refunds and CamCare's commission after refunds.
+        public Task<IReadOnlyList<CamCare.Application.Features.Marketplace.EarningLine>> ListAsync(Guid providerId, CancellationToken cancellationToken)
+        {
+            static decimal Signed(CamCare.Domain.Payments.LedgerEntry l) => l.Direction == LedgerDirection.Credit ? l.Amount : -l.Amount;
+            var lines = payments.Ledger
+                .Where(l => l.AccountType == LedgerAccount.Provider && l.AccountId == providerId && l.BookingId != null
+                    && l.EntryType is LedgerEntryType.ProviderEarning or LedgerEntryType.Refund)
+                .GroupBy(l => l.BookingId!.Value)
+                .Select(g =>
+                {
+                    var booking = market.Bookings.First(b => b.Id == g.Key);
+                    var earnings = g.Sum(Signed);
+                    var commission = payments.Ledger.Where(l => l.AccountType == LedgerAccount.Platform && l.BookingId == g.Key
+                        && l.EntryType is LedgerEntryType.PlatformCommission or LedgerEntryType.Refund).Sum(Signed);
+                    var paidAt = g.Where(l => l.EntryType == LedgerEntryType.ProviderEarning).Min(l => l.CreatedAt);
+                    return new CamCare.Application.Features.Marketplace.EarningLine(booking.Id, booking.Code, booking.Status,
+                        booking.Total ?? earnings + commission, commission, earnings, booking.Currency, paidAt);
+                })
+                .OrderByDescending(l => l.PaidAt)
+                .ToList();
+            return Task.FromResult<IReadOnlyList<CamCare.Application.Features.Marketplace.EarningLine>>(lines);
+        }
     }
 
     /// <summary>

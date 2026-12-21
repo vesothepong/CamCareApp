@@ -1,0 +1,257 @@
+"""Money safety: cancel a paid booking with a refund, report a problem, admin decisions, refunds sent, weekly payouts.
+Real HTTP against the harness (CamCare's rules: free cancel until 3 h before, then the provider keeps 20%)."""
+import json, uuid, urllib.request, urllib.error, urllib.parse
+from datetime import datetime, timedelta, timezone
+
+BASE = "http://127.0.0.1:5099"
+results = []
+pp = timezone(timedelta(hours=7))
+
+
+def call(method, path, body=None, token=None, raw=None, ctype="application/json"):
+    data = raw if raw is not None else (json.dumps(body).encode() if body is not None else None)
+    req = urllib.request.Request(BASE + path, data=data, method=method)
+    if data is not None: req.add_header("Content-Type", ctype)
+    if token: req.add_header("Authorization", "Bearer " + token)
+    try:
+        with urllib.request.urlopen(req) as r:
+            b = r.read(); return r.status, (json.loads(b) if b else None)
+    except urllib.error.HTTPError as e:
+        b = e.read()
+        try: return e.code, json.loads(b)
+        except Exception: return e.code, b.decode()
+
+
+def check(name, cond):
+    results.append(bool(cond)); print(("PASS  " if cond else "FAIL  ") + name)
+
+
+def otp(phone):
+    call("POST", "/api/v1/auth/otp/request", {"phone": phone})
+    code = call("GET", "/test/otp/" + urllib.parse.quote(phone))[1]["code"]
+    return call("POST", "/api/v1/auth/otp/verify", {"phone": phone, "code": code})[1]
+
+
+def upload(token, doc):
+    b = "----x" + uuid.uuid4().hex
+    body = (f'--{b}\r\nContent-Disposition: form-data; name="file"; filename="d.pdf"\r\nContent-Type: application/pdf\r\n\r\n').encode() + b"%PDF-1.4 x" \
+        + f'\r\n--{b}\r\nContent-Disposition: form-data; name="docType"\r\n\r\n{doc}\r\n--{b}--\r\n'.encode()
+    return call("POST", "/api/v1/provider/documents", raw=body, token=token, ctype=f"multipart/form-data; boundary={b}")[1]["fileKey"]
+
+
+def now():
+    return datetime.fromisoformat(call("GET", "/test/now")[1]["now"])
+
+
+def advance_to(moment):
+    minutes = int((moment - now()).total_seconds() // 60) + 1
+    if minutes > 0:
+        call("POST", f"/test/advance/{minutes}")
+
+
+admin = f"test.{uuid.uuid4()}.admin.pwd+mfa"
+admin_nomfa = f"test.{uuid.uuid4()}.admin.pwd"
+
+# Setup: a verified cleaning provider with a $40 service (12% commission = $4.80, provider earns $35.20) and a customer.
+pt = otp("+85512800100"); prov = pt["accessToken"]
+cat = [c for c in call("GET", "/api/v1/categories")[1] if "clean" in c["name"].lower()][0]
+need = call("GET", f"/api/v1/provider/required-documents?categoryIds={cat['id']}", token=prov)[1]
+s, a = call("POST", "/api/v1/provider/application", {"businessName": "Money Test Cleaning", "type": "company", "bio": None, "categoryIds": [cat["id"]],
+                                                   "documents": [{"docType": d, "fileKey": upload(prov, d)} for d in need]}, prov)
+pid = a["providerId"]
+call("POST", f"/api/v1/admin/provider-applications/{pid}/decision", {"approve": True}, admin)
+prov = f"test.{pid}.customer+provider.otp"
+s, svc = call("POST", "/api/v1/provider/services", {"categoryId": cat["id"], "titleEn": "Deep clean", "bookingType": "fixed_price", "basePrice": 40, "currency": "USD", "durationMinutes": 120}, prov)
+days = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
+call("PUT", "/api/v1/provider/schedule/hours", {"blocks": [{"weekday": d, "start": "07:00:00", "end": "20:00:00"} for d in days]}, prov)
+call("PUT", "/api/v1/provider/schedule/districts", {"districts": ["Chamkar Mon"]}, prov)
+cust = otp("+85512800200")["accessToken"]
+call("PATCH", "/api/v1/me", {"displayName": "Money Customer"}, cust)
+check("setup: a verified provider with a $40 service and a customer", s == 201 and svc.get("id"))
+
+job_day = [2]
+
+
+def book_paid(hour=9):
+    """Books the $40 clean on a new day (so slots never overlap), the provider accepts, the customer pays by KHQR."""
+    job_day[0] += 1
+    d = (now().astimezone(pp) + timedelta(days=job_day[0])).date()
+    start = datetime(d.year, d.month, d.day, hour, 0, tzinfo=pp)
+    s, bk = call("POST", "/api/v1/bookings", {"serviceId": svc["id"], "addressLine": "Street 63", "addressDistrict": "Chamkar Mon", "problemDescription": "Whole flat.",
+                                             "preferredStart": start.isoformat(), "preferredEnd": (start + timedelta(hours=2)).isoformat()}, cust)
+    call("POST", f"/api/v1/bookings/{bk['id']}/accept", token=prov)
+    s, pay = call("POST", f"/api/v1/bookings/{bk['id']}/payments/khqr", token=cust)
+    call("POST", f"/api/v1/dev/payments/{pay['id']}/simulate-paid", token=cust)
+    s, paid = call("GET", f"/api/v1/payments/{pay['id']}", token=cust)
+    return bk["id"], pay["id"], start
+
+
+def earning(bid):
+    lines = []
+    for month in {now().astimezone(pp).strftime("%Y-%m"), (now().astimezone(pp) - timedelta(days=31)).strftime("%Y-%m")}:
+        lines += call("GET", f"/api/v1/provider/earnings?month={month}", token=prov)[1]["items"]
+    return next((x for x in lines if x["bookingId"] == bid), None)
+
+
+def money(bid, token=cust):
+    return call("GET", f"/api/v1/bookings/{bid}/money", token=token)
+
+
+def admin_queue():
+    return call("GET", "/api/v1/admin/money", token=admin)[1]
+
+
+# ---------- 1. Early cancellation: full refund ----------
+b1, p1, start1 = book_paid()
+s, m = money(b1)
+check("paid booking: CamCare holds the money, free cancellation until 3 h before, full $40 refund",
+      s == 200 and m["paidAmount"] == 40 and m["heldByCamCare"] and m["cancellation"]["allowed"] and m["cancellation"]["refund"] == 40
+      and m["cancellation"]["providerKeeps"] == 0 and datetime.fromisoformat(m["cancellation"]["freeUntil"]) == start1 - timedelta(hours=3))
+check("before the job time the customer can cancel, not report", m["canReport"] is False)
+s, _ = money(b1, f"test.{uuid.uuid4()}.customer.otp")
+check("someone else's booking money is not found (404)", s == 404)
+s, c = call("POST", f"/api/v1/bookings/{b1}/cancel", {"reason": "Plans changed"}, cust)
+check("the customer cancels the paid booking (200, cancelled)", s == 200 and c["status"] == "cancelled")
+s, m = money(b1)
+check("a $40 refund is now owed to the customer (pending until CamCare sends it)",
+      len(m["refunds"]) == 1 and m["refunds"][0]["amount"] == 40 and m["refunds"][0]["state"] == "pending" and not m["heldByCamCare"])
+e = earning(b1)
+check("the provider's earnings show the booking as refunded, $0", e and e["state"] == "refunded" and e["earnings"] == 0)
+msgs = call("GET", f"/api/v1/conversations?page=1&pageSize=50", token=cust)[1]
+
+# ---------- 2. Admin sends the refund ----------
+s, _ = call("GET", "/api/v1/admin/money", token=admin_nomfa)
+check("an admin without a second factor cannot open the money queue (403)", s == 403)
+s, _ = call("GET", "/api/v1/admin/money", token=prov)
+check("a provider cannot open the money queue (403)", s == 403)
+q = admin_queue()
+r1 = next((r for r in q["refunds"] if r["bookingId"] == b1), None)
+check("the admin's queue lists the $40 refund with the customer's name and the payment reference",
+      r1 and r1["amount"] == 40 and r1["customerName"] == "Money Customer" and r1["paymentReference"])
+s, e = call("POST", f"/api/v1/admin/refunds/{r1['id']}/sent", {"reference": " "}, admin)
+check("marking it sent needs the transfer reference (422 refund.reference)", s == 422 and e.get("code") == "refund.reference")
+s, q = call("POST", f"/api/v1/admin/refunds/{r1['id']}/sent", {"reference": "ABA 1234567"}, admin)
+check("the admin marks the refund sent; it leaves the queue", s == 200 and not any(r["id"] == r1["id"] for r in q["refunds"]))
+s, e = call("POST", f"/api/v1/admin/refunds/{r1['id']}/sent", {"reference": "ABA 1234567"}, admin)
+check("marking it sent twice is refused (409 refund.already_sent)", s == 409 and e.get("code") == "refund.already_sent")
+s, b = call("GET", f"/api/v1/bookings/{b1}", token=cust)
+s2, pay = call("GET", f"/api/v1/payments/{p1}", token=cust)
+check("the booking is now refunded and the payment marked refunded", b["status"] == "refunded" and pay["status"] == "refunded")
+m = money(b1)[1]
+check("the customer sees the refund as sent", m["refunds"][0]["state"] == "sent" and m["refunds"][0]["sentAt"])
+
+# ---------- 3. Late cancellation: the provider keeps 20% ----------
+b2, p2, start2 = book_paid()
+advance_to(start2 - timedelta(hours=2))
+m = money(b2)[1]
+check("2 h before the job: cancelling refunds $32 and the provider keeps $8", m["cancellation"]["refund"] == 32 and m["cancellation"]["providerKeeps"] == 8)
+call("POST", f"/api/v1/bookings/{b2}/cancel", {"reason": "Something came up"}, cust)
+e = earning(b2)
+check("the provider's earnings: $8 earned for the late cancellation (no commission on it)", e and e["state"] == "earned" and e["earnings"] == 8)
+r2 = next(r for r in admin_queue()["refunds"] if r["bookingId"] == b2)
+call("POST", f"/api/v1/admin/refunds/{r2['id']}/sent", {"reference": "Bakong 998877"}, admin)
+pay = call("GET", f"/api/v1/payments/{p2}", token=cust)[1]
+check("after sending $32 of $40 back, the payment is partially refunded", pay["status"] == "partially_refunded")
+
+# ---------- 4. The provider cancels at the last minute: full refund ----------
+b3, p3, start3 = book_paid()
+advance_to(start3 - timedelta(minutes=30))
+m = money(b3, prov)[1]
+check("the provider's own cancellation always refunds everything ($40)", m["cancellation"]["allowed"] and m["cancellation"]["refund"] == 40 and m["cancellation"]["providerKeeps"] == 0)
+s, c = call("POST", f"/api/v1/bookings/{b3}/cancel", {"reason": "My motorbike broke down"}, prov)
+check("the provider cancels 30 minutes before the job", s == 200 and c["status"] == "cancelled")
+check("the customer is owed the full $40", money(b3)[1]["refunds"][0]["amount"] == 40)
+
+# ---------- 5. A job in progress: no cancelling, but a problem can be reported ----------
+b4, p4, start4 = book_paid()
+advance_to(start4)
+call("POST", f"/api/v1/bookings/{b4}/start", token=prov)
+s, e = call("POST", f"/api/v1/bookings/{b4}/cancel", {"reason": "Too slow"}, cust)
+check("the customer cannot cancel a job in progress (422 booking.cannot_cancel)", s == 422 and e.get("code") == "booking.cannot_cancel")
+m = money(b4)[1]
+check("the customer can report a problem on a job in progress", m["canReport"] and m["cancellation"]["allowed"] is False)
+s, e = call("POST", f"/api/v1/bookings/{b4}/report", {"reason": "Bad"}, cust)
+check("a problem needs a real description (422 dispute.reason)", s == 422 and e.get("code") == "dispute.reason")
+s, e = call("POST", f"/api/v1/bookings/{b4}/report", {"reason": "The cleaner left after 30 minutes and the kitchen is not done."}, prov)
+check("a provider cannot report a problem on their own job (403)", s == 403)
+s, m = call("POST", f"/api/v1/bookings/{b4}/report", {"reason": "The cleaner left after 30 minutes and the kitchen is not done."}, cust)
+check("the customer reports the problem; it is open and CamCare holds the money", s == 200 and m["dispute"]["isOpen"] and m["heldByCamCare"] and not m["canReport"])
+s, e = call("POST", f"/api/v1/bookings/{b4}/report", {"reason": "Reporting the same problem a second time."}, cust)
+check("a second report on the same booking is refused (409 dispute.exists)", s == 409 and e.get("code") == "dispute.exists")
+check("the provider's earnings show the job under review", earning(b4)["state"] == "under_review")
+s, m = call("POST", f"/api/v1/bookings/{b4}/report/response", {"response": "The customer asked me to stop because of a visitor; I can come back tomorrow."}, prov)
+check("the provider answers the report", s == 200 and m["dispute"]["providerResponse"].startswith("The customer asked"))
+s, e = call("POST", f"/api/v1/bookings/{b4}/report/response", {"response": "Answering a second time, which is not allowed."}, prov)
+check("the provider can answer only once (409 dispute.answered)", s == 409 and e.get("code") == "dispute.answered")
+d4 = next((d for d in admin_queue()["disputes"] if d["bookingId"] == b4), None)
+check("the admin's queue shows the problem with both sides of the story", d4 and d4["reason"].startswith("The cleaner") and d4["providerResponse"] and d4["total"] == 40)
+s, e = call("POST", f"/api/v1/admin/disputes/{d4['id']}/decision", {"decision": "partial_refund", "refundAmount": 40}, admin)
+check("a part refund of everything is refused: choose a full refund (422 dispute.refund_amount)", s == 422 and e.get("code") == "dispute.refund_amount")
+s, q = call("POST", f"/api/v1/admin/disputes/{d4['id']}/decision", {"decision": "partial_refund", "refundAmount": 10, "note": "Half the kitchen was done."}, admin)
+check("the admin refunds $10 of $40; the problem leaves the queue", s == 200 and not any(d["id"] == d4["id"] for d in q["disputes"]))
+s, e = call("POST", f"/api/v1/admin/disputes/{d4['id']}/decision", {"decision": "release"}, admin)
+check("a decided problem cannot be decided again (409 dispute.decided)", s == 409 and e.get("code") == "dispute.decided")
+b = call("GET", f"/api/v1/bookings/{b4}", token=cust)[1]
+m = money(b4)[1]
+check("the booking counts as completed, a $10 refund is owed, and both sides see the decision",
+      b["status"] == "completed" and m["refunds"][0]["amount"] == 10 and m["dispute"]["decision"] == "partial_refund" and m["dispute"]["adminNote"] == "Half the kitchen was done.")
+e = earning(b4)
+check("the provider keeps $35.20 − $8.80 = $26.40 (CamCare gives back its $1.20 share of the commission)", e["state"] == "earned" and e["earnings"] == 26.4 and e["commission"] == 3.6)
+
+# ---------- 6. "The provider did not come": full refund decided ----------
+b5, p5, start5 = book_paid()
+s, e = call("POST", f"/api/v1/bookings/{b5}/report", {"reason": "Nobody came and nobody answered the phone."}, cust)
+check("'nobody came' can't be reported before the job time (422 booking.cannot_report)", s == 422 and e.get("code") == "booking.cannot_report")
+advance_to(start5 + timedelta(minutes=45))
+s, m = call("POST", f"/api/v1/bookings/{b5}/report", {"reason": "Nobody came and nobody answered the phone."}, cust)
+check("45 minutes after the job time, 'nobody came' is reported", s == 200 and m["dispute"]["isOpen"])
+d5 = next(d for d in admin_queue()["disputes"] if d["bookingId"] == b5)
+s, q = call("POST", f"/api/v1/admin/disputes/{d5['id']}/decision", {"decision": "refund"}, admin)
+b = call("GET", f"/api/v1/bookings/{b5}", token=cust)[1]
+check("a full refund: the booking is refunded and $40 is owed to the customer", s == 200 and b["status"] == "refunded"
+      and any(r["bookingId"] == b5 and r["amount"] == 40 for r in q["refunds"]))
+check("the provider's earnings show it refunded, $0", earning(b5)["state"] == "refunded" and earning(b5)["earnings"] == 0)
+
+# ---------- 7. A problem released to the provider ----------
+b6, p6, start6 = book_paid()
+advance_to(start6)
+call("POST", f"/api/v1/bookings/{b6}/start", token=prov); call("POST", f"/api/v1/bookings/{b6}/done", token=prov)
+call("POST", f"/api/v1/bookings/{b6}/report", {"reason": "There is a stain on the sofa that was not there before."}, cust)
+d6 = next(d for d in admin_queue()["disputes"] if d["bookingId"] == b6)
+s, _ = call("POST", f"/api/v1/admin/disputes/{d6['id']}/decision", {"decision": "release", "note": "Photos show the stain was there before."}, admin)
+b = call("GET", f"/api/v1/bookings/{b6}", token=cust)[1]
+check("released: the job is completed, nothing refunded, the provider earns the full $35.20",
+      s == 200 and b["status"] == "completed" and money(b6)[1]["refunds"] == [] and earning(b6)["earnings"] == 35.2)
+
+# ---------- 8. Weekly payouts ----------
+s, po = call("GET", "/api/v1/provider/payouts", token=prov)
+usd = next(x for x in po["balances"] if x["currency"] == "USD")
+check("the provider sees $69.60 available (8.00 + 26.40 + 35.20), nothing paid out yet, paid every Monday",
+      s == 200 and po["account"] is None and round(usd["available"], 2) == 69.6 and usd["paidOut"] == 0 and po["schedule"] == "Every Monday")
+s, _ = call("GET", "/api/v1/provider/payouts", token=cust)
+check("a customer cannot open payouts (403)", s == 403)
+s, e = call("POST", "/api/v1/admin/payouts", {"providerId": pid, "amount": 10, "currency": "USD", "reference": "ABA 555"}, admin)
+check("no payout without a payout account (422 payout.no_account)", s == 422 and e.get("code") == "payout.no_account")
+s, e = call("PUT", "/api/v1/provider/payout-account", {"type": "bank", "bankName": "ABA", "accountName": "Money Test Cleaning", "accountNumber": "12"}, prov)
+check("an account number that is too short is refused (422 payout.number)", s == 422 and e.get("code") == "payout.number")
+s, po = call("PUT", "/api/v1/provider/payout-account", {"type": "bank", "bankName": "ABA", "accountName": "Money Test Cleaning", "accountNumber": "000 123 456"}, prov)
+check("the provider saves an ABA account; only the last 4 digits come back", s == 200 and po["account"]["accountNumberMasked"] == "•••• 3456"
+      and "000123456" not in json.dumps(po))
+payee = next((p for p in admin_queue()["payouts"] if p["providerId"] == pid), None)
+check("the admin's payouts list shows the provider, $69.60 owed, and the full account number to send to",
+      payee and payee["account"]["accountNumber"] == "000123456" and payee["account"]["bankName"] == "ABA"
+      and round(next(b for b in payee["balances"] if b["currency"] == "USD")["available"], 2) == 69.6)
+s, e = call("POST", "/api/v1/admin/payouts", {"providerId": pid, "amount": 70, "currency": "USD", "reference": "ABA 555"}, admin)
+check("paying more than is owed is refused (422 payout.amount)", s == 422 and e.get("code") == "payout.amount")
+s, e = call("POST", "/api/v1/admin/payouts", {"providerId": pid, "amount": 69.6, "currency": "USD", "reference": ""}, admin)
+check("a payout needs the transfer reference (422 payout.reference)", s == 422 and e.get("code") == "payout.reference")
+s, q = call("POST", "/api/v1/admin/payouts", {"providerId": pid, "amount": 69.6, "currency": "USD", "reference": "ABA 20261221-01"}, admin)
+check("the admin records the $69.60 payout; the provider leaves the list", s == 200 and not any(p["providerId"] == pid for p in q["payouts"]))
+po = call("GET", "/api/v1/provider/payouts", token=prov)[1]
+usd = next(x for x in po["balances"] if x["currency"] == "USD")
+check("the provider sees $69.60 paid out, $0 available, and the payout in their history",
+      round(usd["paidOut"], 2) == 69.6 and usd["available"] == 0 and po["history"][0]["reference"] == "ABA 20261221-01")
+s, _ = call("PUT", "/api/v1/provider/payout-account", {"type": "wallet", "bankName": "Wing", "accountName": "Money Test", "accountNumber": "012345678"}, prov)
+check("the provider can change to a Wing wallet", s == 200)
+
+print(f"\n{sum(results)} passed, {len(results) - sum(results)} failed")
