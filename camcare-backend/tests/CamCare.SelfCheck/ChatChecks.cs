@@ -18,7 +18,8 @@ internal static class ChatChecks
         ICurrentUser Provider(Guid id) => new TestUser(id, [Roles.Provider], [AuthMethods.Otp]);
         var pushedBefore = pushed.Messages.Count;
         var chatsBefore = chats.Conversations.Count;
-        ChatHandler Chat(ICurrentUser u) => new(u, chats, m, m, pushed, attachments, files, views, m, clock);
+        var chatAlerts = new RecordingAlerts();
+        ChatHandler Chat(ICurrentUser u) => new(u, chats, m, m, pushed, attachments, files, views, m, chatAlerts, clock);
 
         // ---- Domain ----
         var sample = Conversation.Enquiry(customer, provider, clock.UtcNow);

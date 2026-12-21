@@ -39,14 +39,15 @@ internal static class MarketplaceChecks
         ProviderServicesHandler Services(ICurrentUser u) => new(u, m, m, m);
         ScheduleHandler Schedule(ICurrentUser u) => new(u, m, m, m, clock);
         DiscoveryHandler Discovery() => new(m, m.Providers, m, m, m, new MemReviewStore(m), clock);
-        RequestBookingHandler Request(ICurrentUser u) => new(u, m, m, m, m, m, clock);
+        var alerts = new RecordingAlerts();
+        RequestBookingHandler Request(ICurrentUser u) => new(u, m, m, m, m, m, alerts, clock);
         // The chat parts (Phase 8.4 to 8.6) share these stand-ins with the booking steps, so quotation cards land in the same chats.
         var chats = new MemChats(m);
         var pushed = new FakeChatNotifier();
         var files = new MemStorage();
         var attachments = new MemAttachments();
         var views = new MessageViewBuilder(attachments, files, m);
-        BookingLifecycleHandler Life(ICurrentUser u) => new(u, m, m, m, m, m, m, new BookingChatPoster(chats, pushed, views), m, clock);
+        BookingLifecycleHandler Life(ICurrentUser u) => new(u, m, m, m, m, m, m, new BookingChatPoster(chats, pushed, views), m, alerts, clock);
 
         var tuesday = new DateOnly(2026, 12, 8);
         var monday = new DateOnly(2026, 12, 7);
@@ -176,7 +177,7 @@ internal static class MarketplaceChecks
             Life(Provider(provider)).DeclineAsync(rival.Id, "Already booked at that time", ct).Result.Value!.Status == BookingStatus.Declined);
 
         // ---- Time limits ----
-        var timeouts = new ProcessTimeoutsHandler(m, m, clock);
+        var timeouts = new ProcessTimeoutsHandler(m, m, alerts, clock);
         clock.Advance(TimeSpan.FromMinutes(14));
         check("the payment hold lasts 15 minutes", () => timeouts.HandleAsync(ct).Result == 0);
         clock.Advance(TimeSpan.FromMinutes(1));
@@ -190,7 +191,7 @@ internal static class MarketplaceChecks
         var gateway = new FakeKhqrGateway();
         var payments = new MemPayments(m);
         var merchant = new KhqrMerchant("camcare@devb", "CamCare", "Phnom Penh");
-        var confirmer = new PaymentConfirmer(gateway, payments, merchant, m, m, clock);
+        var confirmer = new PaymentConfirmer(gateway, payments, merchant, m, m, alerts, clock);
         PaymentHandler Pay(ICurrentUser u) => new(u, m, payments, confirmer, merchant, m, m, clock);
         var due = m.Bookings.Single(b => b.Id == second.Id);
 
@@ -364,6 +365,14 @@ internal static class MarketplaceChecks
         check("a service in a retired category cannot be booked", () =>
             Request(Customer(customer)).HandleAsync(Book(clean.Id, Local(tuesday, 11, 0, 60)), ct).Result.Failure?.Code == "service.inactive");
 
+        // ---- Alerts (step 1) ----
+        check("a new request alerts the provider", () => alerts.Booked.Contains((bookingId, CamCare.Application.Features.Alerts.BookingAlert.Requested)));
+        check("accepting alerts the customer", () => alerts.Booked.Contains((second.Id, CamCare.Application.Features.Alerts.BookingAlert.Accepted)));
+        check("an expired hold sends no 'no answer' alert (that is for requests only)", () =>
+            !alerts.Booked.Contains((bookingId, CamCare.Application.Features.Alerts.BookingAlert.Expired)));
+        check("a confirmed payment alerts the provider", () => alerts.Booked.Contains((second.Id, CamCare.Application.Features.Alerts.BookingAlert.Paid)));
+        check("a declined request alerts the customer", () => alerts.Booked.Any(a => a.Alert == CamCare.Application.Features.Alerts.BookingAlert.Declined));
+
         // ---- Chat (Phase 8.4) ----
         ChatChecks.Run(check, m, chats, pushed, files, attachments, views, clock, customer: customer, stranger: stranger, provider: provider, unverifiedProvider: otherProvider,
             paidBooking: second.Id, endedBooking: bookingId);
@@ -481,8 +490,17 @@ internal sealed class MemMarket : ICatalogRepository, IScheduleRepository, IBook
         Task.FromResult(CommissionPolicy.Resolve(null, Categories.First(c => c.Id == categoryId).CommissionOverride, null));
 
     // Search is tested against PostgreSQL (camcare-search-tests.sql); here it only needs to answer.
-    public Task<ProviderSearchPage> SearchAsync(ProviderSearchQuery query, CancellationToken ct) =>
-        Task.FromResult(new ProviderSearchPage([], 0, query.Page, query.PageSize));
+    /// <summary>Like the search_providers function, simply: verified providers with an active service in the category, in the district.</summary>
+    public Task<ProviderSearchPage> SearchAsync(ProviderSearchQuery query, CancellationToken ct)
+    {
+        var found = Providers.All
+            .Where(p => p.Status == ProviderStatus.Verified)
+            .Select(p => (Provider: p, Services: Services.Where(s => s.ProviderId == p.Id && s.IsActive && (query.CategoryId is null || s.CategoryId == query.CategoryId)).ToList()))
+            .Where(x => x.Services.Count > 0 && (query.District is null || Areas.Any(a => a.ProviderId == x.Provider.Id && a.District == query.District)))
+            .Select(x => new ProviderSearchItem(x.Provider.Id, x.Provider.BusinessName, 0m, 0, x.Services.Min(s => s.BasePrice), x.Services[0].Currency, x.Services.Count, null))
+            .ToList();
+        return Task.FromResult(new ProviderSearchPage(found.Skip((query.Page - 1) * query.PageSize).Take(query.PageSize).ToList(), found.Count, query.Page, query.PageSize));
+    }
 
     public Task<ProviderStatus?> GetStatusAsync(Guid providerId, CancellationToken ct) =>
         Task.FromResult(Providers.All.FirstOrDefault(p => p.Id == providerId)?.Status);

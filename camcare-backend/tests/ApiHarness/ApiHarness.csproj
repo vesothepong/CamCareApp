@@ -12,7 +12,7 @@
     <Compile Include="..\..\src\CamCare.Infrastructure\Security\*.cs" LinkBase="Security" />
     <Compile Include="..\..\src\CamCare.Infrastructure\Payments\SimulatedKhqrGateway.cs" LinkBase="Payments" />
     <Compile Include="..\..\src\CamCare.Infrastructure\Storage\LocalFileStorage.cs" LinkBase="Storage" />
-    <Compile Include="..\CamCare.SelfCheck\AuthChecks.cs;..\CamCare.SelfCheck\MarketplaceChecks.cs;..\CamCare.SelfCheck\ChatChecks.cs;..\CamCare.SelfCheck\TestImages.cs;..\CamCare.SelfCheck\MoneyChecks.cs" LinkBase="Fakes" />
+    <Compile Include="..\CamCare.SelfCheck\AuthChecks.cs;..\CamCare.SelfCheck\MarketplaceChecks.cs;..\CamCare.SelfCheck\ChatChecks.cs;..\CamCare.SelfCheck\TestImages.cs;..\CamCare.SelfCheck\MoneyChecks.cs;..\CamCare.SelfCheck\AlertChecks.cs" LinkBase="Fakes" />
     <Content Include="..\..\src\CamCare.Api\appsettings*.json" CopyToOutputDirectory="PreserveNewest" LinkBase="" />
   </ItemGroup>
 </Project>

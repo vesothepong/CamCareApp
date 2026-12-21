@@ -127,6 +127,12 @@ namespace CamCare.Infrastructure
                 new Uri("http://127.0.0.1:5099/"), new byte[32], () => DateTimeOffset.UtcNow);
             services.AddSingleton<IFileStorage>(files);
             services.AddSingleton<ISignedFileReader>(files);
+            // Alerts: the inbox in memory, and a fake Telegram that records what the bot sends.
+            services.AddSingleton<CamCare.Application.Features.Alerts.INotificationStore, MemNotificationStore>();
+            services.AddSingleton<CamCare.Application.Features.Alerts.IAlertProblems, ListAlertProblems>();
+            services.AddSingleton(new CamCare.Application.Features.Alerts.TelegramSettings("123456:ABCDEFGHIJKLMNOPQRSTUVWXYZabcdef1234", "camcare_test_bot"));
+            services.AddSingleton<FakeTelegram>();
+            services.AddSingleton<CamCare.Application.Features.Alerts.ITelegramApi>(sp => sp.GetRequiredService<FakeTelegram>());
             services.AddSingleton<IStartupFilter, TestRoutes>();
             return services;
         }
@@ -299,6 +305,28 @@ namespace CamCare.Infrastructure
                     case "email": // /test/email/{address}: the last code emailed to that address
                         await ctx.Response.WriteAsJsonAsync(new { code = ctx.RequestServices.GetRequiredService<HarnessEmail>().LastCode(Uri.UnescapeDataString(seg[2])) });
                         return;
+                    case "telegram": // /test/telegram/{update/{chat}/{text} | deliver | sent/{chat} | block/{chat}}
+                        var fake = ctx.RequestServices.GetRequiredService<FakeTelegram>();
+                        switch (seg[2])
+                        {
+                            case "update":
+                                await ctx.RequestServices.GetRequiredService<CamCare.Application.Features.Alerts.TelegramBotHandler>()
+                                    .HandleAsync(new CamCare.Application.Features.Alerts.TelegramUpdate(1, long.Parse(seg[3]), Uri.UnescapeDataString(seg[4])), ctx.RequestAborted);
+                                await ctx.Response.WriteAsJsonAsync(new { reply = fake.Last(long.Parse(seg[3])) });
+                                return;
+                            case "deliver":
+                                var sent = await ctx.RequestServices.GetRequiredService<CamCare.Application.Features.Alerts.TelegramDeliveryHandler>().HandleAsync(ctx.RequestAborted);
+                                await ctx.Response.WriteAsJsonAsync(new { sent });
+                                return;
+                            case "sent":
+                                await ctx.Response.WriteAsJsonAsync(new { messages = fake.SentTo(long.Parse(seg[3])) });
+                                return;
+                            case "block":
+                                fake.Blocked.Add(long.Parse(seg[3]));
+                                break;
+                        }
+
+                        break;
                     case "now":
                         break;
                 }
