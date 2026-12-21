@@ -3955,6 +3955,416 @@
           }
         }
       }
+    },
+    "No alerts yet" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មិនទាន់មានការជូនដំណឹងទេ"
+          }
+        }
+      }
+    },
+    "When a provider accepts, sends a price or starts the job, you'll see it here." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "នៅពេលអ្នកផ្តល់សេវាទទួលយក ផ្ញើតម្លៃ ឬចាប់ផ្តើមការងារ អ្នកនឹងឃើញវានៅទីនេះ។"
+          }
+        }
+      }
+    },
+    "Alerts" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ការជូនដំណឹង"
+          }
+        }
+      }
+    },
+    "Mark all read" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "សម្គាល់ថាបានអានទាំងអស់"
+          }
+        }
+      }
+    },
+    "Unread" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មិនទាន់អាន"
+          }
+        }
+      }
+    },
+    "Alerts, %lld unread" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ការជូនដំណឹង មិនទាន់អាន %lld"
+          }
+        }
+      }
+    },
+    "Today, %@" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ថ្ងៃនេះ %@"
+          }
+        }
+      }
+    },
+    "Yesterday, %@" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ម្សិលមិញ %@"
+          }
+        }
+      }
+    },
+    "Telegram alerts" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ការជូនដំណឹង Telegram"
+          }
+        }
+      }
+    },
+    "Telegram alerts are not switched on for this CamCare server yet. Your alerts still show in the bell on Home." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ការជូនដំណឹង Telegram មិនទាន់បើកសម្រាប់ម៉ាស៊ីនមេ CamCare នេះនៅឡើយទេ។ ការជូនដំណឹងរបស់អ្នកនៅតែបង្ហាញក្នុងកណ្ដឹងនៅទំព័រដើម។"
+          }
+        }
+      }
+    },
+    "Connected" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បានភ្ជាប់"
+          }
+        }
+      }
+    },
+    "Since %@" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ចាប់ពី %@"
+          }
+        }
+      }
+    },
+    "When a provider accepts, sends a price, starts or finishes the job, or messages you, Telegram rings on your phone." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "នៅពេលអ្នកផ្តល់សេវាទទួលយក ផ្ញើតម្លៃ ចាប់ផ្តើម ឬបញ្ចប់ការងារ ឬផ្ញើសារមកអ្នក Telegram នឹងរោទ៍នៅលើទូរសព្ទរបស់អ្នក។"
+          }
+        }
+      }
+    },
+    "Turn off Telegram alerts" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បិទការជូនដំណឹង Telegram"
+          }
+        }
+      }
+    },
+    "Telegram opens a chat with @%@." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telegram នឹងបើកការជជែកជាមួយ @%@។"
+          }
+        }
+      }
+    },
+    "Press Start at the bottom of the chat." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ចុច Start នៅខាងក្រោមនៃការជជែក។"
+          }
+        }
+      }
+    },
+    "Come back here. It connects by itself." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ត្រឡប់មកទីនេះវិញ។ វានឹងភ្ជាប់ដោយខ្លួនឯង។"
+          }
+        }
+      }
+    },
+    "Open Telegram" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បើក Telegram"
+          }
+        }
+      }
+    },
+    "The link works once, for 10 minutes. No Telegram? Install it from the App Store first." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "តំណនេះប្រើបានតែម្តង ក្នុងរយៈពេល 10 នាទី។ មិនទាន់មាន Telegram? សូមដំឡើងវាពី App Store ជាមុនសិន។"
+          }
+        }
+      }
+    },
+    "Get a Telegram message when a provider accepts, sends a price, starts or finishes the job, or messages you. It's free." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ទទួលសារ Telegram នៅពេលអ្នកផ្តល់សេវាទទួលយក ផ្ញើតម្លៃ ចាប់ផ្តើម ឬបញ្ចប់ការងារ ឬផ្ញើសារមកអ្នក។ ឥតគិតថ្លៃ។"
+          }
+        }
+      }
+    },
+    "Connect Telegram" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ភ្ជាប់ Telegram"
+          }
+        }
+      }
+    },
+    "Alerts never show your address, your phone number or what you write in the chat." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ការជូនដំណឹងមិនដែលបង្ហាញអាសយដ្ឋាន លេខទូរសព្ទ ឬអ្វីដែលអ្នកសរសេរក្នុងការជជែកឡើយ។"
+          }
+        }
+      }
+    },
+    "Free alerts on your phone when a provider answers, sends a price or starts the job." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ការជូនដំណឹងឥតគិតថ្លៃនៅលើទូរសព្ទ នៅពេលអ្នកផ្តល់សេវាឆ្លើយ ផ្ញើតម្លៃ ឬចាប់ផ្តើមការងារ។"
+          }
+        }
+      }
+    },
+    "Look around first" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មើលជាមុនសិន"
+          }
+        }
+      }
+    },
+    "Browse services and providers without an account" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មើលសេវា និងអ្នកផ្តល់សេវា ដោយមិនចាំបាច់មានគណនី"
+          }
+        }
+      }
+    },
+    "Sign in or create an account" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ចូល ឬបង្កើតគណនី"
+          }
+        }
+      }
+    },
+    "Free, with your email. It takes a minute." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ឥតគិតថ្លៃ ដោយប្រើអ៊ីមែលរបស់អ្នក។ ចំណាយពេលតែមួយនាទី។"
+          }
+        }
+      }
+    },
+    "Sign in to book" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ចូលដើម្បីកក់"
+          }
+        }
+      }
+    },
+    "Your bookings live here" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ការកក់របស់អ្នកនៅទីនេះ"
+          }
+        }
+      }
+    },
+    "Chat with providers" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ជជែកជាមួយអ្នកផ្តល់សេវា"
+          }
+        }
+      }
+    },
+    "Make your CamCare account" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បង្កើតគណនី CamCare របស់អ្នក"
+          }
+        }
+      }
+    },
+    "Providers need your name and phone number to come to your home and reach you about the job." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកផ្តល់សេវាត្រូវការឈ្មោះ និងលេខទូរសព្ទរបស់អ្នក ដើម្បីមកផ្ទះរបស់អ្នក និងទាក់ទងអ្នកអំពីការងារ។"
+          }
+        }
+      }
+    },
+    "Sign in to request a job, pay safely with KHQR and follow it until it's done." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ចូលដើម្បីស្នើការងារ បង់ប្រាក់ដោយសុវត្ថិភាពតាម KHQR និងតាមដានរហូតដល់ការងាររួចរាល់។"
+          }
+        }
+      }
+    },
+    "Sign in to ask providers questions and talk about your jobs." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ចូលដើម្បីសួរអ្នកផ្តល់សេវា និងពិភាក្សាអំពីការងាររបស់អ្នក។"
+          }
+        }
+      }
+    },
+    "Sign in to book trusted providers, pay with KHQR and get alerts on Telegram." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ចូលដើម្បីកក់អ្នកផ្តល់សេវាដែលទុកចិត្តបាន បង់ប្រាក់តាម KHQR និងទទួលការជូនដំណឹងតាម Telegram។"
+          }
+        }
+      }
+    },
+    "%@ answers by %@" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ នឹងឆ្លើយមុន %2$@"
+          }
+        }
+      }
+    },
+    "The provider" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកផ្តល់សេវា"
+          }
+        }
+      }
+    },
+    "If they don't, the request ends and nothing is charged. Providers' answer time pauses from 21:00 to 07:00." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បើពួកគេមិនឆ្លើយ សំណើនឹងបញ្ចប់ ហើយមិនមានការគិតប្រាក់ទេ។ ពេលវេលាឆ្លើយរបស់អ្នកផ្តល់សេវាឈប់រាប់ពីម៉ោង 21:00 ដល់ 07:00។"
+          }
+        }
+      }
+    },
+    "Try another provider" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "សាកល្បងអ្នកផ្តល់សេវាផ្សេង"
+          }
+        }
+      }
+    },
+    "They do the same work in %@ or nearby." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ពួកគេធ្វើការងារដូចគ្នានៅ %@ ឬកន្លែងជិតខាង។"
+          }
+        }
+      }
+    },
+    "Book again" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "កក់ម្តងទៀត"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

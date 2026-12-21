@@ -214,6 +214,8 @@ struct Booking: Codable, Identifiable, Hashable, Sendable {
     let statusChangedAt: Date
     var serviceTitle: String?
     var otherPartyName: String?
+    /// While the request waits for the provider: when it ends without an answer (2 hours counted 07:00 to 21:00).
+    var respondBy: Date? = nil
 
     /// Lifecycle actions answer without the labels; keep the ones we already had.
     func keepingLabels(of old: Booking) -> Booking {

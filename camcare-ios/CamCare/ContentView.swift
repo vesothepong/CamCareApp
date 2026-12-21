@@ -4,6 +4,7 @@ import SwiftUI
 struct ContentView: View {
     @State private var router = TabRouter()
     @State private var chat = ChatCenter()
+    @State private var alerts = AlertCenter()
     @Environment(SessionStore.self) private var session
     @Environment(\.scenePhase) private var scenePhase
 
@@ -18,25 +19,38 @@ struct ContentView: View {
                 .tabItem { Label("Home", systemImage: "house") }
                 .tag(AppTab.home)
 
-            NavigationStack { BookingsView() }
-                .tabItem { Label("Bookings", systemImage: "calendar") }
-                .tag(AppTab.bookings)
+            // A guest (looking around without an account) sees why these tabs need one, and how to sign in.
+            NavigationStack {
+                if myId == nil { SignInNeededView(reason: .bookings) } else { BookingsView() }
+            }
+            .tabItem { Label("Bookings", systemImage: "calendar") }
+            .tag(AppTab.bookings)
 
-            NavigationStack { ChatListView() }
-                .tabItem { Label("Chat", systemImage: "bubble.left.and.bubble.right") }
-                .badge(chat.unreadTotal)
-                .tag(AppTab.chat)
+            NavigationStack {
+                if myId == nil { SignInNeededView(reason: .chat) } else { ChatListView() }
+            }
+            .tabItem { Label("Chat", systemImage: "bubble.left.and.bubble.right") }
+            .badge(myId == nil ? 0 : chat.unreadTotal)
+            .tag(AppTab.chat)
 
-            NavigationStack { ProfileView() }
-                .tabItem { Label("Profile", systemImage: "person") }
-                .tag(AppTab.profile)
+            NavigationStack {
+                if myId == nil { SignInNeededView(reason: .profile) } else { ProfileView() }
+            }
+            .tabItem { Label("Profile", systemImage: "person") }
+            .tag(AppTab.profile)
         }
         .tint(Palette.primary)
         .environment(chat)
+        .environment(alerts)
         .environment(router)
         // Runs again if the profile changes from the saved one (an offline start) to the real one.
         .task(id: myId) {
-            if let myId { chat.start(myId: myId) }
+            if let myId {
+                chat.start(myId: myId)
+                alerts.start()
+            } else {
+                alerts.reset()
+            }
         }
         .task {
             await session.reloadProfileIfNeeded()
@@ -46,12 +60,18 @@ struct ContentView: View {
             switch phase {
             case .active:
                 chat.resume()
+                if myId != nil { alerts.start() }
                 Task { await session.reloadProfileIfNeeded() }
-            case .background: chat.pause()
+            case .background:
+                chat.pause()
+                alerts.stop()
             default: break
             }
         }
-        .onDisappear { chat.stop() }
+        .onDisappear {
+            chat.stop()
+            alerts.stop()
+        }
     }
 }
 

@@ -1,0 +1,168 @@
+import SwiftUI
+
+/// The bell on Home: what CamCare told you (accepted, a new price, the job started, a refund…), newest first.
+/// Opening one goes to its booking or chat and marks it read.
+struct AlertsView: View {
+    @Environment(AlertCenter.self) private var alerts
+    @State private var opened: AlertItem?
+
+    var body: some View {
+        Group {
+            if !alerts.loaded {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if let error = alerts.loadError, alerts.items.isEmpty {
+                ErrorStateView(message: error) { Task { await alerts.refresh() } }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if alerts.items.isEmpty {
+                ScrollView {
+                    EmptyStateView(systemImage: "bell",
+                                   title: "No alerts yet",
+                                   message: "When a provider accepts, sends a price or starts the job, you'll see it here.")
+                        .padding(.top, 40)
+                }
+            } else {
+                List {
+                    ForEach(alerts.items) { alert in
+                        Button {
+                            alerts.markRead(alert)
+                            if alert.bookingId != nil { opened = alert }
+                        } label: {
+                            AlertRow(alert: alert)
+                        }
+                        .listRowBackground(alert.read ? Palette.surface : Palette.primaryTint.opacity(0.5))
+                    }
+                }
+                .listStyle(.plain)
+            }
+        }
+        .background(Palette.page)
+        .navigationTitle("Alerts")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if alerts.unread > 0 {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Mark all read") { Task { await alerts.markAllRead() } }
+                        .font(Fonts.label)
+                }
+            }
+        }
+        .task { await alerts.refresh() }
+        .refreshable { await alerts.refresh() }
+        .navigationDestination(item: $opened) { alert in
+            if let booking = alert.bookingId {
+                if alert.conversationId != nil {
+                    ChatView(opener: .booking(booking, title: String(localized: "Chat")))
+                } else {
+                    BookingLoaderView(bookingId: booking)
+                }
+            }
+        }
+    }
+}
+
+private struct AlertRow: View {
+    let alert: AlertItem
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: Self.icon(alert.kind))
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(Self.tint(alert.kind))
+                .frame(width: 40, height: 40)
+                .background(Self.tint(alert.kind).opacity(0.12), in: .circle)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(alert.title)
+                    .font(alert.read ? Fonts.body : Fonts.headline)
+                    .foregroundStyle(Palette.ink)
+                if let body = alert.body {
+                    Text(body).font(Fonts.label).foregroundStyle(Palette.muted).lineLimit(3)
+                }
+                Text(CambodiaTime.when(alert.createdAt)).font(Fonts.caption).foregroundStyle(Palette.muted)
+            }
+            Spacer(minLength: 4)
+            if !alert.read {
+                Circle().fill(Palette.primary).frame(width: 9, height: 9).padding(.top, 6)
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(.vertical, 6)
+        .contentShape(.rect)
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(alert.read ? Text("") : Text("Unread"))
+    }
+
+    static func icon(_ kind: String) -> String {
+        switch kind {
+        case "booking_accepted", "job_done": "checkmark.circle"
+        case "booking_declined", "booking_expired", "booking_cancelled": "xmark.circle"
+        case "quotation_received": "doc.text"
+        case "job_started": "wrench.and.screwdriver"
+        case "refund_sent": "arrow.uturn.backward.circle"
+        case "dispute_decided": "checkmark.shield"
+        case "message": "bubble.left"
+        default: "bell"
+        }
+    }
+
+    static func tint(_ kind: String) -> Color {
+        switch kind {
+        case "booking_accepted", "job_done", "refund_sent": Palette.success
+        case "booking_declined", "booking_expired", "booking_cancelled": Palette.muted
+        default: Palette.primary
+        }
+    }
+}
+
+/// Opens a booking from its id (an alert only knows the id).
+struct BookingLoaderView: View {
+    let bookingId: UUID
+    @State private var booking: Booking?
+    @State private var error: String?
+
+    var body: some View {
+        Group {
+            if let booking {
+                BookingDetailView(booking: booking) { _ in }
+            } else if let error {
+                ErrorStateView(message: error) { Task { await load() } }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .background(Palette.page)
+        .task { if booking == nil { await load() } }
+    }
+
+    private func load() async {
+        do throws(APIError) {
+            booking = try await APIClient.shared.get("api/v1/bookings/\(bookingId.uuidString)",
+                                                     query: [URLQueryItem(name: "lang", value: Format.apiLanguage)])
+            error = nil
+        } catch {
+            if !error.isCancelled { self.error = error.message }
+        }
+    }
+}
+
+/// The bell button on Home, with the unread count.
+struct AlertBellButton: View {
+    @Environment(AlertCenter.self) private var alerts
+
+    var body: some View {
+        NavigationLink {
+            AlertsView()
+        } label: {
+            Image(systemName: alerts.unread > 0 ? "bell.badge" : "bell")
+                .font(.system(size: 20, weight: .medium))
+                .symbolRenderingMode(.palette)
+                .foregroundStyle(alerts.unread > 0 ? Palette.danger : Palette.ink, Palette.ink)
+                .frame(width: 44, height: 44)
+                .background(Palette.surface, in: .circle)
+                .overlay(Circle().stroke(Palette.border, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(alerts.unread > 0 ? Text("Alerts, \(alerts.unread) unread") : Text("Alerts"))
+    }
+}

@@ -43,6 +43,17 @@ struct ProfileView: View {
             }
 
             Section {
+                NavigationLink {
+                    TelegramAlertsView()
+                } label: {
+                    row(icon: "paperplane", title: "Telegram alerts")
+                }
+            } footer: {
+                Text("Free alerts on your phone when a provider answers, sends a price or starts the job.")
+                    .font(Fonts.caption)
+            }
+
+            Section {
                 Button {
                     AppLanguage.openSettings()
                 } label: {

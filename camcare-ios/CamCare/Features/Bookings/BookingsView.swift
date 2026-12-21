@@ -54,6 +54,7 @@ struct BookingsView: View {
         .navigationDestination(for: Booking.self) { booking in
             BookingDetailView(booking: booking) { updated in model.replace(updated) }
         }
+        .routeDestinations()
         .task { await model.load() }
         .refreshable { await model.load() }
     }

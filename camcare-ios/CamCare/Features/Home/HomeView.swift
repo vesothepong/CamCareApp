@@ -48,32 +48,30 @@ struct HomeView: View {
         .toolbar(.hidden, for: .navigationBar)
         .task {
             // Categories and top providers load once; bookings every time Home appears, so the job card is current.
+            // A guest has no bookings: only what anyone can browse loads.
             async let categories: Void = model.loadIfNeeded()
-            async let jobs: Void = model.loadJobs()
+            async let jobs: Void = loadJobs()
             async let top: Void = model.loadTopRatedIfNeeded()
             _ = await (categories, jobs, top)
         }
         .refreshable {
             async let categories: Void = model.load()
-            async let jobs: Void = model.loadJobs()
+            async let jobs: Void = loadJobs()
             async let top: Void = model.loadTopRated()
             _ = await (categories, jobs, top)
         }
-        .navigationDestination(for: Route.self) { route in
-            switch route {
-            case .providers(let categoryId, let title):
-                ProviderListView(categoryId: categoryId, title: title)
-            case .provider(let id):
-                ProviderProfileView(providerId: id)
-            case .book(let service, let providerName, let districts):
-                BookingFormView(service: service, providerName: providerName, districts: districts)
-            case .reviews(let providerId, let providerName):
-                ReviewsListView(providerId: providerId, providerName: providerName)
-            }
-        }
+        .routeDestinations()
     }
 
     // MARK: Header
+
+    private var signedIn: Bool {
+        if case .signedIn = session.state { true } else { false }
+    }
+
+    private func loadJobs() async {
+        if signedIn { await model.loadJobs() }
+    }
 
     private var firstName: String? {
         if case .signedIn(let me) = session.state, !me.displayName.isEmpty, !me.displayName.hasPrefix("Customer ") {
@@ -102,6 +100,9 @@ struct HomeView: View {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 12)
+            if signedIn {
+                AlertBellButton()
+            }
             Button {
                 router.tab = .profile
             } label: {

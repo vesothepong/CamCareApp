@@ -47,6 +47,11 @@ final class SessionStore {
     /// True when the app opened offline and is showing the saved profile; it is reloaded once CamCare is reachable.
     private(set) var profileIsSaved = false
 
+    /// Someone looking around before making an account: they can browse services, providers and reviews.
+    /// Booking, bookings, chat and the profile ask them to sign in. Remembered until they sign in.
+    private(set) var browsingAsGuest = UserDefaults.standard.bool(forKey: SessionStore.guestKey)
+    private static let guestKey = "browsingAsGuest"
+
     init(api: APIClient? = nil) {
         // `.shared` is resolved here, not as a default value: default values are not on the main actor.
         self.api = api ?? .shared
@@ -122,8 +127,21 @@ final class SessionStore {
         }
     }
 
+    /// Opens the app without an account, to look around first.
+    func browseAsGuest() {
+        browsingAsGuest = true
+        UserDefaults.standard.set(true, forKey: Self.guestKey)
+    }
+
+    /// A guest wants to sign in or make an account: back to the welcome screen.
+    func leaveGuest() {
+        browsingAsGuest = false
+        UserDefaults.standard.removeObject(forKey: Self.guestKey)
+    }
+
     /// Shows the app for this person and saves their profile for the next offline start.
     private func signIn(_ me: Me) {
+        leaveGuest()
         state = .signedIn(me)
         profileIsSaved = false
         needsPhone = (me.phone ?? "").isEmpty

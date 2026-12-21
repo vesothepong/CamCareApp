@@ -2,6 +2,7 @@ import SwiftUI
 
 /// Signing in with email and password: welcome, sign in, create an account, or reset a forgotten password.
 struct SignInFlow: View {
+    @Environment(SessionStore.self) private var session
     @State private var path: [Step] = []
 
     enum Step: Hashable {
@@ -12,7 +13,7 @@ struct SignInFlow: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            WelcomeView { path.append(.signIn) }
+            WelcomeView(onStart: { path.append(.signIn) }, onLookAround: { session.browseAsGuest() })
                 .navigationDestination(for: Step.self) { step in
                     switch step {
                     case .signIn:
@@ -34,6 +35,7 @@ struct SignInFlow: View {
 
 struct WelcomeView: View {
     let onStart: () -> Void
+    var onLookAround: (() -> Void)?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -58,6 +60,11 @@ struct WelcomeView: View {
             VStack(spacing: 12) {
                 Button("Continue with email", action: onStart)
                     .buttonStyle(.primary)
+                if let onLookAround {
+                    Button("Look around first", action: onLookAround)
+                        .buttonStyle(.secondary)
+                        .accessibilityHint(Text("Browse services and providers without an account"))
+                }
                 Text("By continuing you agree to CamCare's terms and privacy policy.")
                     .font(Fonts.caption)
                     .foregroundStyle(Palette.muted)

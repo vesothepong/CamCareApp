@@ -54,6 +54,10 @@ final class APIClient {
         try await send(makeRequest(path, method: "POST"), signedIn: true)
     }
 
+    func delete<Response: Decodable>(_ path: String) async throws(APIError) -> Response {
+        try await send(makeRequest(path, method: "DELETE"), signedIn: true)
+    }
+
     /// Sends one file as multipart/form-data (for chat photos), with any extra text fields.
     func upload<Response: Decodable>(_ path: String, file: Data, field: String, filename: String, mimeType: String,
                                      fields: [String: String] = [:]) async throws(APIError) -> Response {

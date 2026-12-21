@@ -34,13 +34,18 @@ struct RootView: View {
                 case .checking:
                     Palette.page.ignoresSafeArea()
                 case .signedOut:
-                    SignInFlow()
+                    if session.browsingAsGuest {
+                        ContentView()
+                    } else {
+                        SignInFlow()
+                    }
                 case .signedIn:
                     ContentView()
                         .fullScreenCover(isPresented: $session.needsPhone) { PhoneRequiredView() }
                 }
             }
             .animation(.default, value: session.state)
+            .animation(.default, value: session.browsingAsGuest)
 
             if showSplash {
                 SplashView(isReady: session.state != .checking) {

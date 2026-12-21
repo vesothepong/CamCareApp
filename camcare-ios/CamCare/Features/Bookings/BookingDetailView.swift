@@ -19,6 +19,8 @@ struct BookingDetailView: View {
     /// Paid bookings: what was paid, whether CamCare holds it, cancelling with a refund, refunds and a reported problem.
     @State private var money: BookingMoney?
     @State private var reporting = false
+    /// After a request ended without a job: other providers of the same service nearby.
+    @State private var alternatives: Alternatives?
     /// Counts finished actions, so the phone gives a short success tap each time.
     @State private var successes = 0
 
@@ -61,6 +63,12 @@ struct BookingDetailView: View {
                 } else {
                     statusCard
                 }
+                if booking.status == .requested, let due = booking.respondBy {
+                    answerByCard(due)
+                }
+                if let alternatives, !alternatives.providers.isEmpty {
+                    alternativesSection(alternatives)
+                }
                 if let error {
                     Text(error)
                         .font(Fonts.app(13, .medium, relativeTo: .subheadline))
@@ -97,6 +105,14 @@ struct BookingDetailView: View {
                     }
                 }
                 details
+                if booking.status == .completed {
+                    NavigationLink {
+                        BookAgainView(booking: booking)
+                    } label: {
+                        Label("Book again", systemImage: "arrow.clockwise")
+                    }
+                    .buttonStyle(.secondary)
+                }
                 if money?.canReport == true {
                     Button {
                         reporting = true
@@ -185,6 +201,37 @@ struct BookingDetailView: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .card()
+    }
+
+    /// While the request waits: when the provider must answer. The clock pauses at night, so it can be the next morning.
+    private func answerByCard(_ due: Date) -> some View {
+        Label {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(booking.otherPartyName ?? String(localized: "The provider")) answers by \(CambodiaTime.when(due))")
+                    .font(Fonts.headline).foregroundStyle(Palette.ink)
+                Text("If they don't, the request ends and nothing is charged. Providers' answer time pauses from 21:00 to 07:00.")
+                    .font(Fonts.caption).foregroundStyle(Palette.muted)
+            }
+        } icon: {
+            Image(systemName: "clock").foregroundStyle(Palette.warning)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.warningTint, in: .rect(cornerRadius: Metrics.fieldRadius))
+    }
+
+    /// The request ended without a job: others who do the same work, nearby first.
+    private func alternativesSection(_ found: Alternatives) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Try another provider").font(Fonts.headline).foregroundStyle(Palette.ink)
+            Text("They do the same work in \(found.district) or nearby.").font(Fonts.caption).foregroundStyle(Palette.muted)
+            ForEach(found.providers) { provider in
+                NavigationLink(value: Route.provider(provider.providerId)) {
+                    ProviderCard(provider: provider)
+                }
+                .buttonStyle(.plain)
+            }
+        }
     }
 
     private var providerCard: some View {
@@ -303,6 +350,12 @@ struct BookingDetailView: View {
 
         if booking.status == .completed {
             reviewState = try? await APIClient.shared.get("api/v1/bookings/\(booking.id.uuidString)/review")
+        }
+
+        if booking.status == .expired || booking.status == .declined {
+            alternatives = try? await APIClient.shared.get("api/v1/bookings/\(booking.id.uuidString)/alternatives")
+        } else {
+            alternatives = nil
         }
 
         if BookingMoney.worthLoading(booking.status) {
@@ -478,6 +531,43 @@ struct QuotationCardView: View {
         case .accepted: .done
         case .revisionRequested: .waiting
         default: .ended
+        }
+    }
+}
+
+/// "Book again": the same service from the same provider, with the booking form ready.
+struct BookAgainView: View {
+    let booking: Booking
+    @State private var profile: ProviderProfile?
+    @State private var error: String?
+
+    var body: some View {
+        Group {
+            if let profile {
+                if let service = profile.services.first(where: { $0.id == booking.serviceId }) {
+                    BookingFormView(service: service, providerName: profile.businessName, districts: profile.districts)
+                } else {
+                    // The provider no longer offers that service: their profile shows what they do now.
+                    ProviderProfileView(providerId: profile.providerId)
+                }
+            } else if let error {
+                ErrorStateView(message: error) { Task { await load() } }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .background(Palette.page)
+        .task { if profile == nil { await load() } }
+    }
+
+    private func load() async {
+        do throws(APIError) {
+            profile = try await APIClient.shared.get("api/v1/providers/\(booking.providerId.uuidString)",
+                                                     query: [URLQueryItem(name: "lang", value: Format.apiLanguage)])
+            error = nil
+        } catch {
+            if !error.isCancelled { self.error = error.message }
         }
     }
 }

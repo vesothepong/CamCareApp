@@ -46,6 +46,17 @@ enum CambodiaTime {
         date.formatted(Date.FormatStyle(locale: AppLanguage.current.locale, timeZone: zone).weekday(.wide).day().month(.wide))
     }
 
+    /// "Today, 10:30", "Yesterday, 18:05" or "21 Dec, 10:30": when an alert came, in a tight row.
+    static func when(_ date: Date, now: Date = .now) -> String {
+        let cal = calendar
+        if cal.isDate(date, inSameDayAs: now) { return String(localized: "Today, \(time(date))") }
+        if let yesterday = cal.date(byAdding: .day, value: -1, to: now), cal.isDate(date, inSameDayAs: yesterday) {
+            return String(localized: "Yesterday, \(time(date))")
+        }
+        let day = date.formatted(Date.FormatStyle(locale: AppLanguage.current.locale, timeZone: zone).day().month(.abbreviated))
+        return "\(day), \(time(date))"
+    }
+
     /// "2026-12-18", the form the availability route takes.
     static func apiDate(_ date: Date) -> String {
         let c = calendar.dateComponents([.year, .month, .day], from: date)
