@@ -738,7 +738,7 @@ INSERT INTO booking_status_transitions (from_status, to_status) VALUES
   ('inspection_scheduled', 'quoted'), ('inspection_scheduled', 'cancelled'),
   ('quoted', 'payment_pending'), ('quoted', 'rejected'), ('quoted', 'expired'), ('quoted', 'cancelled'),
   ('payment_pending', 'paid'), ('payment_pending', 'expired'), ('payment_pending', 'cancelled'),
-  ('paid', 'in_progress'), ('paid', 'cancelled'),
+  ('paid', 'in_progress'), ('paid', 'cancelled'), ('paid', 'disputed'),
   ('in_progress', 'awaiting_confirmation'), ('in_progress', 'cancelled'), ('in_progress', 'disputed'),
   ('awaiting_confirmation', 'completed'), ('awaiting_confirmation', 'disputed'),
   ('completed', 'disputed'),

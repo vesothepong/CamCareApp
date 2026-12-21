@@ -192,7 +192,9 @@ public sealed class BookingLifecycleHandler(
                 var service = await catalog.FindServiceAsync(booking.ServiceId, cancellationToken)
                     ?? throw new DomainException("service.not_found", "The service of this booking no longer exists.");
                 var rate = await commissions.GetRateAsync(booking.ProviderId, service.CategoryId, now, cancellationToken);
-                booking.AgreePrice(version.Total, rate, version.Id, version.ProposedSlot, now);
+                // Commission is taken on labour, inspection and extras; parts and materials pass through without commission.
+                var commissionBase = version.Lines.Where(l => l.Kind != LineKind.Material).Aggregate(Money.Zero(version.Currency), (sum, l) => sum + l.Amount);
+                booking.AgreePrice(version.Total, rate, version.Id, version.ProposedSlot, now, commissionBase);
                 action = "quotation.accepted";
                 note = $"Accepted the quotation (version {version.VersionNo}).";
                 break;

@@ -1,0 +1,89 @@
+namespace CamCare.Application.Features.MoneySafety;
+
+/// <summary>How an admin settles a reported problem.</summary>
+public enum DisputeDecision
+{
+    /// <summary>Everything goes back to the customer.</summary>
+    Refund,
+
+    /// <summary>Part goes back; the provider keeps the rest.</summary>
+    PartialRefund,
+
+    /// <summary>The job counts as done and the provider is paid as normal.</summary>
+    Release,
+}
+
+public enum PayoutAccountType { Bank, Wallet }
+
+/// <summary>A refund is owed until staff send it back (ABA, Bakong or bank) and mark it sent.</summary>
+public enum RefundState { Pending, Sent }
+
+public sealed record RefundRecord(
+    Guid Id, Guid BookingId, Guid PaymentId, decimal Amount, string Currency, string? Reason, RefundState State,
+    string? Reference, DateTimeOffset CreatedAt, DateTimeOffset? SentAt);
+
+public sealed record DisputeRecord(
+    Guid Id, Guid BookingId, Guid OpenedBy, string Reason, bool IsOpen, DisputeDecision? Decision, decimal? RefundAmount,
+    string? ProviderResponse, DateTimeOffset? ProviderRespondedAt, string? AdminNote, DateTimeOffset CreatedAt, DateTimeOffset? DecidedAt);
+
+/// <param name="AccountNumber">The full number: only staff who send payouts, and the store itself, ever see it whole.</param>
+public sealed record PayoutAccountRecord(Guid Id, PayoutAccountType Type, string BankName, string AccountName, string AccountNumber, DateTimeOffset UpdatedAt);
+
+public sealed record PayoutRecord(Guid Id, decimal Amount, string Currency, string Reference, DateTimeOffset PaidAt);
+
+public sealed record AdminRefundRow(
+    Guid Id, Guid BookingId, string BookingCode, string CustomerName, string? CustomerPhone, string? CustomerEmail,
+    decimal Amount, string Currency, string? Reason, string? PaymentReference, DateTimeOffset CreatedAt);
+
+public sealed record AdminDisputeRow(
+    Guid Id, Guid BookingId, string BookingCode, string ServiceTitle, string CustomerName, string ProviderName,
+    decimal Total, string Currency, string Reason, string? ProviderResponse, DateTimeOffset CreatedAt);
+
+public sealed record Payee(Guid ProviderId, string BusinessName, string? Phone, DateTimeOffset? LastPaidAt);
+
+/// <summary>Refunds, disputes, payout accounts and payouts. Writes join the open unit of work's transaction.</summary>
+public interface IMoneyStore
+{
+    /// <summary>The booking's payment that went through (succeeded, or since refunded), if any.</summary>
+    Task<Guid?> FindPaidPaymentIdAsync(Guid bookingId, CancellationToken cancellationToken);
+
+    Task AddRefundAsync(Guid bookingId, Guid paymentId, decimal amount, string currency, string reason, Guid? decidedBy, DateTimeOffset now, CancellationToken cancellationToken);
+
+    Task<RefundRecord?> FindRefundAsync(Guid refundId, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<RefundRecord>> ListRefundsAsync(Guid bookingId, CancellationToken cancellationToken);
+
+    /// <summary>Marks a pending refund sent. False when it was not pending any more (sent already by someone else).</summary>
+    Task<bool> MarkRefundSentAsync(Guid refundId, string reference, Guid adminId, DateTimeOffset now, CancellationToken cancellationToken);
+
+    /// <summary>What has been sent back of this payment so far.</summary>
+    Task<decimal> RefundedSoFarAsync(Guid paymentId, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<AdminRefundRow>> ListRefundsToSendAsync(CancellationToken cancellationToken);
+
+    /// <summary>Opens a dispute. Null when the booking already has one open.</summary>
+    Task<Guid?> OpenDisputeAsync(Guid bookingId, Guid openedBy, string reason, DateTimeOffset now, CancellationToken cancellationToken);
+
+    /// <summary>The booking's latest dispute, open or resolved.</summary>
+    Task<DisputeRecord?> FindDisputeForBookingAsync(Guid bookingId, CancellationToken cancellationToken);
+
+    Task<DisputeRecord?> FindDisputeAsync(Guid disputeId, CancellationToken cancellationToken);
+
+    Task<bool> RespondToDisputeAsync(Guid disputeId, string response, DateTimeOffset now, CancellationToken cancellationToken);
+
+    /// <summary>Records the decision. False when the dispute was not open any more.</summary>
+    Task<bool> ResolveDisputeAsync(Guid disputeId, DisputeDecision decision, decimal? refundAmount, Guid adminId, string? note, DateTimeOffset now, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<AdminDisputeRow>> ListOpenDisputesAsync(CancellationToken cancellationToken);
+
+    Task<PayoutAccountRecord?> FindPayoutAccountAsync(Guid providerId, CancellationToken cancellationToken);
+
+    Task SavePayoutAccountAsync(Guid providerId, PayoutAccountType type, string bankName, string accountName, string accountNumber, DateTimeOffset now, CancellationToken cancellationToken);
+
+    Task AddPayoutAsync(Guid providerId, Guid accountId, decimal amount, string currency, string reference, Guid adminId, DateTimeOffset now, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<PayoutRecord>> ListPayoutsAsync(Guid providerId, CancellationToken cancellationToken);
+
+    /// <summary>Providers who have earned anything, for the weekly payouts list.</summary>
+    Task<IReadOnlyList<Payee>> ListPayeesAsync(CancellationToken cancellationToken);
+}

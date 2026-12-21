@@ -88,6 +88,7 @@ public static class DependencyInjection
         services.AddScoped<IPaymentRepository, PaymentRepository>();
         services.AddScoped<IChatRepository, ChatRepository>();
         services.AddScoped<IEarningsSource, EarningsSource>();
+        services.AddScoped<CamCare.Application.Features.MoneySafety.IMoneyStore, MoneyStore>();
         services.AddScoped<IReviewStore, ReviewStore>();
         services.AddScoped<IPasswordResetStore, PasswordResetStore>();
         services.AddScoped<CamCare.Application.Features.Admin.IAdminQueries, AdminQueries>();

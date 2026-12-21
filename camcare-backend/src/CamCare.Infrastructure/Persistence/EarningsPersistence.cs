@@ -1,36 +1,65 @@
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using CamCare.Application.Features.Marketplace;
 using CamCare.Domain;
-using CamCare.Domain.Payments;
 
 namespace CamCare.Infrastructure.Persistence;
 
-/// <summary>The provider's earnings lines in the ledger, with their bookings, in one SQL statement.</summary>
+/// <summary>
+/// The provider's earnings, one line per paid booking, in one SQL statement. A booking's earnings are what the ledger
+/// gives the provider after any refund (a late cancellation leaves their share); the commission is CamCare's part after refunds.
+/// </summary>
 internal sealed class EarningsSource(AppDbContext db) : IEarningsSource
 {
     public async Task<IReadOnlyList<EarningLine>> ListAsync(Guid providerId, CancellationToken cancellationToken)
     {
-        var rows = await db.Set<LedgerEntry>().AsNoTracking()
-            .Where(l => l.AccountType == LedgerAccount.Provider && l.AccountId == providerId
-                && l.EntryType == LedgerEntryType.ProviderEarning && l.Direction == LedgerDirection.Credit && l.BookingId != null)
-            .Join(db.Bookings.AsNoTracking(), l => l.BookingId, b => (Guid?)b.Id, (l, b) => new
-            {
-                b.Id,
-                b.Code,
-                b.Status,
-                b.Total,
-                b.CommissionAmount,
-                l.Amount,
-                l.Currency,
-                l.CreatedAt,
-            })
-            .OrderByDescending(r => r.CreatedAt)
-            .ToListAsync(cancellationToken);
+        var rows = await db.Database.SqlQuery<EarningRow>($"""
+            SELECT b.id AS "BookingId", b.code AS "Code", b.status::text AS "Status", b.total AS "Total", b.currency AS "Currency",
+                   e.earnings AS "Earnings", COALESCE(c.commission, 0) AS "Commission", e.paid_at AS "PaidAt"
+            FROM (
+              SELECT l.booking_id,
+                     sum(CASE WHEN l.direction = 'credit' THEN l.amount ELSE -l.amount END) AS earnings,
+                     min(l.created_at) FILTER (WHERE l.entry_type = 'provider_earning') AS paid_at
+              FROM ledger_entries l
+              WHERE l.account_type = 'provider' AND l.account_id = {providerId} AND l.booking_id IS NOT NULL
+                AND l.entry_type IN ('provider_earning', 'refund')
+              GROUP BY l.booking_id
+            ) e
+            JOIN bookings b ON b.id = e.booking_id
+            LEFT JOIN (
+              SELECT l.booking_id, sum(CASE WHEN l.direction = 'credit' THEN l.amount ELSE -l.amount END) AS commission
+              FROM ledger_entries l
+              WHERE l.account_type = 'platform' AND l.booking_id IS NOT NULL AND l.entry_type IN ('platform_commission', 'refund')
+              GROUP BY l.booking_id
+            ) c ON c.booking_id = e.booking_id
+            WHERE e.paid_at IS NOT NULL
+            ORDER BY e.paid_at DESC
+            """).ToListAsync(cancellationToken);
 
-        return rows.Select(r =>
-        {
-            var commission = r.CommissionAmount ?? 0m;
-            return new EarningLine(r.Id, r.Code, r.Status, r.Total ?? r.Amount + commission, commission, r.Amount, r.Currency.Trim(), r.CreatedAt);
-        }).ToList();
+        return rows.Select(r => new EarningLine(
+            r.BookingId, r.Code, ParseStatus(r.Status), r.Total ?? r.Earnings + r.Commission, r.Commission, r.Earnings, r.Currency.Trim(), r.PaidAt)).ToList();
     }
+
+    /// <summary>"payment_pending" to BookingStatus.PaymentPending.</summary>
+    internal static BookingStatus ParseStatus(string value) =>
+        Enum.Parse<BookingStatus>(string.Concat(value.Split('_').Select(p => char.ToUpper(p[0], CultureInfo.InvariantCulture) + p[1..])));
+}
+
+internal sealed class EarningRow
+{
+    public Guid BookingId { get; set; }
+
+    public string Code { get; set; } = string.Empty;
+
+    public string Status { get; set; } = string.Empty;
+
+    public decimal? Total { get; set; }
+
+    public string Currency { get; set; } = "USD";
+
+    public decimal Earnings { get; set; }
+
+    public decimal Commission { get; set; }
+
+    public DateTimeOffset PaidAt { get; set; }
 }

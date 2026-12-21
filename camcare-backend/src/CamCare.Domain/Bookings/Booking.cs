@@ -155,8 +155,17 @@ public sealed class Booking : Entity
     }
 
     /// <summary>Records the agreed price, the commission in force and the job time, then waits for payment (BR-06, BR-07).</summary>
-    public void AgreePrice(Money total, decimal commissionRatePercent, Guid? acceptedVersionId, TimeRange? jobSlot, DateTimeOffset now)
+    /// <summary>
+    /// Fixes the price and moves the booking to payment. Commission is taken on <paramref name="commissionBase"/>:
+    /// the labour, inspection and extras of a quotation (parts and materials pass through), or the whole price when omitted.
+    /// </summary>
+    public void AgreePrice(Money total, decimal commissionRatePercent, Guid? acceptedVersionId, TimeRange? jobSlot, DateTimeOffset now, Money? commissionBase = null)
     {
+        if (commissionBase is { } checkedBase && (checkedBase.Currency != total.Currency || checkedBase.Amount > total.Amount))
+        {
+            throw new DomainException("booking.commission_base", "The commission base must be part of the total, in the same currency.");
+        }
+
         if (total.Currency != Currency)
         {
             throw new DomainException("booking.currency", "The price must use the booking currency.");
@@ -176,7 +185,7 @@ public sealed class Booking : Entity
         Subtotal = total.Amount;
         Total = total.Amount;
         CommissionRate = commissionRatePercent;
-        CommissionAmount = total.Percent(commissionRatePercent).Amount;
+        CommissionAmount = (commissionBase ?? total).Percent(commissionRatePercent).Amount;
         AcceptedVersionId = acceptedVersionId;
         MoveTo(BookingStatus.PaymentPending, now);
     }
@@ -222,6 +231,74 @@ public sealed class Booking : Entity
     }
 
     /// <summary>Applies a time limit, if it has passed: an unanswered request or an unpaid hold expires, an unconfirmed job is confirmed.</summary>
+    /// <summary>
+    /// Cancels a booking that is already paid. The customer can cancel while it is paid (before the job starts);
+    /// the provider can also cancel a job they started. The refund is worked out by <see cref="Payments.CancellationTerms"/>.
+    /// </summary>
+    public void CancelAfterPayment(string reason, bool byProvider, DateTimeOffset now)
+    {
+        var allowed = byProvider ? Status is BookingStatus.Paid or BookingStatus.InProgress : Status == BookingStatus.Paid;
+        if (!allowed)
+        {
+            throw new DomainException(
+                "booking.cannot_cancel",
+                byProvider ? "Only a paid booking or a job in progress can be cancelled." : "A job that has started cannot be cancelled. Report a problem instead.");
+        }
+
+        var checkedReason = RequireReason(reason);
+        MoveTo(BookingStatus.Cancelled, now);
+        CancelReason = checkedReason;
+    }
+
+    /// <summary>How long after completion a customer can still report a problem.</summary>
+    public static readonly TimeSpan ReportWindow = TimeSpan.FromDays(7);
+
+    /// <summary>
+    /// The customer reports a problem: the provider did not come (a paid job after its start time), or the work
+    /// in progress, waiting for confirmation, or completed in the last 7 days is not right. The money stays on hold.
+    /// </summary>
+    public void OpenDispute(DateTimeOffset now)
+    {
+        var allowed = Status switch
+        {
+            BookingStatus.Paid => ScheduledStart is { } start && now >= start,
+            BookingStatus.InProgress or BookingStatus.AwaitingConfirmation => true,
+            BookingStatus.Completed => now - StatusChangedAt <= ReportWindow,
+            _ => false,
+        };
+
+        if (!allowed)
+        {
+            throw new DomainException(
+                "booking.cannot_report",
+                Status == BookingStatus.Paid
+                    ? "You can report that the provider did not come once the job time has started. Before that, you can cancel."
+                    : "A problem can be reported on a paid job, a job in progress, or within 7 days of completion.");
+        }
+
+        MoveTo(BookingStatus.Disputed, now);
+    }
+
+    /// <summary>The admin's decision on a dispute: the money goes back (all of it), or the job counts as completed.</summary>
+    public void ResolveDispute(bool fullRefund, DateTimeOffset now)
+    {
+        if (Status != BookingStatus.Disputed)
+        {
+            throw new DomainException("booking.not_disputed", "This booking has no open problem report.");
+        }
+
+        MoveTo(fullRefund ? BookingStatus.Refunded : BookingStatus.Completed, now);
+    }
+
+    /// <summary>A cancelled booking whose refund was sent.</summary>
+    public void MarkRefunded(DateTimeOffset now)
+    {
+        if (Status == BookingStatus.Cancelled)
+        {
+            MoveTo(BookingStatus.Refunded, now);
+        }
+    }
+
     public bool ApplyTimeout(DateTimeOffset now)
     {
         switch (Status)

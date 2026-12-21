@@ -14,23 +14,32 @@ internal sealed class DatabaseVersionCheck(NpgsqlDataSource dataSource) : IHoste
 
     public async Task StartAsync(CancellationToken cancellationToken)
     {
-        bool current;
-        try
-        {
-            // password_resets comes from the newest migration, 007.
-            await using var command = dataSource.CreateCommand("SELECT to_regclass('password_resets') IS NOT NULL");
-            current = await command.ExecuteScalarAsync(cancellationToken) is true;
-        }
-        catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.InvalidPassword)
-        {
-            throw new InvalidOperationException("The database refused POSTGRES_PASSWORD from .env: it was created earlier with another password. " + Reset, ex);
-        }
+        // Each newer migration leaves a mark: password_resets comes from 007, disputes.provider_response from 008.
+        (string Sql, string File)[] migrations =
+        [
+            ("SELECT to_regclass('password_resets') IS NOT NULL", "007_email_accounts.sql"),
+            ("SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'disputes' AND column_name = 'provider_response')", "008_money_safety.sql"),
+        ];
 
-        if (!current)
+        foreach (var (sql, file) in migrations)
         {
-            throw new InvalidOperationException(
-                "The database is from an older version of CamCare (migration 007 is missing). Add it without losing data: "
-                + "docker compose exec -T db psql -U postgres -d camcare -v ON_ERROR_STOP=1 < db/migrations/007_email_accounts.sql. Or: " + Reset);
+            bool present;
+            try
+            {
+                await using var command = dataSource.CreateCommand(sql);
+                present = await command.ExecuteScalarAsync(cancellationToken) is true;
+            }
+            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.InvalidPassword)
+            {
+                throw new InvalidOperationException("The database refused POSTGRES_PASSWORD from .env: it was created earlier with another password. " + Reset, ex);
+            }
+
+            if (!present)
+            {
+                throw new InvalidOperationException(
+                    $"The database is from an older version of CamCare (migration {file[..3]} is missing). Add it without losing data: "
+                    + $"docker compose exec -T db psql -U postgres -d camcare -v ON_ERROR_STOP=1 < db/migrations/{file}. Or: " + Reset);
+            }
         }
     }
 

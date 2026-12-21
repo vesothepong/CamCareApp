@@ -94,7 +94,8 @@ public static class BookingLifecycleEndpoints
         }).RequireAuthorization(Policies.Customer).WithName("ReviewJob");
 
         // ---------- Either side, until payment ----------
-        bookings.MapPost("/{id:guid}/cancel", async (Guid id, ReasonBody body, BookingLifecycleHandler handler, CancellationToken ct) =>
+        // Before payment the booking just ends; after payment the refund rules apply (see BookingMoneyHandler).
+        bookings.MapPost("/{id:guid}/cancel", async (Guid id, ReasonBody body, CamCare.Application.Features.MoneySafety.BookingMoneyHandler handler, CancellationToken ct) =>
             (await handler.CancelAsync(id, body.Reason ?? string.Empty, ct)).ToOk()).WithName("CancelBooking");
 
         return v1;

@@ -101,9 +101,9 @@ public sealed class EarningsHandler(ICurrentUser user, IEarningsSource source, I
             .OrderBy(g => g.Key, StringComparer.Ordinal)
             .Select(g => new EarningsBalance(
                 g.Key,
-                g.Where(l => StateOf(l.BookingStatus) == EarningState.Earned).Sum(l => l.Earnings),
-                g.Where(l => StateOf(l.BookingStatus) == EarningState.OnHold).Sum(l => l.Earnings),
-                g.Where(l => StateOf(l.BookingStatus) == EarningState.UnderReview).Sum(l => l.Earnings)))
+                g.Where(l => StateOf(l) == EarningState.Earned).Sum(l => l.Earnings),
+                g.Where(l => StateOf(l) == EarningState.OnHold).Sum(l => l.Earnings),
+                g.Where(l => StateOf(l) == EarningState.UnderReview).Sum(l => l.Earnings)))
             .ToList();
 
         // Six months ending at the selected one, with every currency the provider has been paid in (USD when none yet), zeros included.
@@ -113,7 +113,7 @@ public sealed class EarningsHandler(ICurrentUser user, IEarningsSource source, I
             currencies.Add("USD");
         }
 
-        var counted = lines.Where(l => StateOf(l.BookingStatus) != EarningState.Refunded).ToList();
+        var counted = lines.Where(l => StateOf(l) != EarningState.Refunded).ToList();
         var months = Enumerable.Range(0, MonthsShown)
             .Select(i => selected.AddMonths(i - MonthsShown + 1))
             .SelectMany(m => currencies.Select(c =>
@@ -131,11 +131,21 @@ public sealed class EarningsHandler(ICurrentUser user, IEarningsSource source, I
         {
             names.TryGetValue(l.BookingId, out var label);
             return new EarningsItem(l.BookingId, l.BookingCode, label?.ServiceTitle ?? l.BookingCode, label?.OtherPartyName ?? "Customer",
-                StateOf(l.BookingStatus), l.BookingStatus, l.Total, l.Commission, l.Earnings, l.Currency, l.PaidAt);
+                StateOf(l), l.BookingStatus, l.Total, l.Commission, l.Earnings, l.Currency, l.PaidAt);
         }).ToList();
 
         return Result.Ok(new EarningsView(Key(selected), balances, months, items));
     }
+
+    /// <summary>
+    /// The state of one booking's earnings, from its status and what the provider keeps after any refund.
+    /// A cancelled or refunded booking where the provider kept a share (a late cancellation) counts as earned.
+    /// </summary>
+    public static EarningState StateOf(EarningLine line) => line.BookingStatus switch
+    {
+        BookingStatus.Cancelled or BookingStatus.Refunded => line.Earnings > 0 ? EarningState.Earned : EarningState.Refunded,
+        _ => StateOf(line.BookingStatus),
+    };
 
     public static EarningState StateOf(BookingStatus status) => status switch
     {

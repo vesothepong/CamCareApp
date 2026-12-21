@@ -1,0 +1,519 @@
+using CamCare.Application.Abstractions;
+using CamCare.Application.Common;
+using CamCare.Application.Features.Bookings;
+using CamCare.Application.Features.Chat;
+using CamCare.Application.Features.Marketplace;
+using CamCare.Domain;
+using CamCare.Domain.Auth;
+using CamCare.Domain.Bookings;
+using CamCare.Domain.Common;
+using CamCare.Domain.Payments;
+
+namespace CamCare.Application.Features.MoneySafety;
+
+/// <summary>What cancelling now would mean for the money. Shown before the customer or provider confirms.</summary>
+public sealed record CancellationView(bool Allowed, decimal Refund, decimal ProviderKeeps, string Currency, DateTimeOffset? FreeUntil, string? NotAllowedReason);
+
+public sealed record RefundView(Guid Id, decimal Amount, string Currency, RefundState State, DateTimeOffset CreatedAt, DateTimeOffset? SentAt);
+
+public sealed record DisputeView(Guid Id, string Reason, bool IsOpen, DisputeDecision? Decision, decimal? RefundAmount, string? ProviderResponse, string? AdminNote, DateTimeOffset CreatedAt, DateTimeOffset? DecidedAt);
+
+/// <summary>The money side of one booking, for its customer and its provider.</summary>
+/// <param name="PaidAmount">What the customer paid, when they have.</param>
+/// <param name="HeldByCamCare">True while CamCare holds the payment until the job is done.</param>
+/// <param name="CanReport">True when the customer can report a problem now.</param>
+public sealed record BookingMoneyView(
+    decimal? PaidAmount, string Currency, bool HeldByCamCare, CancellationView? Cancellation, bool CanReport,
+    IReadOnlyList<RefundView> Refunds, DisputeView? Dispute);
+
+/// <summary>
+/// Cancelling paid bookings with a refund, and reporting a problem. CamCare's rules: the customer cancels for free until
+/// 3 hours before the job, later the provider keeps 20%; a provider who cancels refunds everything. Refunds are owed to
+/// the customer at once and sent by staff, who then mark them sent.
+/// </summary>
+public sealed class BookingMoneyHandler(
+    ICurrentUser user,
+    IBookingRepository bookings,
+    IPaymentRepository payments,
+    IMoneyStore money,
+    BookingLifecycleHandler lifecycle,
+    BookingChatPoster chat,
+    IAuditLog audit,
+    IUnitOfWork unitOfWork,
+    IClock clock)
+{
+    public const int MaxReasonLength = 2000;
+
+    public async Task<Result<BookingMoneyView>> GetAsync(Guid bookingId, CancellationToken cancellationToken)
+    {
+        var (failure, booking, userId) = await LoadAsync(bookingId, cancellationToken);
+        if (failure is not null)
+        {
+            return Guard.Fail<BookingMoneyView>(failure);
+        }
+
+        var now = clock.UtcNow;
+        var paymentId = await money.FindPaidPaymentIdAsync(bookingId, cancellationToken);
+        var refunds = paymentId is null ? [] : await money.ListRefundsAsync(bookingId, cancellationToken);
+        var dispute = await money.FindDisputeForBookingAsync(bookingId, cancellationToken);
+        var byProvider = booking!.ProviderId == userId;
+
+        return Result.Ok(new BookingMoneyView(
+            paymentId is null ? null : booking.Total,
+            booking.Currency,
+            paymentId is not null && booking.Status is BookingStatus.Paid or BookingStatus.InProgress or BookingStatus.AwaitingConfirmation or BookingStatus.Disputed,
+            Preview(booking, byProvider, paymentId is not null, now),
+            !byProvider && dispute is null && CanReport(booking, now),
+            refunds.Select(r => new RefundView(r.Id, r.Amount, r.Currency, r.State, r.CreatedAt, r.SentAt)).ToList(),
+            dispute is null ? null : ToView(dispute, byProvider)));
+    }
+
+    /// <summary>Cancels any booking: before payment as before, after payment with the refund rules.</summary>
+    public async Task<Result<BookingView>> CancelAsync(Guid bookingId, string reason, CancellationToken cancellationToken)
+    {
+        var (failure, booking, userId) = await LoadAsync(bookingId, cancellationToken);
+        if (failure is not null)
+        {
+            return Guard.Fail<BookingView>(failure);
+        }
+
+        if (booking!.Status is not (BookingStatus.Paid or BookingStatus.InProgress))
+        {
+            return await lifecycle.CancelAsync(bookingId, reason, cancellationToken);
+        }
+
+        var paymentId = await money.FindPaidPaymentIdAsync(bookingId, cancellationToken);
+        if (paymentId is null || booking.Total is not { } total)
+        {
+            return Result.Fail<BookingView>(ErrorKind.Conflict, "booking.payment_missing", "This booking has no payment on record. Contact CamCare support.");
+        }
+
+        var now = clock.UtcNow;
+        var byProvider = booking.ProviderId == userId;
+        var split = CancellationTerms.For(total, booking.Currency, booking.ScheduledStart, byProvider, now);
+        var commission = booking.CommissionAmount ?? 0m;
+
+        booking.CancelAfterPayment(reason, byProvider, now);
+
+        // The status change is written first, in the transaction the refund and the ledger then join.
+        await unitOfWork.CheckpointAsync(cancellationToken);
+        await money.AddRefundAsync(bookingId, paymentId.Value, split.Refund, booking.Currency,
+            byProvider ? "Cancelled by the provider" : "Cancelled by the customer", null, now, cancellationToken);
+        await payments.AddLedgerEntriesAsync(
+            LedgerEntry.ForCancellation(bookingId, paymentId.Value, booking.CustomerId, booking.ProviderId, total - commission, commission, split, now),
+            cancellationToken);
+
+        var note = split.ProviderKeeps > 0
+            ? $"Cancelled the booking. Refund: {Format(split.Refund, booking.Currency)}; the provider keeps {Format(split.ProviderKeeps, booking.Currency)} for the late cancellation."
+            : $"Cancelled the booking. Full refund: {Format(split.Refund, booking.Currency)}.";
+        await chat.NoteAsync(booking, userId, note, null, now, cancellationToken);
+        await audit.RecordAsync(userId, byProvider ? "booking.cancelled_by_provider_after_payment" : "booking.cancelled_after_payment", "booking", bookingId, cancellationToken);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        await chat.PublishAsync(cancellationToken);
+        return Result.Ok(BookingView.For(booking, userId));
+    }
+
+    /// <summary>The customer reports a problem. The money stays with CamCare until an admin decides.</summary>
+    public async Task<Result<BookingMoneyView>> ReportAsync(Guid bookingId, string reason, CancellationToken cancellationToken)
+    {
+        var (failure, booking, userId) = await LoadAsync(bookingId, cancellationToken);
+        if (failure is not null)
+        {
+            return Guard.Fail<BookingMoneyView>(failure);
+        }
+
+        if (booking!.CustomerId != userId)
+        {
+            return Result.Fail<BookingMoneyView>(ErrorKind.Forbidden, "booking.customer_only", "Only the customer can report a problem.");
+        }
+
+        var text = (reason ?? string.Empty).Trim();
+        if (text.Length is < 10 or > MaxReasonLength)
+        {
+            return Result.Fail<BookingMoneyView>(ErrorKind.Validation, "dispute.reason", $"Describe the problem in 10 to {MaxReasonLength} characters.");
+        }
+
+        if (await money.FindDisputeForBookingAsync(bookingId, cancellationToken) is not null)
+        {
+            return Result.Fail<BookingMoneyView>(ErrorKind.Conflict, "dispute.exists", "A problem was already reported for this booking. CamCare will contact you.");
+        }
+
+        var now = clock.UtcNow;
+        booking.OpenDispute(now);
+        await unitOfWork.CheckpointAsync(cancellationToken);
+        if (await money.OpenDisputeAsync(bookingId, userId, text, now, cancellationToken) is null)
+        {
+            return Result.Fail<BookingMoneyView>(ErrorKind.Conflict, "dispute.exists", "A problem was already reported for this booking. CamCare will contact you.");
+        }
+
+        await chat.NoteAsync(booking, userId, "Reported a problem with this booking. CamCare holds the payment until it is settled.", null, now, cancellationToken);
+        await audit.RecordAsync(userId, "dispute.opened", "booking", bookingId, cancellationToken);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        await chat.PublishAsync(cancellationToken);
+        return await GetAsync(bookingId, cancellationToken);
+    }
+
+    /// <summary>The provider gives their side of a reported problem, once, for the admin to read.</summary>
+    public async Task<Result<BookingMoneyView>> RespondAsync(Guid bookingId, string response, CancellationToken cancellationToken)
+    {
+        var (failure, booking, userId) = await LoadAsync(bookingId, cancellationToken);
+        if (failure is not null)
+        {
+            return Guard.Fail<BookingMoneyView>(failure);
+        }
+
+        if (booking!.ProviderId != userId)
+        {
+            return Result.Fail<BookingMoneyView>(ErrorKind.Forbidden, "booking.provider_only", "Only the provider of this booking can answer.");
+        }
+
+        var text = (response ?? string.Empty).Trim();
+        if (text.Length is < 10 or > MaxReasonLength)
+        {
+            return Result.Fail<BookingMoneyView>(ErrorKind.Validation, "dispute.response", $"Write your answer in 10 to {MaxReasonLength} characters.");
+        }
+
+        var dispute = await money.FindDisputeForBookingAsync(bookingId, cancellationToken);
+        if (dispute is not { IsOpen: true })
+        {
+            return Result.Fail<BookingMoneyView>(ErrorKind.Validation, "dispute.not_open", "There is no open problem report on this booking.");
+        }
+
+        if (dispute.ProviderResponse is not null)
+        {
+            return Result.Fail<BookingMoneyView>(ErrorKind.Conflict, "dispute.answered", "You already answered. CamCare will contact you if more is needed.");
+        }
+
+        await money.RespondToDisputeAsync(dispute.Id, text, clock.UtcNow, cancellationToken);
+        await audit.RecordAsync(userId, "dispute.answered", "booking", bookingId, cancellationToken);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return await GetAsync(bookingId, cancellationToken);
+    }
+
+    public static bool CanReport(Booking booking, DateTimeOffset now) => booking.Status switch
+    {
+        BookingStatus.Paid => booking.ScheduledStart is { } start && now >= start,
+        BookingStatus.InProgress or BookingStatus.AwaitingConfirmation => true,
+        BookingStatus.Completed => now - booking.StatusChangedAt <= Booking.ReportWindow,
+        _ => false,
+    };
+
+    internal static string Format(decimal amount, string currency) =>
+        currency == "USD" ? "$" + amount.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) : amount.ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " " + currency;
+
+    private static CancellationView? Preview(Booking booking, bool byProvider, bool paid, DateTimeOffset now)
+    {
+        if (!paid || booking.Total is not { } total)
+        {
+            return null;
+        }
+
+        var allowed = byProvider ? booking.Status is BookingStatus.Paid or BookingStatus.InProgress : booking.Status == BookingStatus.Paid;
+        if (!allowed)
+        {
+            var reason = booking.Status == BookingStatus.InProgress
+                ? "The job has started, so it cannot be cancelled. Report a problem instead."
+                : "This booking can no longer be cancelled.";
+            return new CancellationView(false, 0, 0, booking.Currency, null, reason);
+        }
+
+        var split = CancellationTerms.For(total, booking.Currency, booking.ScheduledStart, byProvider, now);
+        return new CancellationView(true, split.Refund, split.ProviderKeeps, booking.Currency, split.FreeUntil, null);
+    }
+
+    // The provider sees the admin's note too; both sides see the decision.
+    private static DisputeView ToView(DisputeRecord d, bool _) =>
+        new(d.Id, d.Reason, d.IsOpen, d.Decision, d.RefundAmount, d.ProviderResponse, d.AdminNote, d.CreatedAt, d.DecidedAt);
+
+    private async Task<(Failure? Failure, Booking? Booking, Guid UserId)> LoadAsync(Guid bookingId, CancellationToken cancellationToken)
+    {
+        if (Guard.SignedIn(user, out var userId) is { } denied)
+        {
+            return (denied, null, Guid.Empty);
+        }
+
+        var booking = await bookings.FindAsync(bookingId, cancellationToken);
+        return booking is null || !booking.IsParticipant(userId)
+            ? (new Failure(ErrorKind.NotFound, "booking.not_found", "That booking does not exist."), null, userId)
+            : (null, booking, userId);
+    }
+}
+
+public sealed record PayoutAccountView(PayoutAccountType Type, string BankName, string AccountName, string AccountNumberMasked, DateTimeOffset UpdatedAt);
+
+public sealed record PayoutBalance(string Currency, decimal Earned, decimal PaidOut, decimal Available);
+
+public sealed record PayoutHistoryItem(Guid Id, decimal Amount, string Currency, string Reference, DateTimeOffset PaidAt);
+
+public sealed record ProviderPayoutsView(PayoutAccountView? Account, IReadOnlyList<PayoutBalance> Balances, IReadOnlyList<PayoutHistoryItem> History, string Schedule);
+
+/// <summary>A provider's payout account, what they can be paid, and what they were paid. CamCare pays out every Monday.</summary>
+public sealed class ProviderPayoutHandler(ICurrentUser user, IMoneyStore money, IEarningsSource earnings, IUnitOfWork unitOfWork, IClock clock)
+{
+    public const string Schedule = "Every Monday";
+
+    public async Task<Result<ProviderPayoutsView>> GetAsync(CancellationToken cancellationToken)
+    {
+        if (user.UserId is not { } providerId || !user.IsInRole(Roles.Provider))
+        {
+            return Result.Fail<ProviderPayoutsView>(ErrorKind.Forbidden, "auth.provider_required", "Only providers can do this.");
+        }
+
+        var account = await money.FindPayoutAccountAsync(providerId, cancellationToken);
+        var history = await money.ListPayoutsAsync(providerId, cancellationToken);
+        var balances = await PayoutMath.BalancesAsync(providerId, earnings, history, cancellationToken);
+        return Result.Ok(new ProviderPayoutsView(
+            account is null ? null : new PayoutAccountView(account.Type, account.BankName, account.AccountName, Mask(account.AccountNumber), account.UpdatedAt),
+            balances,
+            history.Select(h => new PayoutHistoryItem(h.Id, h.Amount, h.Currency, h.Reference, h.PaidAt)).ToList(),
+            Schedule));
+    }
+
+    public async Task<Result<ProviderPayoutsView>> SaveAccountAsync(PayoutAccountType type, string bankName, string accountName, string accountNumber, CancellationToken cancellationToken)
+    {
+        if (user.UserId is not { } providerId || !user.IsInRole(Roles.Provider))
+        {
+            return Result.Fail<ProviderPayoutsView>(ErrorKind.Forbidden, "auth.provider_required", "Only providers can do this.");
+        }
+
+        var bank = (bankName ?? string.Empty).Trim();
+        var name = (accountName ?? string.Empty).Trim();
+        var number = new string((accountNumber ?? string.Empty).Where(c => !char.IsWhiteSpace(c) && c != '-').ToArray());
+        if (bank.Length is < 2 or > 60)
+        {
+            return Result.Fail<ProviderPayoutsView>(ErrorKind.Validation, "payout.bank", "Choose your bank or wallet (for example ABA, Wing or ACLEDA).");
+        }
+
+        if (name.Length is < 2 or > 150)
+        {
+            return Result.Fail<ProviderPayoutsView>(ErrorKind.Validation, "payout.name", "Give the name on the account, as the bank shows it.");
+        }
+
+        if (number.Length is < 6 or > 30 || !number.All(char.IsLetterOrDigit))
+        {
+            return Result.Fail<ProviderPayoutsView>(ErrorKind.Validation, "payout.number", "Give the account or wallet number: 6 to 30 letters and digits.");
+        }
+
+        await money.SavePayoutAccountAsync(providerId, type, bank, name, number, clock.UtcNow, cancellationToken);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return await GetAsync(cancellationToken);
+    }
+
+    /// <summary>Shows only the last 4 characters, like "•••• 1234".</summary>
+    public static string Mask(string number) => number.Length <= 4 ? number : "•••• " + number[^4..];
+}
+
+internal static class PayoutMath
+{
+    /// <summary>Per currency: what the provider earned on finished jobs, what was paid out, and what is left to pay.</summary>
+    public static async Task<IReadOnlyList<PayoutBalance>> BalancesAsync(Guid providerId, IEarningsSource earnings, IReadOnlyList<PayoutRecord> payouts, CancellationToken cancellationToken)
+    {
+        var lines = await earnings.ListAsync(providerId, cancellationToken);
+        var earned = lines.Where(l => EarningsHandler.StateOf(l) == EarningState.Earned)
+            .GroupBy(l => l.Currency, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.Sum(l => l.Earnings), StringComparer.Ordinal);
+        var paid = payouts.GroupBy(p => p.Currency, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Sum(p => p.Amount), StringComparer.Ordinal);
+        return earned.Keys.Union(paid.Keys).OrderBy(c => c, StringComparer.Ordinal)
+            .Select(c =>
+            {
+                var e = earned.GetValueOrDefault(c);
+                var p = paid.GetValueOrDefault(c);
+                return new PayoutBalance(c, e, p, Math.Max(0, e - p));
+            })
+            .ToList();
+    }
+}
+
+public sealed record PayeeView(Guid ProviderId, string BusinessName, string? Phone, PayoutAccountRecord? Account, IReadOnlyList<PayoutBalance> Balances, DateTimeOffset? LastPaidAt);
+
+/// <summary>Everything that needs the admin's hand: refunds to send back, problems to decide, and the weekly payouts.</summary>
+public sealed record AdminMoneyView(IReadOnlyList<AdminRefundRow> Refunds, IReadOnlyList<AdminDisputeRow> Disputes, IReadOnlyList<PayeeView> Payouts);
+
+/// <summary>The admin side of the money: send refunds, decide disputes, pay providers. Needs an admin with a second factor.</summary>
+public sealed class AdminMoneyHandler(
+    ICurrentUser user,
+    IBookingRepository bookings,
+    IPaymentRepository payments,
+    IMoneyStore money,
+    IEarningsSource earnings,
+    IAuditLog audit,
+    IUnitOfWork unitOfWork,
+    IClock clock)
+{
+    public async Task<Result<AdminMoneyView>> GetAsync(CancellationToken cancellationToken)
+    {
+        if (Guard.AdminWithMfa(user, out _) is { } denied)
+        {
+            return Guard.Fail<AdminMoneyView>(denied);
+        }
+
+        var refunds = await money.ListRefundsToSendAsync(cancellationToken);
+        var disputes = await money.ListOpenDisputesAsync(cancellationToken);
+        var payees = new List<PayeeView>();
+        foreach (var payee in await money.ListPayeesAsync(cancellationToken))
+        {
+            var history = await money.ListPayoutsAsync(payee.ProviderId, cancellationToken);
+            var balances = await PayoutMath.BalancesAsync(payee.ProviderId, earnings, history, cancellationToken);
+            if (balances.Any(b => b.Available > 0))
+            {
+                var account = await money.FindPayoutAccountAsync(payee.ProviderId, cancellationToken);
+                payees.Add(new PayeeView(payee.ProviderId, payee.BusinessName, payee.Phone, account, balances, payee.LastPaidAt));
+            }
+        }
+
+        return Result.Ok(new AdminMoneyView(refunds, disputes, payees.OrderByDescending(p => p.Balances.Sum(b => b.Available)).ToList()));
+    }
+
+    /// <summary>Staff sent a refund back to the customer: record the transfer reference.</summary>
+    public async Task<Result<AdminMoneyView>> MarkRefundSentAsync(Guid refundId, string reference, CancellationToken cancellationToken)
+    {
+        if (Guard.AdminWithMfa(user, out var adminId) is { } denied)
+        {
+            return Guard.Fail<AdminMoneyView>(denied);
+        }
+
+        var checkedReference = CheckReference(reference);
+        if (checkedReference is null)
+        {
+            return Result.Fail<AdminMoneyView>(ErrorKind.Validation, "refund.reference", "Give the transfer reference (3 to 100 characters) from your bank or app.");
+        }
+
+        var refund = await money.FindRefundAsync(refundId, cancellationToken);
+        if (refund is null)
+        {
+            return Guard.NotFound<AdminMoneyView>("refund");
+        }
+
+        var now = clock.UtcNow;
+        await unitOfWork.CheckpointAsync(cancellationToken);
+        if (!await money.MarkRefundSentAsync(refundId, checkedReference, adminId, now, cancellationToken))
+        {
+            return Result.Fail<AdminMoneyView>(ErrorKind.Conflict, "refund.already_sent", "This refund was already marked as sent.");
+        }
+
+        var payment = await payments.FindAsync(refund.PaymentId, cancellationToken);
+        var booking = await bookings.FindAsync(refund.BookingId, cancellationToken);
+        if (payment is null || booking is null)
+        {
+            return Guard.NotFound<AdminMoneyView>("payment");
+        }
+
+        payment.RecordRefund(await money.RefundedSoFarAsync(payment.Id, cancellationToken));
+        booking.MarkRefunded(now);
+        await payments.AddLedgerEntriesAsync(LedgerEntry.ForRefundSent(booking.Id, payment.Id, booking.CustomerId, refund.Amount, refund.Currency, now), cancellationToken);
+        await audit.RecordAsync(adminId, "refund.sent", "booking", booking.Id, cancellationToken);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return await GetAsync(cancellationToken);
+    }
+
+    /// <summary>Settles a reported problem: refund all, refund part (the provider keeps the rest), or release the money to the provider.</summary>
+    public async Task<Result<AdminMoneyView>> DecideDisputeAsync(Guid disputeId, DisputeDecision decision, decimal? refundAmount, string? note, CancellationToken cancellationToken)
+    {
+        if (Guard.AdminWithMfa(user, out var adminId) is { } denied)
+        {
+            return Guard.Fail<AdminMoneyView>(denied);
+        }
+
+        var checkedNote = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
+        if (checkedNote is { Length: > 1000 })
+        {
+            return Result.Fail<AdminMoneyView>(ErrorKind.Validation, "dispute.note", "Keep the note under 1000 characters.");
+        }
+
+        var dispute = await money.FindDisputeAsync(disputeId, cancellationToken);
+        if (dispute is null)
+        {
+            return Guard.NotFound<AdminMoneyView>("dispute");
+        }
+
+        if (!dispute.IsOpen)
+        {
+            return Result.Fail<AdminMoneyView>(ErrorKind.Conflict, "dispute.decided", "This problem was already decided.");
+        }
+
+        var booking = await bookings.FindAsync(dispute.BookingId, cancellationToken);
+        var paymentId = await money.FindPaidPaymentIdAsync(dispute.BookingId, cancellationToken);
+        if (booking?.Total is not { } total || paymentId is null)
+        {
+            return Guard.NotFound<AdminMoneyView>("payment");
+        }
+
+        decimal? refund = decision switch
+        {
+            DisputeDecision.Refund => total,
+            DisputeDecision.PartialRefund => refundAmount,
+            _ => null,
+        };
+
+        if (decision == DisputeDecision.PartialRefund && (refund is not > 0 || refund >= total || decimal.Round(refund.Value, 2) != refund))
+        {
+            return Result.Fail<AdminMoneyView>(ErrorKind.Validation, "dispute.refund_amount",
+                $"A part refund must be more than zero and less than the {BookingMoneyHandler.Format(total, booking.Currency)} paid. For everything, choose a full refund.");
+        }
+
+        var now = clock.UtcNow;
+        booking.ResolveDispute(decision == DisputeDecision.Refund, now);
+        await unitOfWork.CheckpointAsync(cancellationToken);
+        if (!await money.ResolveDisputeAsync(disputeId, decision, refund, adminId, checkedNote, now, cancellationToken))
+        {
+            return Result.Fail<AdminMoneyView>(ErrorKind.Conflict, "dispute.decided", "This problem was already decided.");
+        }
+
+        if (refund is { } amount)
+        {
+            var (fromProvider, fromPlatform) = CancellationTerms.ShareOfRefund(amount, total, booking.CommissionAmount ?? 0m, booking.Currency);
+            await money.AddRefundAsync(booking.Id, paymentId.Value, amount, booking.Currency, "Problem report decided by CamCare", adminId, now, cancellationToken);
+            await payments.AddLedgerEntriesAsync(
+                LedgerEntry.ForDisputeRefund(booking.Id, paymentId.Value, booking.CustomerId, booking.ProviderId, fromProvider, fromPlatform, booking.Currency, now),
+                cancellationToken);
+        }
+
+        await audit.RecordAsync(adminId, "dispute." + decision.ToString().ToLowerInvariant(), "booking", booking.Id, cancellationToken);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return await GetAsync(cancellationToken);
+    }
+
+    /// <summary>Records a payout the admin has sent to the provider's account.</summary>
+    public async Task<Result<AdminMoneyView>> PayAsync(Guid providerId, decimal amount, string currency, string reference, CancellationToken cancellationToken)
+    {
+        if (Guard.AdminWithMfa(user, out var adminId) is { } denied)
+        {
+            return Guard.Fail<AdminMoneyView>(denied);
+        }
+
+        var checkedReference = CheckReference(reference);
+        if (checkedReference is null)
+        {
+            return Result.Fail<AdminMoneyView>(ErrorKind.Validation, "payout.reference", "Give the transfer reference (3 to 100 characters) from your bank or app.");
+        }
+
+        var account = await money.FindPayoutAccountAsync(providerId, cancellationToken);
+        if (account is null)
+        {
+            return Result.Fail<AdminMoneyView>(ErrorKind.Validation, "payout.no_account", "This provider has not added a payout account yet.");
+        }
+
+        var history = await money.ListPayoutsAsync(providerId, cancellationToken);
+        var available = (await PayoutMath.BalancesAsync(providerId, earnings, history, cancellationToken))
+            .FirstOrDefault(b => b.Currency == currency)?.Available ?? 0m;
+        if (amount <= 0 || decimal.Round(amount, 2) != amount || amount > available)
+        {
+            return Result.Fail<AdminMoneyView>(ErrorKind.Validation, "payout.amount",
+                $"The payout must be more than zero and at most the {BookingMoneyHandler.Format(available, currency)} available.");
+        }
+
+        var now = clock.UtcNow;
+        await unitOfWork.CheckpointAsync(cancellationToken);
+        await money.AddPayoutAsync(providerId, account.Id, amount, currency, checkedReference, adminId, now, cancellationToken);
+        await payments.AddLedgerEntriesAsync(LedgerEntry.ForPayout(providerId, amount, currency, now), cancellationToken);
+        await audit.RecordAsync(adminId, "payout.paid", "provider", providerId, cancellationToken);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return await GetAsync(cancellationToken);
+    }
+
+    private static string? CheckReference(string? reference)
+    {
+        var text = (reference ?? string.Empty).Trim();
+        return text.Length is < 3 or > 100 ? null : text;
+    }
+}

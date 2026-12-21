@@ -92,6 +92,22 @@ public sealed class Payment : Entity
         paidAmount == Amount && string.Equals(paidCurrency, Currency, StringComparison.Ordinal);
 
     /// <summary>The code expired, or the booking ended, before any transfer arrived.</summary>
+    /// <summary>Records that <paramref name="refundedSoFar"/> of this payment has been sent back to the customer.</summary>
+    public void RecordRefund(decimal refundedSoFar)
+    {
+        if (Status is not (PaymentStatus.Succeeded or PaymentStatus.PartiallyRefunded))
+        {
+            throw new DomainException("payment.not_refundable", "Only a succeeded payment can be refunded.");
+        }
+
+        if (refundedSoFar <= 0 || refundedSoFar > Amount)
+        {
+            throw new DomainException("refund.amount", "A refund must be more than zero and at most what was paid.");
+        }
+
+        Status = refundedSoFar == Amount ? PaymentStatus.Refunded : PaymentStatus.PartiallyRefunded;
+    }
+
     public void Fail()
     {
         if (Status == PaymentStatus.Pending)
