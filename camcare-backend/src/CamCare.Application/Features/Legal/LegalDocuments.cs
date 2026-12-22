@@ -132,7 +132,7 @@ public static class LegalDocuments
         new("For providers", """
             • You join for free after CamCare has checked your ID and your certificate or a client reference.
             • CamCare keeps a commission on labour (12% at launch; the current rate is shown to admins and in your earnings). Parts and materials in a quotation carry no commission.
-            • Your earnings from finished jobs are paid every Monday to the account you set, with a transfer reference.
+            • Your earnings from a finished job are held for 7 days, the time the customer has to report a problem. After that they are paid on the next Monday to the account you set, with a transfer reference.
             • Arrive on time, do the work agreed, keep prices in the app and treat customers with respect. Repeated reports may lead to suspension.
             """),
         new("Reviews and reports", "Reviews must be honest and about a real job. We hide reviews with insults or personal details, or that are not about the job; we do not hide a review only because it is negative. Reports must be true; making false reports on purpose breaks these terms."),
@@ -167,7 +167,7 @@ public static class LegalDocuments
         new("សម្រាប់អ្នកផ្តល់សេវា", """
             • អ្នកចូលរួមដោយឥតគិតថ្លៃ បន្ទាប់ពី CamCare បានពិនិត្យអត្តសញ្ញាណប័ណ្ណ និងវិញ្ញាបនបត្រ ឬការបញ្ជាក់ពីអតិថិជនរបស់អ្នក។
             • CamCare យកកម្រៃជើងសារលើកម្លាំងពលកម្ម (12% នៅពេលចាប់ផ្តើម អត្រាបច្ចុប្បន្នបង្ហាញក្នុងប្រាក់ចំណូលរបស់អ្នក)។ គ្រឿងបន្លាស់ និងសម្ភារៈក្នុងសម្រង់តម្លៃមិនមានកម្រៃជើងសារទេ។
-            • ប្រាក់ចំណូលពីការងារដែលបានបញ្ចប់ត្រូវបានបង់រៀងរាល់ថ្ងៃច័ន្ទ ទៅគណនីដែលអ្នកកំណត់ ជាមួយលេខយោងនៃការផ្ទេរ។
+            • ប្រាក់ចំណូលពីការងារដែលបានបញ្ចប់ត្រូវបានរក្សាទុក 7 ថ្ងៃ ដែលជារយៈពេលអតិថិជនអាចរាយការណ៍បញ្ហា។ បន្ទាប់មក វាត្រូវបានបង់នៅថ្ងៃច័ន្ទបន្ទាប់ ទៅគណនីដែលអ្នកកំណត់ ជាមួយលេខយោងនៃការផ្ទេរ។
             • មកទាន់ពេល ធ្វើការងារដែលបានព្រមព្រៀង រក្សាតម្លៃក្នុងកម្មវិធី និងគោរពអតិថិជន។ របាយការណ៍ច្រើនដងអាចនាំឲ្យមានការផ្អាក។
             """),
         new("ការវាយតម្លៃ និងរបាយការណ៍", "ការវាយតម្លៃត្រូវតែស្មោះត្រង់ និងអំពីការងារពិត។ យើងលាក់ការវាយតម្លៃដែលមានពាក្យប្រមាថ ឬព័ត៌មានផ្ទាល់ខ្លួន ឬមិនមែនអំពីការងារ។ យើងមិនលាក់ការវាយតម្លៃ ដោយគ្រាន់តែវាអវិជ្ជមាននោះទេ។ របាយការណ៍ត្រូវតែពិត។ ការធ្វើរបាយការណ៍មិនពិតដោយចេតនា បំពានលក្ខខណ្ឌទាំងនេះ។"),

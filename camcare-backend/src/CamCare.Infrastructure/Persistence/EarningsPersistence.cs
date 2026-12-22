@@ -15,7 +15,9 @@ internal sealed class EarningsSource(AppDbContext db) : IEarningsSource
     {
         var rows = await db.Database.SqlQuery<EarningRow>($"""
             SELECT b.id AS "BookingId", b.code AS "Code", b.status::text AS "Status", b.total AS "Total", b.currency AS "Currency",
-                   e.earnings AS "Earnings", COALESCE(c.commission, 0) AS "Commission", e.paid_at AS "PaidAt"
+                   e.earnings AS "Earnings", COALESCE(c.commission, 0) AS "Commission", e.paid_at AS "PaidAt",
+                   CASE WHEN b.status = 'completed' AND NOT EXISTS (SELECT 1 FROM disputes d WHERE d.booking_id = b.id)
+                        THEN b.status_changed_at END AS "ReportableSince"
             FROM (
               SELECT l.booking_id,
                      sum(CASE WHEN l.direction = 'credit' THEN l.amount ELSE -l.amount END) AS earnings,
@@ -37,7 +39,7 @@ internal sealed class EarningsSource(AppDbContext db) : IEarningsSource
             """).ToListAsync(cancellationToken);
 
         return rows.Select(r => new EarningLine(
-            r.BookingId, r.Code, ParseStatus(r.Status), r.Total ?? r.Earnings + r.Commission, r.Commission, r.Earnings, r.Currency.Trim(), r.PaidAt)).ToList();
+            r.BookingId, r.Code, ParseStatus(r.Status), r.Total ?? r.Earnings + r.Commission, r.Commission, r.Earnings, r.Currency.Trim(), r.PaidAt) { ReportableSince = r.ReportableSince }).ToList();
     }
 
     /// <summary>"payment_pending" to BookingStatus.PaymentPending.</summary>
@@ -62,4 +64,6 @@ internal sealed class EarningRow
     public decimal Commission { get; set; }
 
     public DateTimeOffset PaidAt { get; set; }
+
+    public DateTimeOffset? ReportableSince { get; set; }
 }

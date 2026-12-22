@@ -144,10 +144,10 @@ public sealed class AccountDeletionHandler(
         if (isProvider)
         {
             var history = await money.ListPayoutsAsync(userId, cancellationToken);
-            var balances = await PayoutMath.BalancesAsync(userId, earnings, history, cancellationToken);
-            if (balances.Any(b => b.Available > 0))
+            var balances = await PayoutMath.BalancesAsync(userId, earnings, history, clock.UtcNow, cancellationToken);
+            if (balances.Any(b => b.Available > 0 || b.Clearing > 0))
             {
-                blockers.Add(new DeletionBlocker("unpaid_earnings", "You have earnings CamCare has not paid out yet. They are paid on the next payout day.", []));
+                blockers.Add(new DeletionBlocker("unpaid_earnings", "You have earnings CamCare has not paid out yet. They are paid on a Monday, once 7 days have passed since the job.", []));
             }
         }
 

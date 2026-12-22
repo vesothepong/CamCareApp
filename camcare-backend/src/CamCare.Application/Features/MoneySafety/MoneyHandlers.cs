@@ -247,6 +247,9 @@ public sealed record PayoutAccountView(PayoutAccountType Type, string BankName, 
 
 public sealed record PayoutBalance(string Currency, decimal Earned, decimal PaidOut, decimal Available)
 {
+    /// <summary>Earned in the last 7 days: held until the customer can no longer report a problem, then ready to pay out.</summary>
+    public decimal Clearing { get; init; }
+
     /// <summary>
     /// Paid out beyond what is earned now: a job was refunded, or a problem was reported on it, after CamCare paid it out.
     /// Nothing is collected; the next earnings cover it first.
@@ -258,7 +261,7 @@ public sealed record PayoutHistoryItem(Guid Id, decimal Amount, string Currency,
 
 public sealed record ProviderPayoutsView(PayoutAccountView? Account, IReadOnlyList<PayoutBalance> Balances, IReadOnlyList<PayoutHistoryItem> History, string Schedule, DateOnly NextPayoutOn);
 
-/// <summary>A provider's payout account, what they can be paid, and what they were paid. CamCare pays out every Monday.</summary>
+/// <summary>A provider's payout account, what they can be paid, and what they were paid. CamCare pays out every Monday, for jobs completed more than 7 days before.</summary>
 public sealed class ProviderPayoutHandler(ICurrentUser user, IMoneyStore money, IEarningsSource earnings, IUnitOfWork unitOfWork, IClock clock)
 {
     public const string Schedule = "Every Monday";
@@ -272,7 +275,7 @@ public sealed class ProviderPayoutHandler(ICurrentUser user, IMoneyStore money, 
 
         var account = await money.FindPayoutAccountAsync(providerId, cancellationToken);
         var history = await money.ListPayoutsAsync(providerId, cancellationToken);
-        var balances = await PayoutMath.BalancesAsync(providerId, earnings, history, cancellationToken);
+        var balances = await PayoutMath.BalancesAsync(providerId, earnings, history, clock.UtcNow, cancellationToken);
         return Result.Ok(new ProviderPayoutsView(
             account is null ? null : new PayoutAccountView(account.Type, account.BankName, account.AccountName, Mask(account.AccountNumber), account.UpdatedAt),
             balances,
@@ -322,22 +325,30 @@ public sealed class ProviderPayoutHandler(ICurrentUser user, IMoneyStore money, 
     public static string Mask(string number) => number.Length <= 4 ? number : "•••• " + number[^4..];
 }
 
-internal static class PayoutMath
+public static class PayoutMath
 {
-    /// <summary>Per currency: what the provider earned on finished jobs, what was paid out, and what is left to pay.</summary>
-    public static async Task<IReadOnlyList<PayoutBalance>> BalancesAsync(Guid providerId, IEarningsSource earnings, IReadOnlyList<PayoutRecord> payouts, CancellationToken cancellationToken)
+    /// <summary>
+    /// The same 7 days the customer has to report a problem (<see cref="BookingMoneyHandler.CanReport"/>): once they
+    /// have passed, a refund can no longer follow the payout.
+    /// </summary>
+    public static bool IsReleased(EarningLine line, DateTimeOffset now) =>
+        line.ReportableSince is not { } since || now - since > Booking.ReportWindow;
+
+    /// <summary>Per currency: what the provider earned on finished jobs, what was paid out, what is ready to pay, and what is still held.</summary>
+    public static async Task<IReadOnlyList<PayoutBalance>> BalancesAsync(Guid providerId, IEarningsSource earnings, IReadOnlyList<PayoutRecord> payouts, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var lines = await earnings.ListAsync(providerId, cancellationToken);
-        var earned = lines.Where(l => EarningsHandler.StateOf(l) == EarningState.Earned)
-            .GroupBy(l => l.Currency, StringComparer.Ordinal)
-            .ToDictionary(g => g.Key, g => g.Sum(l => l.Earnings), StringComparer.Ordinal);
+        var finished = lines.Where(l => EarningsHandler.StateOf(l) == EarningState.Earned).ToLookup(l => l.Currency, StringComparer.Ordinal);
+        var earned = finished.ToDictionary(g => g.Key, g => g.Sum(l => l.Earnings), StringComparer.Ordinal);
+        var released = finished.ToDictionary(g => g.Key, g => g.Where(l => IsReleased(l, now)).Sum(l => l.Earnings), StringComparer.Ordinal);
         var paid = payouts.GroupBy(p => p.Currency, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Sum(p => p.Amount), StringComparer.Ordinal);
         return earned.Keys.Union(paid.Keys).OrderBy(c => c, StringComparer.Ordinal)
             .Select(c =>
             {
                 var e = earned.GetValueOrDefault(c);
                 var p = paid.GetValueOrDefault(c);
-                return new PayoutBalance(c, e, p, Math.Max(0, e - p));
+                var available = Math.Max(0, released.GetValueOrDefault(c) - p);
+                return new PayoutBalance(c, e, p, available) { Clearing = Math.Max(0, e - p) - available };
             })
             .ToList();
     }
@@ -373,7 +384,7 @@ public sealed class AdminMoneyHandler(
         foreach (var payee in await money.ListPayeesAsync(cancellationToken))
         {
             var history = await money.ListPayoutsAsync(payee.ProviderId, cancellationToken);
-            var balances = await PayoutMath.BalancesAsync(payee.ProviderId, earnings, history, cancellationToken);
+            var balances = await PayoutMath.BalancesAsync(payee.ProviderId, earnings, history, clock.UtcNow, cancellationToken);
             if (balances.Any(b => b.Available > 0))
             {
                 var account = await money.FindPayoutAccountAsync(payee.ProviderId, cancellationToken);
@@ -516,7 +527,7 @@ public sealed class AdminMoneyHandler(
         }
 
         var history = await money.ListPayoutsAsync(providerId, cancellationToken);
-        var available = (await PayoutMath.BalancesAsync(providerId, earnings, history, cancellationToken))
+        var available = (await PayoutMath.BalancesAsync(providerId, earnings, history, clock.UtcNow, cancellationToken))
             .FirstOrDefault(b => b.Currency == currency)?.Available ?? 0m;
         if (amount <= 0 || decimal.Round(amount, 2) != amount || amount > available)
         {

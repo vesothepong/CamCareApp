@@ -20,7 +20,14 @@ public sealed record EarningLine(
     decimal Commission,
     decimal Earnings,
     string Currency,
-    DateTimeOffset PaidAt);
+    DateTimeOffset PaidAt)
+{
+    /// <summary>
+    /// When the job was completed, while the customer may still report a problem with it; null when they no longer can
+    /// (a report was already decided) or the job is not a completed one. The payout waits for the report time to pass.
+    /// </summary>
+    public DateTimeOffset? ReportableSince { get; init; }
+}
 
 /// <summary>Reads a provider's earnings lines from the ledger (provider account, provider_earning credits).</summary>
 public interface IEarningsSource

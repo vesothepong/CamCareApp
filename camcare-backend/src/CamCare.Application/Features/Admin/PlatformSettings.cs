@@ -61,7 +61,11 @@ public sealed record PlatformSettingsView(
     int FreeCancelHours,
     decimal LateCancelFeePercent,
     string PayoutSchedule,
-    SupportView Support);
+    SupportView Support)
+{
+    /// <summary>A completed job is paid out only after the time the customer has to report a problem.</summary>
+    public int PayoutHoldDays { get; } = (int)Domain.Bookings.Booking.ReportWindow.TotalDays;
+}
 
 public sealed record CommissionRequest(decimal? RatePercent, string? Note);
 
