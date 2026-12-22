@@ -721,16 +721,6 @@
         }
       }
     },
-    "By continuing you agree to CamCare's terms and privacy policy." : {
-      "localizations" : {
-        "km" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ដោយបន្ត អ្នកយល់ព្រមនឹងលក្ខខណ្ឌ និងគោលការណ៍ឯកជនភាពរបស់ CamCare។"
-          }
-        }
-      }
-    },
     "By creating an account you agree to CamCare's terms and privacy policy." : {
       "localizations" : {
         "km" : {
@@ -4612,6 +4602,216 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "សម្រាប់ការនិយាយមិនគួរសម ការព្រួយបារម្ភពីសុវត្ថិភាព ឬការសុំបង់ប្រាក់ក្រៅ CamCare"
+          }
+        }
+      }
+    },
+    "Help and support" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ជំនួយ និងការគាំទ្រ"
+          }
+        }
+      }
+    },
+    "Privacy policy" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "គោលការណ៍ឯកជនភាព"
+          }
+        }
+      }
+    },
+    "Terms of use" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "លក្ខខណ្ឌប្រើប្រាស់"
+          }
+        }
+      }
+    },
+    "Delete account" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "លុបគណនី"
+          }
+        }
+      }
+    },
+    "Removes your details for good. Past bookings and payments stay in CamCare's records without your name." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "លុបព័ត៌មានរបស់អ្នកជាអចិន្ត្រៃយ៍។ ការកក់ និងការទូទាត់ពីមុន នៅតែរក្សាក្នុងកំណត់ត្រា CamCare ដោយគ្មានឈ្មោះរបស់អ្នក។"
+          }
+        }
+      }
+    },
+    "Questions about a booking, a payment or your account? Message CamCare and a person will answer." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មានសំណួរអំពីការកក់ ការទូទាត់ ឬគណនីរបស់អ្នក? សូមផ្ញើសារមក CamCare ហើយបុគ្គលិកនឹងឆ្លើយតប។"
+          }
+        }
+      }
+    },
+    "Open %@" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បើក %@"
+          }
+        }
+      }
+    },
+    "Message @%@ on Telegram" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ផ្ញើសារទៅ @%@ តាម Telegram"
+          }
+        }
+      }
+    },
+    "Please don't send passwords or card numbers. CamCare will never ask for them." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "សូមកុំផ្ញើពាក្យសម្ងាត់ ឬលេខកាត។ CamCare មិនដែលសុំព័ត៌មានទាំងនេះទេ។"
+          }
+        }
+      }
+    },
+    "Support contacts are not set up yet." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ព័ត៌មានទំនាក់ទំនងជំនួយមិនទាន់បានកំណត់នៅឡើយ។"
+          }
+        }
+      }
+    },
+    "Last updated %@" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "កែប្រែចុងក្រោយ %@"
+          }
+        }
+      }
+    },
+    "Your name, phone, email, addresses and photos are removed, and you are signed out everywhere. This cannot be undone." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ឈ្មោះ ទូរស័ព្ទ អ៊ីមែល អាសយដ្ឋាន និងរូបថតរបស់អ្នកនឹងត្រូវលុប ហើយអ្នកនឹងចាកចេញពីគ្រប់ឧបករណ៍។ មិនអាចត្រឡប់វិញបានទេ។"
+          }
+        }
+      }
+    },
+    "Past bookings, payments and reviews stay in CamCare's records without your name, as the law and our books require. Your reviews show \"Former customer\"." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ការកក់ ការទូទាត់ និងការវាយតម្លៃពីមុន នៅតែរក្សាក្នុងកំណត់ត្រា CamCare ដោយគ្មានឈ្មោះរបស់អ្នក តាមតម្រូវការច្បាប់ និងបញ្ជីគណនេយ្យ។ ការវាយតម្លៃរបស់អ្នកនឹងបង្ហាញថា \"អតិថិជនពីមុន\"។"
+          }
+        }
+      }
+    },
+    "Before you can delete the account" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មុនពេលអ្នកអាចលុបគណនី"
+          }
+        }
+      }
+    },
+    "Your password" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ពាក្យសម្ងាត់របស់អ្នក"
+          }
+        }
+      }
+    },
+    "Delete my account" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "លុបគណនីរបស់ខ្ញុំ"
+          }
+        }
+      }
+    },
+    "Delete your CamCare account?" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "លុបគណនី CamCare របស់អ្នក?"
+          }
+        }
+      }
+    },
+    "This removes your details for good and signs you out on every device." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "វានឹងលុបព័ត៌មានរបស់អ្នកជាអចិន្ត្រៃយ៍ ហើយចាកចេញពីគ្រប់ឧបករណ៍។"
+          }
+        }
+      }
+    },
+    "By continuing you agree to CamCare's [terms](camcare-legal://terms) and [privacy policy](camcare-legal://privacy)." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ដោយបន្ត អ្នកយល់ព្រមនឹង[លក្ខខណ្ឌ](camcare-legal://terms) និង[គោលការណ៍ឯកជនភាព](camcare-legal://privacy)របស់ CamCare។"
+          }
+        }
+      }
+    },
+    "This account is suspended. If you think this is a mistake, contact CamCare support." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "គណនីនេះត្រូវបានផ្អាក។ បើអ្នកគិតថាមានកំហុស សូមទាក់ទងផ្នែកជំនួយ CamCare។"
+          }
+        }
+      }
+    },
+    "Your account was deleted. Thank you for using CamCare." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "គណនីរបស់អ្នកត្រូវបានលុប។ សូមអរគុណដែលបានប្រើ CamCare។"
           }
         }
       }

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The Profile tab: who is signed in, their name, the app's language, and signing out.
+/// The Profile tab: who is signed in, their name, the app's language, help and the policies, signing out, and deleting the account.
 struct ProfileView: View {
     @Environment(SessionStore.self) private var session
     @State private var editingName = false
@@ -71,6 +71,24 @@ struct ProfileView: View {
             }
 
             Section {
+                NavigationLink {
+                    HelpSupportView()
+                } label: {
+                    row(icon: "lifepreserver", title: "Help and support")
+                }
+                NavigationLink {
+                    LegalDocumentView(kind: .privacy)
+                } label: {
+                    row(icon: "hand.raised", title: "Privacy policy")
+                }
+                NavigationLink {
+                    LegalDocumentView(kind: .terms)
+                } label: {
+                    row(icon: "doc.text", title: "Terms of use")
+                }
+            }
+
+            Section {
                 LabeledContent {
                     Text(Self.version).font(Fonts.body).foregroundStyle(Palette.muted)
                 } label: {
@@ -94,6 +112,23 @@ struct ProfileView: View {
                     .frame(minHeight: 44)
                 }
                 .disabled(signingOut)
+            }
+
+            if case .signedIn = session.state {
+                Section {
+                    NavigationLink {
+                        DeleteAccountView()
+                    } label: {
+                        Label {
+                            Text("Delete account").font(Fonts.body).foregroundStyle(Palette.danger)
+                        } icon: {
+                            Image(systemName: "trash").foregroundStyle(Palette.danger)
+                        }
+                    }
+                } footer: {
+                    Text("Removes your details for good. Past bookings and payments stay in CamCare's records without your name.")
+                        .font(Fonts.caption)
+                }
             }
         }
         .scrollContentBackground(.hidden)

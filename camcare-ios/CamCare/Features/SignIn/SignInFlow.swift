@@ -37,8 +37,15 @@ struct WelcomeView: View {
     let onStart: () -> Void
     var onLookAround: (() -> Void)?
 
+    @Environment(SessionStore.self) private var session
+    @State private var legal: LegalDocument.Kind?
+
     var body: some View {
         VStack(spacing: 0) {
+            if let reason = session.endReason {
+                EndedBanner(reason: reason) { session.clearEndReason() }
+                    .padding([.horizontal, .top], Metrics.screenPadding)
+            }
             Spacer()
             VStack(spacing: 20) {
                 Text("C")
@@ -65,20 +72,63 @@ struct WelcomeView: View {
                         .buttonStyle(.secondary)
                         .accessibilityHint(Text("Browse services and providers without an account"))
                 }
-                Text("By continuing you agree to CamCare's terms and privacy policy.")
+                Text("By continuing you agree to CamCare's [terms](camcare-legal://terms) and [privacy policy](camcare-legal://privacy).")
                     .font(Fonts.caption)
                     .foregroundStyle(Palette.muted)
+                    .tint(Palette.primaryDark)
                     .multilineTextAlignment(.center)
+                    .environment(\.openURL, OpenURLAction { url in
+                        guard url.scheme == "camcare-legal", let kind = LegalDocument.Kind(rawValue: url.host() ?? "") else { return .systemAction }
+                        legal = kind
+                        return .handled
+                    })
             }
             .padding(Metrics.screenPadding)
         }
         .background(Palette.page)
+        .sheet(item: $legal) { kind in
+            NavigationStack {
+                LegalDocumentView(kind: kind)
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { legal = nil } } }
+            }
+        }
         #if DEBUG
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { DeveloperServerButton() }
         }
         #endif
     }
+}
+
+/// Why the person was just signed out: their account was suspended by CamCare, or they deleted it.
+private struct EndedBanner: View {
+    let reason: SessionStore.EndReason
+    let onClose: () -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: reason == .suspended ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                .foregroundStyle(reason == .suspended ? Palette.danger : Palette.success)
+                .accessibilityHidden(true)
+            Text(reason == .suspended
+                 ? "This account is suspended. If you think this is a mistake, contact CamCare support."
+                 : "Your account was deleted. Thank you for using CamCare.")
+                .font(Fonts.body).foregroundStyle(Palette.ink)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button(action: onClose) {
+                Image(systemName: "xmark").foregroundStyle(Palette.muted).frame(width: 44, height: 44)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Close")
+        }
+        .padding(.leading, 14)
+        .background(reason == .suspended ? Palette.dangerTint : Palette.surface, in: .rect(cornerRadius: Metrics.fieldRadius))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+extension LegalDocument.Kind: Identifiable {
+    var id: String { rawValue }
 }
 
 // MARK: - Sign in
