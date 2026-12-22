@@ -305,7 +305,7 @@ internal static class MarketplaceChecks
         var agreed = Life(Customer(customer)).DecideQuotationAsync(quoteReq.Id, v2.Versions[1].Id, QuotationDecision.Accept, ct).Result.Value!;
 
         // ---- Quotation cards in the booking chat (Phase 8.6) ----
-        var quoteChat = chats.Conversations.Single(c => c.BookingId == quoteReq.Id);
+        var quoteChat = chats.Conversations.Single(c => c.CustomerId == customer && c.ProviderId == provider);
         var chatViews = views.BuildAsync(chats.Messages.Where(x => x.ConversationId == quoteChat.Id).OrderBy(x => x.SentAt).ThenBy(x => x.Kind).ToList(), ct).Result;
         check("sending a quotation opened the booking chat and posted a card", () =>
             chatViews.Count(x => x.Kind == MessageKind.Quotation) == 2 && chatViews.First(x => x.Kind == MessageKind.Quotation).SenderId == provider);
@@ -315,6 +315,7 @@ internal static class MarketplaceChecks
             return cards[0].VersionNo == 1 && cards[0].Status == QuotationStatus.Superseded && cards[0].Total == 85m
                 && cards[1].VersionNo == 2 && cards[1].Status == QuotationStatus.Accepted && cards[1].Total == 75m;
         });
+        check("each card knows its own booking", () => chatViews.Where(x => x.Quotation is not null).All(x => x.Quotation!.BookingId == quoteReq.Id));
         check("the card text works as a notification", () =>
             chatViews.Where(x => x.Kind == MessageKind.Quotation).Select(x => x.Body).SequenceEqual(["Quotation: $85.00", "Revised quotation (version 2): $75.00"]));
         check("the customer's decisions appear as notes in their name", () =>
@@ -485,6 +486,9 @@ internal sealed class MemMarket : ICatalogRepository, IScheduleRepository, IBook
 
     public Task<IReadOnlyList<QuotationVersion>> FindVersionsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<QuotationVersion>>(Quotations.SelectMany(q => q.Versions).Where(v => ids.Contains(v.Id)).ToList());
+
+    public Task<IReadOnlyDictionary<Guid, Guid>> FindVersionBookingsAsync(IReadOnlyCollection<Guid> versionIds, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyDictionary<Guid, Guid>>(Quotations.SelectMany(q => q.Versions.Select(v => (v.Id, q.BookingId))).Where(x => versionIds.Contains(x.Id)).ToDictionary(x => x.Id, x => x.BookingId));
 
     // Commission: the category override, else 12%.
     public Task<decimal> GetRateAsync(Guid providerId, Guid categoryId, DateTimeOffset now, CancellationToken ct) =>

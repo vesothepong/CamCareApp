@@ -75,7 +75,7 @@ def iso(t): return t.isoformat()
 s, slots = call("GET", f"/api/v1/services/{clean['id']}/availability?date={d.isoformat()}")
 check(f"a full day has 17 one-hour start times ({d})", s == 200 and len(slots) == 17)
 
-book = {"serviceId": clean["id"], "addressLine": "[Street 1]", "addressDistrict": "Daun Penh", "problemDescription": "Two rooms"}
+book = {"serviceId": clean["id"], "addressLine": "[Street 1]", "addressDistrict": "Daun Penh", "problemDescription": "Two rooms", "latitude": 11.5563751, "longitude": 104.9282095}
 s, b = call("POST", "/api/v1/bookings", {**book, "preferredStart": iso(at(8, 15)), "preferredEnd": iso(at(9, 15))}, cust)
 check("a time off the 30-minute grid gets 409 booking.slot_unavailable", s == 409 and b.get("code") == "booking.slot_unavailable")
 s, bk = call("POST", "/api/v1/bookings", {**book, "preferredStart": iso(at(9)), "preferredEnd": iso(at(10))}, cust)
@@ -84,6 +84,7 @@ bid = bk["id"]
 
 s, v = call("GET", f"/api/v1/bookings/{bid}", token=prov)
 check("before accepting, the provider sees the district but not the street", s == 200 and v["addressLine"] is None and v["addressDistrict"] == "Daun Penh")
+check("the map pin is hidden with the street until the provider accepts", v["latitude"] is None and v["longitude"] is None)
 s, _ = call("GET", f"/api/v1/bookings/{bid}", token=stranger)
 check("a stranger gets 404 for someone else's booking", s == 404)
 s, _ = call("GET", f"/api/v1/bookings/{bid}")
@@ -96,6 +97,11 @@ check("accepting moves it to payment_pending at 25.00", s == 200 and v["status"]
 check("cleaning has no override, so commission is 12% = 3.00 and earnings 22.00", v["commissionAmount"] == 3 and v["providerEarnings"] == 22)
 s, v = call("GET", f"/api/v1/bookings/{bid}", token=cust)
 check("the customer does not see the commission", v["commissionAmount"] is None and v["addressLine"] == "[Street 1]")
+check("the booking keeps the exact place from the map", v["latitude"] == 11.556375 and v["longitude"] == 104.92821)
+s, b = call("POST", "/api/v1/bookings", {**book, "latitude": 37.785834, "longitude": -122.406417}, cust)
+check("a pin outside Phnom Penh is refused (422 booking.pin_outside)", s == 422 and b.get("code") == "booking.pin_outside")
+s, b = call("POST", "/api/v1/bookings", {**book, "longitude": None}, cust)
+check("half a pin is refused (422 booking.pin)", s == 422 and b.get("code") == "booking.pin")
 s, slots = call("GET", f"/api/v1/services/{clean['id']}/availability?date={d.isoformat()}")
 check("the held 09:00 time is gone; 08:30 and 09:30 overlap it too (17 - 3 = 14)", len(slots) == 14)
 s, b = call("POST", "/api/v1/bookings", {**book, "preferredStart": iso(at(9)), "preferredEnd": iso(at(10))}, cust2)
@@ -274,7 +280,10 @@ s, msgs = call("GET", f"/api/v1/conversations/{cid}/messages?limit=10", token=pr
 check("the provider sees the photo message with a fresh link", s == 200 and msgs[0]["kind"] == "photo" and "sig=" in msgs[0]["photoUrl"])
 
 s, enq = call("POST", f"/api/v1/providers/{P}/conversation", token=cust)
-check("a customer opens an enquiry with a verified provider", s == 200 and enq["bookingId"] is None)
+check("Message on the provider's page opens the same chat as the booking, with its history", s == 200 and enq["id"] == cid and enq["canWrite"] is True)
+s, page = call("GET", "/api/v1/conversations", token=cust)
+check("the customer sees this provider once in the chat list", s == 200 and page["total"] == 1)
+check("a quotation card names its booking", cards[0]["quotation"]["bookingId"] == qid)
 s, _ = call("POST", f"/api/v1/providers/{Q}/conversation", token=cust)
 check("no enquiry to an unverified provider (404)", s == 404)
 s, _ = call("POST", f"/api/v1/providers/{P}/conversation", token=prov)

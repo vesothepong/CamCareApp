@@ -22,7 +22,7 @@ internal static class ChatChecks
         ChatHandler Chat(ICurrentUser u) => new(u, chats, m, m, pushed, attachments, files, views, m, chatAlerts, clock);
 
         // ---- Domain ----
-        var sample = Conversation.Enquiry(customer, provider, clock.UtcNow);
+        var sample = Conversation.Between(customer, provider, clock.UtcNow);
         check("a message is trimmed", () => sample.Write(customer, "  Hello  ", clock.UtcNow).Body == "Hello");
         check("an empty message is refused", () => Throws(() => sample.Write(customer, "   ", clock.UtcNow), "chat.body"));
         check("a message over 2000 characters is refused", () => Throws(() => sample.Write(customer, new string('a', 2001), clock.UtcNow), "chat.body"));
@@ -32,11 +32,14 @@ internal static class ChatChecks
         // ---- Booking chat ----
         var opened = Chat(Customer(customer)).OpenForBookingAsync(paidBooking, ct).Result.Value!;
         check("the customer opens the booking chat", () => opened.BookingId == paidBooking && opened.CustomerId == customer && opened.ProviderId == provider && opened.CanWrite);
+        var earlier = Chat(Customer(customer)).GetMessagesAsync(opened.Id, null, 100, ct).Result.Value!.Count;
+        check("it is the chat they already had: the quotation cards of an earlier booking are in it", () => earlier == 4 && chats.Conversations.Count == chatsBefore);
         check("the provider opening it gets the same chat, not a second one", () =>
-            Chat(Provider(provider)).OpenForBookingAsync(paidBooking, ct).Result.Value!.Id == opened.Id && chats.Conversations.Count == chatsBefore + 1);
+            Chat(Provider(provider)).OpenForBookingAsync(paidBooking, ct).Result.Value!.Id == opened.Id && chats.Conversations.Count == chatsBefore);
         check("a stranger cannot open someone else's booking chat (404)", () =>
             Chat(Customer(stranger)).OpenForBookingAsync(paidBooking, ct).Result.Failure?.Kind == ErrorKind.NotFound);
 
+        clock.Advance(TimeSpan.FromMinutes(1));
         var hello = Chat(Customer(customer)).SendAsync(opened.Id, "Hello, is 9:00 still fine?", ct).Result.Value!;
         check("the customer sends a message", () => hello.SenderId == customer && hello.Kind == MessageKind.Text && hello.ReadAt is null);
         check("it is pushed live to both people's apps", () =>
@@ -46,17 +49,18 @@ internal static class ChatChecks
         check("a stranger cannot read the chat (404)", () =>
             Chat(Customer(stranger)).GetMessagesAsync(opened.Id, null, 30, ct).Result.Failure?.Kind == ErrorKind.NotFound);
 
-        check("the provider's chat list shows one unread message with the customer's name", () =>
+        check("the provider's chat list shows the unread messages (the message and two earlier notes) and their newest booking", () =>
         {
             var row = Chat(Provider(provider)).ListAsync(1, 20, ct).Result.Value!.Items.Single(i => i.Id == opened.Id);
-            return row.Unread == 1 && row.LastMessage == "Hello, is 9:00 still fine?" && row.BookingCode == m.Bookings.Single(b => b.Id == paidBooking).Code;
+            return row.Unread == 3 && row.LastMessage == "Hello, is 9:00 still fine?"
+                && row.BookingCode == m.Bookings.Where(b => b.CustomerId == customer && b.ProviderId == provider).Reverse().MaxBy(b => b.CreatedAt)!.Code;
         });
-        check("the sender has nothing unread", () => Chat(Customer(customer)).ListAsync(1, 20, ct).Result.Value!.Items.Single(i => i.Id == opened.Id).Unread == 0);
+        check("the sender's own message is not unread for them", () => Chat(Customer(customer)).ListAsync(1, 20, ct).Result.Value!.Items.Single(i => i.Id == opened.Id).Unread == 2); // the two quotation cards
 
         clock.Advance(TimeSpan.FromMinutes(1));
         var receipt = Chat(Provider(provider)).MarkReadAsync(opened.Id, ct).Result.Value!;
-        check("the provider reads it: one message marked, read receipt pushed to the customer only", () =>
-            receipt.MessageIds.SequenceEqual([hello.Id]) && pushed.Receipts.Count == 1 && pushed.Receipts[0].User == customer);
+        check("the provider reads it: the new message is marked, read receipt pushed to the customer only", () =>
+            receipt.MessageIds.Contains(hello.Id) && receipt.MessageIds.Count == 3 && pushed.Receipts.Count == 1 && pushed.Receipts[0].User == customer);
         check("reading again changes nothing and pushes nothing", () =>
             Chat(Provider(provider)).MarkReadAsync(opened.Id, ct).Result.Value!.MessageIds.Count == 0 && pushed.Receipts.Count == 1);
         check("the provider now has nothing unread", () => Chat(Provider(provider)).ListAsync(1, 20, ct).Result.Value!.Items.Single(i => i.Id == opened.Id).Unread == 0);
@@ -65,10 +69,10 @@ internal static class ChatChecks
         check("messages come newest first", () =>
         {
             var list = Chat(Customer(customer)).GetMessagesAsync(opened.Id, null, 30, ct).Result.Value!;
-            return list.Count == 2 && list[0].Id == reply.Id && list[1].Id == hello.Id && list[1].ReadAt is not null;
+            return list.Count == earlier + 2 && list[0].Id == reply.Id && list[1].Id == hello.Id && list[1].ReadAt is not null;
         });
         check("older messages are fetched with 'before'", () =>
-            Chat(Customer(customer)).GetMessagesAsync(opened.Id, reply.SentAt, 30, ct).Result.Value!.Single().Id == hello.Id);
+            Chat(Customer(customer)).GetMessagesAsync(opened.Id, reply.SentAt, 30, ct).Result.Value![0].Id == hello.Id);
         check("asking for more than 100 messages at once is refused", () =>
             Chat(Customer(customer)).GetMessagesAsync(opened.Id, null, 101, ct).Result.Failure?.Kind == ErrorKind.Validation);
 
@@ -98,27 +102,36 @@ internal static class ChatChecks
             Refused(() => Chat(Customer(customer)).SendPhotoAsync(opened.Id, TestImages.JpegWithGps(1), new string('a', 501), ct).GetAwaiter().GetResult(), "chat.caption")
             && files.Files.Count == 1);
 
-        // ---- A booking that ended without a job ----
+        // ---- One chat per pair ----
         var ended = Chat(Customer(customer)).OpenForBookingAsync(endedBooking, ct).Result.Value!;
-        check("the chat of an expired booking can be read but not written", () =>
-            !ended.CanWrite && Chat(Customer(customer)).SendAsync(ended.Id, "Hello?", ct).Result.Failure?.Code == "chat.closed"
-            && Chat(Customer(customer)).SendPhotoAsync(ended.Id, TestImages.JpegWithGps(1), null, ct).Result.Failure?.Code == "chat.closed");
-
-        // ---- Enquiry before booking ----
+        check("a booking that expired opens the same chat, with its history, and it stays open", () => ended.Id == opened.Id && ended.BookingId == endedBooking && ended.CanWrite);
         check("a provider cannot start an enquiry", () =>
             Chat(Provider(provider)).OpenEnquiryAsync(provider, ct).Result.Failure?.Code == "chat.customer_only");
         check("an enquiry to an unverified provider is refused (404)", () =>
             Chat(Customer(customer)).OpenEnquiryAsync(unverifiedProvider, ct).Result.Failure?.Kind == ErrorKind.NotFound);
         var enquiry = Chat(Customer(customer)).OpenEnquiryAsync(provider, ct).Result.Value!;
-        check("a customer opens an enquiry with a verified provider", () => enquiry.BookingId is null && enquiry.CanWrite && enquiry.Id != opened.Id);
-        check("opening it again gives the same enquiry", () => Chat(Customer(customer)).OpenEnquiryAsync(provider, ct).Result.Value!.Id == enquiry.Id);
+        check("Message on the provider's page opens that same chat too", () => enquiry.Id == opened.Id && enquiry.CanWrite);
         clock.Advance(TimeSpan.FromMinutes(1));
         Chat(Customer(customer)).SendAsync(enquiry.Id, "Do you also clean windows?", ct).Wait();
-        check("the customer's list has the enquiry first (newest activity), then the booking chats", () =>
+        check("the customer's list has this provider once, first (newest activity)", () =>
         {
             var page = Chat(Customer(customer)).ListAsync(1, 20, ct).Result.Value!;
-            return page.Total == chatsBefore + 3 && page.Items[0].Id == enquiry.Id && page.Items[0].OtherPartyName == "Sokha Cool Air";
+            return page.Total == 1 && page.Items[0].Id == opened.Id && page.Items[0].OtherPartyName == "Sokha Cool Air" && page.Items[0].LastMessage == "Do you also clean windows?";
         });
+
+        var first = Chat(Customer(stranger)).OpenEnquiryAsync(provider, ct).Result.Value!;
+        check("another customer gets their own chat, with no booking yet", () => first.Id != opened.Id && first.BookingId is null && first.CanWrite);
+
+        // ---- When a chat closes ----
+        check("a chat is open while the provider is verified or a booking is going on, and closed once someone left", () =>
+            new ChatStanding(null, false, true, false).CanWrite && new ChatStanding(paidBooking, true, false, false).CanWrite
+            && !new ChatStanding(paidBooking, false, false, false).CanWrite && !new ChatStanding(paidBooking, true, true, true).CanWrite);
+        chats.Left.Add(customer);
+        check("after an account was deleted the chat can be read but not written", () =>
+            Chat(Provider(provider)).SendAsync(opened.Id, "Hello?", ct).Result.Failure?.Code == "chat.closed"
+            && Chat(Provider(provider)).SendPhotoAsync(opened.Id, TestImages.JpegWithGps(1), null, ct).Result.Failure?.Code == "chat.closed"
+            && Chat(Provider(provider)).GetMessagesAsync(opened.Id, null, 30, ct).Result.IsSuccess);
+        chats.Left.Clear();
     }
 
     private static bool Refused(Func<object> action, string code)
@@ -162,17 +175,24 @@ internal sealed class MemChats(MemMarket market) : IChatRepository
 
     public Task<Conversation?> FindAsync(Guid id, CancellationToken cancellationToken) => Task.FromResult(Conversations.FirstOrDefault(c => c.Id == id));
 
-    public Task<Conversation?> FindForBookingAsync(Guid bookingId, CancellationToken cancellationToken) =>
-        Task.FromResult(Conversations.FirstOrDefault(c => c.BookingId == bookingId));
+    public Task<Conversation?> FindBetweenAsync(Guid customerId, Guid providerId, CancellationToken cancellationToken) =>
+        Task.FromResult(Conversations.FirstOrDefault(c => c.CustomerId == customerId && c.ProviderId == providerId));
 
-    public Task<Conversation?> FindEnquiryAsync(Guid customerId, Guid providerId, CancellationToken cancellationToken) =>
-        Task.FromResult(Conversations.FirstOrDefault(c => c.BookingId == null && c.CustomerId == customerId && c.ProviderId == providerId));
+    public HashSet<Guid> Left { get; } = [];
+
+    private IEnumerable<CamCare.Domain.Bookings.Booking> Together(Guid customerId, Guid providerId) =>
+        market.Bookings.Where(b => b.CustomerId == customerId && b.ProviderId == providerId).Reverse().OrderByDescending(b => b.CreatedAt);
+
+    public async Task<ChatStanding> GetStandingAsync(Guid customerId, Guid providerId, CancellationToken cancellationToken) => new(
+        Together(customerId, providerId).FirstOrDefault()?.Id,
+        Together(customerId, providerId).Any(b => Conversation.BookingAllowsChat(b.Status)),
+        await market.GetStatusAsync(providerId, cancellationToken) == ProviderStatus.Verified,
+        Left.Contains(customerId) || Left.Contains(providerId));
 
     public Task AddAsync(Conversation conversation, CancellationToken cancellationToken)
     {
-        // Like the unique booking_id column and the one-enquiry-per-pair index.
-        if (Conversations.Any(c => (conversation.BookingId is not null && c.BookingId == conversation.BookingId)
-            || (conversation.BookingId is null && c.BookingId is null && c.CustomerId == conversation.CustomerId && c.ProviderId == conversation.ProviderId)))
+        // Like conversations_pair_uq.
+        if (Conversations.Any(c => c.CustomerId == conversation.CustomerId && c.ProviderId == conversation.ProviderId))
         {
             throw new DataConflictException("data.duplicate", "That record already exists.");
         }
@@ -211,7 +231,7 @@ internal sealed class MemChats(MemMarket market) : IChatRepository
             var other = c.CustomerId == userId
                 ? market.Providers.All.FirstOrDefault(p => p.Id == c.ProviderId)?.BusinessName
                 : "Customer";
-            return new ConversationSummary(c.Id, c.BookingId, market.Bookings.FirstOrDefault(b => b.Id == c.BookingId)?.Code,
+            return new ConversationSummary(c.Id, Together(c.CustomerId, c.ProviderId).FirstOrDefault()?.Id, Together(c.CustomerId, c.ProviderId).FirstOrDefault()?.Code,
                 c.CustomerId, c.ProviderId, other ?? "CamCare user", last?.Body, last?.SentAt,
                 Messages.Count(x => x.ConversationId == c.Id && x.SenderId != userId && x.ReadAt == null), c.CreatedAt);
         })

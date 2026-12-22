@@ -75,6 +75,9 @@ var tomorrowTen = new TimeRange(now.AddDays(1).AddHours(1), now.AddDays(1).AddHo
 Check("a new booking starts as requested", () => NewBooking().Status == BookingStatus.Requested);
 Check("a user cannot book themselves", () => Throws(() => Booking.Request(provider, provider, service, BookingType.QuoteBased, "USD", "x", "y", null, null, null, now), "booking.self"));
 Check("a booking needs an address", () => Throws(() => Booking.Request(customer, provider, service, BookingType.QuoteBased, "USD", " ", "y", null, null, null, now), "booking.address"));
+Check("a map pin is kept to 6 decimals", () => Booking.Request(customer, provider, service, BookingType.QuoteBased, "USD", "x", "y", null, null, null, now, new MapPin(11.55637512m, 104.92820951m)) is { Latitude: 11.556375m, Longitude: 104.928210m });
+Check("a booking works without a map pin", () => NewBooking() is { Latitude: null, Longitude: null });
+Check("a map pin outside Phnom Penh is refused", () => Throws(() => _ = new MapPin(37.785834m, -122.406417m), "booking.pin_outside"));
 Check("a fixed-price booking needs a time", () => Throws(() => Booking.Request(customer, provider, service, BookingType.FixedPrice, "USD", "x", "y", null, null, null, now), "booking.slot_required"));
 Check("requested to paid is illegal", () => Throws(() => NewBooking().MoveTo(BookingStatus.Paid, now), "booking.illegal_transition"));
 Check("the full quote-based path works", () =>
