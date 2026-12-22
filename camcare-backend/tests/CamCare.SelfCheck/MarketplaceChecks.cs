@@ -506,7 +506,13 @@ internal sealed class MemMarket : ICatalogRepository, IScheduleRepository, IBook
     public Task<ProviderStatus?> GetStatusAsync(Guid providerId, CancellationToken ct) =>
         Task.FromResult(Providers.All.FirstOrDefault(p => p.Id == providerId)?.Status);
 
-    public Task RecordAsync(Guid? actorId, string action, string entityType, Guid? entityId, CancellationToken ct) => Task.CompletedTask;
+    public List<(Guid? ActorId, string Action, Guid? EntityId)> AuditEntries { get; } = [];
+
+    public Task RecordAsync(Guid? actorId, string action, string entityType, Guid? entityId, CancellationToken ct)
+    {
+        AuditEntries.Add((actorId, action, entityId));
+        return Task.CompletedTask;
+    }
     /// <summary>Like Npgsql: a timestamptz value with a non-zero offset is refused when saved.</summary>
     private readonly Dictionary<Guid, BookingStatus> _savedStatus = [];
     private HashSet<Guid> _savedPaidBookings = [];

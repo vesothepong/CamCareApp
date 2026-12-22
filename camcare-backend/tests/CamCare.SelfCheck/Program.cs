@@ -255,6 +255,7 @@ MoneyChecks.Run(Check, Throws, now);
 AlertChecks.Run(Check, Throws, now);
 AlertClientChecks.RunClient(Check);
 TrustChecks.Run(Check, now);
+AccountChecks.Run(Check, now);
 
 Console.WriteLine();
 Console.WriteLine($"{passed} passed, {failed} failed");

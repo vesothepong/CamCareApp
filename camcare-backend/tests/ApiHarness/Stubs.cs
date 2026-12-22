@@ -114,10 +114,19 @@ namespace CamCare.Infrastructure
             var payments = new MemPayments(market);
             services.AddSingleton<IPaymentRepository>(payments);
             services.AddSingleton<CamCare.Application.Features.Marketplace.IEarningsSource>(new MemEarnings(market, payments));
-            services.AddSingleton<CamCare.Application.Features.MoneySafety.IMoneyStore>(new MemMoneyStore(market, payments, users));
+
             var reviews = new MemReviews(market, users);
             services.AddSingleton<CamCare.Application.Features.Reviews.IReviewStore>(reviews);
-            services.AddSingleton<CamCare.Application.Features.Trust.ITrustStore>(new MemTrustStore(market, users, reviews));
+            var money = new MemMoneyStore(market, payments, users);
+            var trust = new MemTrustStore(market, users, reviews);
+            services.AddSingleton<CamCare.Application.Features.Trust.ITrustStore>(trust);
+            services.AddSingleton<CamCare.Application.Features.MoneySafety.IMoneyStore>(money);
+
+            // Step 3: deleting accounts, settings, exports and the Help contacts.
+            services.AddSingleton<CamCare.Application.Features.Accounts.IAccountDeletionStore>(new MemAccountDeletionStore(market, users, money, trust));
+            services.AddSingleton<CamCare.Application.Features.Admin.ISettingsStore>(new MemSettingsStore(users));
+            services.AddSingleton<CamCare.Application.Features.Admin.IExportQueries>(new MemExportQueries());
+            services.AddSingleton(CamCare.Application.Features.Admin.SupportSettings.From("CamCareSupport", "help@camcare.example", "Every day, 8:00 to 20:00"));
             services.AddSingleton<CamCare.Application.Features.Admin.IAdminQueries>(new MemAdminQueries(market, users));
             services.AddSingleton<CamCare.Infrastructure.Payments.SimulatedKhqrGateway>();
             services.AddSingleton<IKhqrGateway>(sp => sp.GetRequiredService<CamCare.Infrastructure.Payments.SimulatedKhqrGateway>());
@@ -414,7 +423,8 @@ namespace CamCare.Infrastructure
             {
                 var booking = market.Bookings.First(b => b.Id == r.Review.BookingId);
                 var service = market.Services.FirstOrDefault(s => s.Id == booking.ServiceId);
-                var name = users.All.FirstOrDefault(u => u.Id == r.Review.CustomerId)?.DisplayName;
+                var author = users.All.FirstOrDefault(u => u.Id == r.Review.CustomerId);
+                var name = author?.Status == UserStatus.Deleted ? null : author?.DisplayName;
                 return new CamCare.Application.Features.Reviews.ReviewRecord(r.Id, name, r.Review.Rating, r.Review.Comment, service?.TitleEn, service?.TitleKm, r.Review.CreatedAt);
             }).ToList();
             return Task.FromResult<(IReadOnlyList<CamCare.Application.Features.Reviews.ReviewRecord>, int)>((items, mine.Count));
