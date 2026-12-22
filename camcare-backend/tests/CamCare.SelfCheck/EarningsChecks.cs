@@ -56,6 +56,20 @@ internal static class EarningsChecks
         check("earnings: a customer cannot see the page", () =>
             Handler(new TestUser(provider, [Roles.Customer])).HandleAsync(null, "en", CancellationToken.None).GetAwaiter().GetResult().Failure?.Code == "auth.provider_required");
 
+        // ---- The monthly statement ----
+        string Csv(string? month, string language) =>
+            System.Text.Encoding.UTF8.GetString(Handler().StatementAsync(month, language, CancellationToken.None).GetAwaiter().GetResult().Value!.Content);
+        var statement = Csv(null, "en").TrimStart('\uFEFF').Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+        check("statement: one row per paid job of the month, oldest first, dated in Cambodia time", () =>
+            statement.Length == 1 + view.Items.Count && statement[0].StartsWith("Paid on,Booking,Service", StringComparison.Ordinal) && statement[1].StartsWith("2026-12-01,", StringComparison.Ordinal));
+        check("statement: the amounts are the page's", () => statement[1].EndsWith(",Earned,USD,62.00,2.00,60.00", StringComparison.Ordinal));
+        check("statement: in Khmer when asked", () => Csv(null, "km").Contains("ប្រាក់ចំណូលរបស់អ្នក", StringComparison.Ordinal));
+        check("statement: the file is named after the month", () =>
+            Handler().StatementAsync("2026-11", "en", CancellationToken.None).GetAwaiter().GetResult().Value!.FileName == "camcare-earnings-2026-11.csv");
+        check("statement: a future month and a customer are refused", () =>
+            Handler().StatementAsync("2027-01", "en", CancellationToken.None).GetAwaiter().GetResult().Failure?.Code == "earnings.month"
+            && Handler(new TestUser(provider, [Roles.Customer])).StatementAsync(null, "en", CancellationToken.None).GetAwaiter().GetResult().Failure?.Code == "auth.provider_required");
+
         var empty = new EarningsHandler(new TestUser(Guid.NewGuid(), [Roles.Provider]), new ListSource([]), new NoLabels(), new StillClock(now))
             .HandleAsync(null, "en", CancellationToken.None).GetAwaiter().GetResult().Value!;
         check("earnings: a new provider sees six empty USD months", () => empty.Balances.Count == 0 && empty.Months.Count == 6 && empty.Months.All(m => m.Currency == "USD" && m.Jobs == 0));

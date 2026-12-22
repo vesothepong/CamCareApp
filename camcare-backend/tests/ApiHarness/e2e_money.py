@@ -253,5 +253,32 @@ check("the provider sees $69.60 paid out, $0 available, and the payout in their 
       round(usd["paidOut"], 2) == 69.6 and usd["available"] == 0 and po["history"][0]["reference"] == "ABA 20261221-01")
 s, _ = call("PUT", "/api/v1/provider/payout-account", {"type": "wallet", "bankName": "Wing", "accountName": "Money Test", "accountNumber": "012345678"}, prov)
 check("the provider can change to a Wing wallet", s == 200)
+check("the next payout date is a Monday, today or within a week", datetime.fromisoformat(po["nextPayoutOn"]).weekday() == 0)
+
+# ---------- 9. Refunded after CamCare already paid it out ----------
+b7, p7, start7 = book_paid()
+advance_to(start7)
+for step, who in (("start", prov), ("done", prov), ("confirm", cust)):
+    call("POST", f"/api/v1/bookings/{b7}/{step}", token=who)
+call("POST", "/api/v1/admin/payouts", {"providerId": pid, "amount": 35.2, "currency": "USD", "reference": "ABA 20261221-02"}, admin)
+call("POST", f"/api/v1/bookings/{b7}/report", {"reason": "The oven was never cleaned, only the outside."}, cust)
+d7 = next(d for d in admin_queue()["disputes"] if d["bookingId"] == b7)
+s, q = call("POST", f"/api/v1/admin/disputes/{d7['id']}/decision", {"decision": "refund", "note": "Not done."}, admin)
+usd = next(x for x in call("GET", "/api/v1/provider/payouts", token=prov)[1]["balances"] if x["currency"] == "USD")
+check("refunded after the payout: $0 available and $35.20 to come off the next earnings", s == 200 and usd["available"] == 0 and round(usd["owed"], 2) == 35.2)
+check("and the provider is not in the payouts to make", not any(p["providerId"] == pid for p in q["payouts"]))
+
+# ---------- 10. The monthly statement ----------
+def statement(token, query=""):
+    req = urllib.request.Request(BASE + "/api/v1/provider/earnings/statement.csv" + query, headers={"Authorization": "Bearer " + token})
+    try:
+        with urllib.request.urlopen(req) as r: return r.status, r.headers.get("Content-Type", ""), r.headers.get("Content-Disposition", ""), r.read().decode("utf-8-sig")
+    except urllib.error.HTTPError as e: return e.code, "", "", ""
+
+month = call("GET", "/api/v1/provider/earnings", token=prov)[1]
+s, ctype, disp, text = statement(prov, f"?month={month['month']}")
+check("the statement is a CSV named after the month, one row per paid job on the page", s == 200 and ctype.startswith("text/csv")
+      and f"camcare-earnings-{month['month']}.csv" in disp and len(text.strip().split("\r\n")) == 1 + len(month["items"]))
+check("a future month is refused (422), a customer too (403)", statement(prov, "?month=2099-01")[0] == 422 and statement(cust)[0] == 403)
 
 print(f"\n{sum(results)} passed, {len(results) - sum(results)} failed")

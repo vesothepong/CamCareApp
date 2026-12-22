@@ -128,6 +128,14 @@ internal static class MoneyChecks
         check("a completed booking counts as earned", () => EarningsHandler.StateOf(Line(BookingStatus.Completed, 44m)) == EarningState.Earned);
         check("a disputed booking is under review", () => EarningsHandler.StateOf(Line(BookingStatus.Disputed, 44m)) == EarningState.UnderReview);
         check("an account number shows only its last 4 digits", () => ProviderPayoutHandler.Mask("000123456789") == "•••• 6789");
+
+        // ---- Payout days and money paid out too early ----
+        DateOnly Next(int day, int hourUtc) => ProviderPayoutHandler.NextPayoutDay(new DateTimeOffset(2026, 12, day, hourUtc, 0, 0, TimeSpan.Zero));
+        check("the next payout is the coming Monday", () => Next(22, 5) == new DateOnly(2026, 12, 28));
+        check("on a Monday the payout is today", () => Next(28, 5) == new DateOnly(2026, 12, 28));
+        check("Sunday 18:00 UTC is already Monday in Phnom Penh", () => Next(27, 18) == new DateOnly(2026, 12, 28));
+        check("Monday 17:00 UTC is already Tuesday there, so the next Monday", () => Next(28, 17) == new DateOnly(2027, 1, 4));
+        check("paid out more than earned shows as owed, never as available", () => new PayoutBalance("USD", 10m, 35.2m, 0m).Owed == 25.2m && new PayoutBalance("USD", 40m, 10m, 30m).Owed == 0m);
     }
 }
 
