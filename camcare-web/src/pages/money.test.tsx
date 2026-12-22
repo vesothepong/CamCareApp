@@ -34,7 +34,7 @@ async function renderApp(path: string, routes: Parameters<typeof fakeApi>[0], ro
 const body = (init: RequestInit) => JSON.parse(String(init.body))
 
 describe('provider payouts', () => {
-  const noAccount: ProviderPayouts = { account: null, balances: [{ currency: 'USD', earned: 69.6, paidOut: 0, available: 69.6, owed: 0 }], history: [], schedule: 'Every Monday', nextPayoutOn: '2026-12-28' }
+  const noAccount: ProviderPayouts = { account: null, balances: [{ currency: 'USD', earned: 69.6, paidOut: 0, available: 69.6, clearing: 0, owed: 0 }], history: [], schedule: 'Every Monday', nextPayoutOn: '2026-12-28' }
 
   it('shows what is ready to pay out, asks for an account, and saves it with only the last digits coming back', async () => {
     const user = userEvent.setup()
@@ -64,12 +64,22 @@ describe('provider payouts', () => {
     expect(within(section).getByText('ABA •••• 3456')).toBeInTheDocument()
   })
 
+  it('shows money still held for the 7 days apart from what is ready', async () => {
+    await renderApp('/provider/earnings', {
+      'GET /api/v1/provider/earnings': () => ({ status: 200, body: emptyEarnings }),
+      'GET /api/v1/provider/payouts': () => ({ status: 200, body: { ...noAccount, balances: [{ currency: 'USD', earned: 85.2, paidOut: 10, available: 40, clearing: 35.2, owed: 0 }] } }),
+    })
+    const section = await screen.findByRole('region', { name: 'Payouts' })
+    expect(within(section).getByText('$40.00')).toBeInTheDocument()
+    expect(within(section).getByText(/^\$35\.20 more from jobs finished in the last 7 days/)).toBeInTheDocument()
+  })
+
   it('explains money paid out before a refund, and opens the older payouts', async () => {
     const user = userEvent.setup()
     const history = Array.from({ length: 8 }, (_, i) => ({ id: `p${i}`, amount: 10 + i, currency: 'USD', reference: `ABA ${i}`, paidAt: `2026-1${i < 4 ? 2 : 1}-0${(i % 4) + 1}T03:00:00Z` }))
     await renderApp('/provider/earnings', {
       'GET /api/v1/provider/earnings': () => ({ status: 200, body: emptyEarnings }),
-      'GET /api/v1/provider/payouts': () => ({ status: 200, body: { ...noAccount, balances: [{ currency: 'USD', earned: 69.6, paidOut: 104.8, available: 0, owed: 35.2 }], history } }),
+      'GET /api/v1/provider/payouts': () => ({ status: 200, body: { ...noAccount, balances: [{ currency: 'USD', earned: 69.6, paidOut: 104.8, available: 0, clearing: 0, owed: 35.2 }], history } }),
     })
     const section = await screen.findByRole('region', { name: 'Payouts' })
     expect(within(section).getByText(/has paid you \$35\.20 more than you have earned/)).toBeInTheDocument()
@@ -149,7 +159,7 @@ describe('admin refunds and payouts', () => {
   const queue: AdminMoney = {
     refunds: [{ id: 'r1', bookingId: 'b1', bookingCode: 'CC-1001', customerName: 'Srey Pov', customerPhone: '+85512800200', customerEmail: null, amount: 32, currency: 'USD', reason: 'Cancelled by the customer', paymentReference: 'demo-0001', createdAt: '2026-12-20T05:00:00Z' }],
     disputes: [{ id: 'd1', bookingId: 'b4', bookingCode: 'CC-1004', serviceTitle: 'Deep clean', customerName: 'Srey Pov', providerName: 'Sparkle Cleaners', total: 40, currency: 'USD', reason: 'The kitchen is not done.', providerResponse: null, createdAt: '2026-12-20T05:00:00Z' }],
-    payouts: [{ providerId: 'p1', businessName: 'Sparkle Cleaners', phone: '+85512800100', lastPaidAt: null, balances: [{ currency: 'USD', earned: 69.6, paidOut: 0, available: 69.6, owed: 0 }],
+    payouts: [{ providerId: 'p1', businessName: 'Sparkle Cleaners', phone: '+85512800100', lastPaidAt: null, balances: [{ currency: 'USD', earned: 69.6, paidOut: 0, available: 69.6, clearing: 0, owed: 0 }],
       account: { id: 'a1', type: 'bank', bankName: 'ABA', accountName: 'Sparkle Cleaners', accountNumber: '000123456', updatedAt: '2026-12-20T00:00:00Z' } }],
   }
   const admin = (routes: Parameters<typeof fakeApi>[0]) => renderApp('/admin/money', { 'GET /api/v1/admin/money': () => ({ status: 200, body: queue }), ...routes }, ['admin'], { email: 'admin@camcare.local', mfaEnabled: true })

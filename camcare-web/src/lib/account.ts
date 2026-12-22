@@ -33,6 +33,7 @@ export type PlatformSettings = {
   freeCancelHours: number
   lateCancelFeePercent: number
   payoutSchedule: string
+  payoutHoldDays: number
   support: Support
 }
 

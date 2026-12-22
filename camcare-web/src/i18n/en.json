@@ -539,7 +539,7 @@
     "how1": "The customer pays the full price to CamCare by KHQR before you start.",
     "how2": "The money stays on hold while you do the job.",
     "how3": "When the customer confirms (or 48 hours after you mark it done), it counts as earned, minus CamCare's fee.",
-    "how4": "Every Monday, CamCare sends what you earned to your bank or wallet account.",
+    "how4": "The money is held for 7 more days, the time the customer has to report a problem. Then CamCare sends it to your bank or wallet on the next Monday.",
     "statement": "Download statement",
     "statementHelp": "This month's jobs as a CSV file for Excel or Google Sheets."
   },
@@ -819,7 +819,8 @@
     "next": "Next payout: Monday, {{day}}",
     "owed": "CamCare has paid you {{amount}} more than you have earned so far, because a job was refunded or is under review. You don't need to send anything back: any refunded amount comes off your next earnings.",
     "showAll": "Show all {{count}} payouts",
-    "showFewer": "Show fewer"
+    "showFewer": "Show fewer",
+    "clearing": "{{amount}} more from jobs finished in the last 7 days. It is held while the customer can still report a problem, then it is ready to pay out."
   },
   "money": {
     "title": "Money for this booking",
@@ -858,7 +859,7 @@
     "disputesHelp": "Read both sides, then choose. The money stays on hold until you decide.",
     "payouts": "Payouts this week ({{count}})",
     "noPayouts": "No provider is owed money right now.",
-    "payoutsHelp": "Pay every Monday: what each provider earned on finished jobs, minus what was already paid.",
+    "payoutsHelp": "Pay every Monday: what each provider earned on jobs finished more than 7 days ago, minus what was already paid.",
     "owedSince": "Owed since {{day}}",
     "paidWith": "Customer paid with {{reference}}",
     "refundReference": "Refund transfer reference",
@@ -1122,7 +1123,7 @@
     "rules": "Cancellation and payouts",
     "freeCancel": "Customers can cancel for free until {{hours}} hours before the start.",
     "lateFee": "After that the provider keeps {{percent}}% of a paid booking.",
-    "payoutDay": "CamCare pays providers every Monday.",
+    "payoutDay": "CamCare pays providers every Monday. Earnings are held for {{days}} days after the job, while the customer can still report a problem.",
     "rulesNote": "These rules are part of the terms people agreed to, so they change with a new version of the terms, not here.",
     "support": "Help contacts",
     "supportMissing": "Not set. Add SUPPORT_TELEGRAM and SUPPORT_EMAIL to the server's .env file and restart it.",
@@ -1132,7 +1133,7 @@
     "title": "CSV exports",
     "description": "Files for the bank and the books. They open in Excel or Google Sheets.",
     "payoutsDue": "Payouts due",
-    "payoutsDueHelp": "Every provider CamCare owes now, with their bank or wallet, full account number and the amount to send.",
+    "payoutsDueHelp": "Every provider CamCare has to pay now, with their bank or wallet, full account number and the amount to send.",
     "payouts": "Payouts made",
     "payoutsHelp": "Each payout recorded in the chosen days, with its transfer reference and who recorded it.",
     "bookings": "Completed bookings",

@@ -43,8 +43,8 @@ export type BookingMoney = {
 }
 
 export type PayoutAccount = { type: PayoutAccountType; bankName: string; accountName: string; accountNumberMasked: string; updatedAt: string }
-/** `owed`: paid out beyond what is earned now, because a job was refunded or reported afterwards. The next earnings cover it. */
-export type PayoutBalance = { currency: string; earned: number; paidOut: number; available: number; owed: number }
+/** `clearing`: from jobs of the last 7 days, held while the customer can still report a problem. `owed`: paid out beyond what is earned now, because a job was refunded or reported afterwards. The next earnings cover it. */
+export type PayoutBalance = { currency: string; earned: number; paidOut: number; available: number; clearing: number; owed: number }
 export type PayoutItem = { id: string; amount: number; currency: string; reference: string; paidAt: string }
 export type ProviderPayouts = { account: PayoutAccount | null; balances: PayoutBalance[]; history: PayoutItem[]; schedule: string; nextPayoutOn: string }
 export type PayoutAccountBody = { type: PayoutAccountType; bankName: string; accountName: string; accountNumber: string }

@@ -118,7 +118,7 @@ describe('help and deleting an account (provider)', () => {
 })
 
 const settings = (extra: Partial<PlatformSettings> = {}): PlatformSettings => ({
-  commissionRate: 12, commissionSince: null, commissionHistory: [], freeCancelHours: 3, lateCancelFeePercent: 20, payoutSchedule: 'every Monday',
+  commissionRate: 12, commissionSince: null, commissionHistory: [], freeCancelHours: 3, lateCancelFeePercent: 20, payoutSchedule: 'every Monday', payoutHoldDays: 7,
   support: { available: false, telegram: null, telegramUrl: null, email: null, hours: null }, ...extra,
 })
 
@@ -138,6 +138,7 @@ describe('admin settings', () => {
     expect(screen.getByText('The launch rate')).toBeInTheDocument()
     expect(screen.getByText('Customers can cancel for free until 3 hours before the start.')).toBeInTheDocument()
     expect(screen.getByText('After that the provider keeps 20% of a paid booking.')).toBeInTheDocument()
+    expect(screen.getByText(/held for 7 days after the job/)).toBeInTheDocument()
     expect(screen.getByText(/Not set\. Add SUPPORT_TELEGRAM/)).toBeInTheDocument()
 
     const change = screen.getByRole('button', { name: 'Change the commission' })

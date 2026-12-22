@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Banknote, CalendarDays, Info, Landmark, Pencil } from 'lucide-react'
+import { Banknote, CalendarDays, Clock, Info, Landmark, Pencil } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
@@ -29,7 +29,7 @@ export function PayoutsSection({ language }: { language: Language }) {
   if (payouts.isError) return <Card><ErrorState message={payouts.error.message} onRetry={() => void payouts.refetch()} /></Card>
 
   const data = payouts.data
-  const balances = data.balances.length > 0 ? data.balances : [{ currency: 'USD', earned: 0, paidOut: 0, available: 0, owed: 0 }]
+  const balances = data.balances.length > 0 ? data.balances : [{ currency: 'USD', earned: 0, paidOut: 0, available: 0, clearing: 0, owed: 0 }]
 
   return (
     <section aria-label={t('payouts.title')} className="flex flex-col gap-3">
@@ -54,6 +54,12 @@ export function PayoutsSection({ language }: { language: Language }) {
           </dl>
         </div>
 
+        {balances.filter((b) => b.clearing > 0).map((b) => (
+          <p key={b.currency} className="mt-4 flex gap-2 rounded-[var(--radius-field)] bg-primary-tint/50 px-3.5 py-2.5 text-[14px] text-ink">
+            <Clock aria-hidden className="mt-0.5 size-4 shrink-0 text-primary" />
+            {t('payouts.clearing', { amount: money(b.clearing, b.currency, language) })}
+          </p>
+        ))}
         {balances.filter((b) => b.owed > 0).map((b) => (
           <p key={b.currency} className="mt-4 flex gap-2 rounded-[var(--radius-field)] bg-warning-tint px-3.5 py-2.5 text-[14px] text-ink">
             <Info aria-hidden className="mt-0.5 size-4 shrink-0 text-warning" />

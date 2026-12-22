@@ -106,7 +106,7 @@ function RulesCard({ settings }: { settings: PlatformSettings }) {
   const rules = [
     t('adminSettings.freeCancel', { hours: settings.freeCancelHours }),
     t('adminSettings.lateFee', { percent: settings.lateCancelFeePercent }),
-    t('adminSettings.payoutDay'),
+    t('adminSettings.payoutDay', { days: settings.payoutHoldDays }),
   ]
   return (
     <Card className="p-5 sm:p-6">
