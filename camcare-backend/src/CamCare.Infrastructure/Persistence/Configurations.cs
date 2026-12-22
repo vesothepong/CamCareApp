@@ -35,6 +35,8 @@ internal sealed class BookingConfiguration : IEntityTypeConfiguration<Booking>
         builder.Property(x => x.AddressId).HasColumnName("address_id");
         builder.Property(x => x.AddressLine).HasColumnName("address_line").HasMaxLength(255);
         builder.Property(x => x.AddressDistrict).HasColumnName("address_district").HasMaxLength(60);
+        builder.Property(x => x.Latitude).HasColumnName("latitude").HasColumnType("numeric(9,6)");
+        builder.Property(x => x.Longitude).HasColumnName("longitude").HasColumnType("numeric(9,6)");
         builder.Property(x => x.BookingType).HasColumnName("booking_type");
         builder.Property(x => x.Status).HasColumnName("status");
         builder.Property(x => x.ProblemDescription).HasColumnName("problem_description");

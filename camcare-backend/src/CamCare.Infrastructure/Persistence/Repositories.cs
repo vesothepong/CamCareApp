@@ -203,6 +203,12 @@ internal sealed class QuotationRepository(AppDbContext db) : IQuotationRepositor
 
     public async Task<IReadOnlyList<QuotationVersion>> FindVersionsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
         await db.Set<QuotationVersion>().AsNoTracking().Where(v => ids.Contains(v.Id)).ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyDictionary<Guid, Guid>> FindVersionBookingsAsync(IReadOnlyCollection<Guid> versionIds, CancellationToken cancellationToken) =>
+        await db.Quotations.AsNoTracking()
+            .SelectMany(q => q.Versions, (q, v) => new { v.Id, q.BookingId })
+            .Where(x => versionIds.Contains(x.Id))
+            .ToDictionaryAsync(x => x.Id, x => x.BookingId, cancellationToken);
 }
 
 /// <summary>Finds the commission in force: the newest rule that has started, for the provider, then the category, then everyone.</summary>

@@ -73,6 +73,9 @@ public interface IQuotationRepository
 
     /// <summary>Quotation versions by id, for the cards in the chat.</summary>
     Task<IReadOnlyList<QuotationVersion>> FindVersionsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
+
+    /// <summary>Which booking each quotation version is for, so a card in the chat can open the right one.</summary>
+    Task<IReadOnlyDictionary<Guid, Guid>> FindVersionBookingsAsync(IReadOnlyCollection<Guid> versionIds, CancellationToken cancellationToken);
 }
 
 public interface ICommissionRates

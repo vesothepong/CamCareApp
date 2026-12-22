@@ -1,8 +1,8 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using CamCare.Application.Abstractions;
+using CamCare.Domain;
 using CamCare.Domain.Auth;
-using CamCare.Domain.Bookings;
 using CamCare.Domain.Messaging;
 using CamCare.Domain.Quotations;
 
@@ -15,11 +15,9 @@ internal sealed class ConversationConfiguration : IEntityTypeConfiguration<Conve
         builder.ToTable("conversations");
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Id).HasColumnName("id");
-        builder.Property(x => x.BookingId).HasColumnName("booking_id");
         builder.Property(x => x.CustomerId).HasColumnName("customer_id");
         builder.Property(x => x.ProviderId).HasColumnName("provider_id");
         builder.Property(x => x.CreatedAt).HasColumnName("created_at");
-        builder.HasOne<Booking>().WithMany().HasForeignKey(x => x.BookingId).OnDelete(DeleteBehavior.NoAction);
     }
 }
 
@@ -80,11 +78,22 @@ internal sealed class ChatRepository(AppDbContext db) : IChatRepository
     public Task<Conversation?> FindAsync(Guid id, CancellationToken cancellationToken) =>
         db.Conversations.FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
 
-    public Task<Conversation?> FindForBookingAsync(Guid bookingId, CancellationToken cancellationToken) =>
-        db.Conversations.FirstOrDefaultAsync(c => c.BookingId == bookingId, cancellationToken);
+    public Task<Conversation?> FindBetweenAsync(Guid customerId, Guid providerId, CancellationToken cancellationToken) =>
+        db.Conversations.FirstOrDefaultAsync(c => c.CustomerId == customerId && c.ProviderId == providerId, cancellationToken);
 
-    public Task<Conversation?> FindEnquiryAsync(Guid customerId, Guid providerId, CancellationToken cancellationToken) =>
-        db.Conversations.FirstOrDefaultAsync(c => c.BookingId == null && c.CustomerId == customerId && c.ProviderId == providerId, cancellationToken);
+    public async Task<ChatStanding> GetStandingAsync(Guid customerId, Guid providerId, CancellationToken cancellationToken)
+    {
+        var bookings = await db.Bookings.AsNoTracking()
+            .Where(b => b.CustomerId == customerId && b.ProviderId == providerId)
+            .OrderByDescending(b => b.CreatedAt).ThenByDescending(b => b.Id)
+            .Select(b => new { b.Id, b.Status })
+            .ToListAsync(cancellationToken);
+        var verified = await db.ProviderApplications.AsNoTracking()
+            .AnyAsync(p => p.Id == providerId && p.Status == ProviderStatus.Verified, cancellationToken);
+        var left = await db.Users.AsNoTracking()
+            .AnyAsync(u => (u.Id == customerId || u.Id == providerId) && u.Status == UserStatus.Deleted, cancellationToken);
+        return new ChatStanding(bookings.FirstOrDefault()?.Id, bookings.Any(b => Conversation.BookingAllowsChat(b.Status)), verified, left);
+    }
 
     public async Task AddAsync(Conversation conversation, CancellationToken cancellationToken) => await db.Conversations.AddAsync(conversation, cancellationToken);
 
@@ -116,11 +125,15 @@ internal sealed class ChatRepository(AppDbContext db) : IChatRepository
             .Select(c => new
             {
                 c.Id,
-                c.BookingId,
                 c.CustomerId,
                 c.ProviderId,
                 c.CreatedAt,
-                BookingCode = db.Bookings.Where(b => b.Id == c.BookingId).Select(b => b.Code).FirstOrDefault(),
+
+                // Their newest booking together.
+                BookingId = db.Bookings.Where(b => b.CustomerId == c.CustomerId && b.ProviderId == c.ProviderId)
+                    .OrderByDescending(b => b.CreatedAt).ThenByDescending(b => b.Id).Select(b => (Guid?)b.Id).FirstOrDefault(),
+                BookingCode = db.Bookings.Where(b => b.CustomerId == c.CustomerId && b.ProviderId == c.ProviderId)
+                    .OrderByDescending(b => b.CreatedAt).ThenByDescending(b => b.Id).Select(b => b.Code).FirstOrDefault(),
 
                 // A customer sees the provider's business name; a provider sees the customer's name.
                 OtherName = c.CustomerId == userId

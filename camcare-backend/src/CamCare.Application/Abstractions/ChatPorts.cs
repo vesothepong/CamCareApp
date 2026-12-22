@@ -2,7 +2,7 @@ using CamCare.Domain.Messaging;
 
 namespace CamCare.Application.Abstractions;
 
-/// <summary>One line of a user's chat list: who the chat is with, the last message and how many are unread.</summary>
+/// <summary>One line of a user's chat list: who the chat is with, their newest booking together, the last message and how many are unread.</summary>
 public sealed record ConversationSummary(
     Guid Id,
     Guid? BookingId,
@@ -15,13 +15,23 @@ public sealed record ConversationSummary(
     int Unread,
     DateTimeOffset CreatedAt);
 
+/// <summary>What decides whether two people can still write to each other, and which booking their chat points to.</summary>
+/// <param name="LatestBookingId">Their newest booking together; null before the first one.</param>
+/// <param name="HasOpenBooking">One of their bookings is going on or was completed.</param>
+/// <param name="ProviderVerified">The provider can take bookings, so the customer can ask them something.</param>
+/// <param name="SomeoneLeft">One of the two deleted their account.</param>
+public sealed record ChatStanding(Guid? LatestBookingId, bool HasOpenBooking, bool ProviderVerified, bool SomeoneLeft)
+{
+    public bool CanWrite => !SomeoneLeft && (ProviderVerified || HasOpenBooking);
+}
+
 public interface IChatRepository
 {
     Task<Conversation?> FindAsync(Guid id, CancellationToken cancellationToken);
 
-    Task<Conversation?> FindForBookingAsync(Guid bookingId, CancellationToken cancellationToken);
+    Task<Conversation?> FindBetweenAsync(Guid customerId, Guid providerId, CancellationToken cancellationToken);
 
-    Task<Conversation?> FindEnquiryAsync(Guid customerId, Guid providerId, CancellationToken cancellationToken);
+    Task<ChatStanding> GetStandingAsync(Guid customerId, Guid providerId, CancellationToken cancellationToken);
 
     Task AddAsync(Conversation conversation, CancellationToken cancellationToken);
 

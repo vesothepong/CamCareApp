@@ -11,7 +11,9 @@ public sealed record RequestBookingBody(
     string AddressDistrict,
     string? ProblemDescription,
     DateTimeOffset? PreferredStart,
-    DateTimeOffset? PreferredEnd);
+    DateTimeOffset? PreferredEnd,
+    decimal? Latitude = null,
+    decimal? Longitude = null);
 
 public static class BookingEndpoints
 {
@@ -29,7 +31,7 @@ public static class BookingEndpoints
                 }
 
                 var result = await handler.HandleAsync(
-                    new RequestBookingCommand(body.ServiceId, body.AddressId, body.AddressLine, body.AddressDistrict, body.ProblemDescription, body.PreferredStart, body.PreferredEnd),
+                    new RequestBookingCommand(body.ServiceId, body.AddressId, body.AddressLine, body.AddressDistrict, body.ProblemDescription, body.PreferredStart, body.PreferredEnd, body.Latitude, body.Longitude),
                     cancellationToken);
 
                 return result.IsSuccess

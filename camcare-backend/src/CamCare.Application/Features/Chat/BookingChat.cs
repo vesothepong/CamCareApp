@@ -22,18 +22,22 @@ public sealed class MessageViewBuilder(IAttachmentRepository attachments, IFileS
             ? new Dictionary<Guid, QuotationVersion>()
             : (await quotations.FindVersionsAsync(versionIds, cancellationToken)).ToDictionary(v => v.Id);
 
+        var bookings = versionIds.Count == 0
+            ? new Dictionary<Guid, Guid>()
+            : await quotations.FindVersionBookingsAsync(versionIds, cancellationToken);
+
         return messages.Select(m => new MessageView(
             m.Id, m.ConversationId, m.SenderId, m.Kind, m.Body,
             m.AttachmentId is { } a && keys.TryGetValue(a, out var key) ? storage.GetReadUrl(key, PhotoLinkLifetime).ToString() : null,
             m.QuotationVersionId is { } v && versions.TryGetValue(v, out var version)
-                ? new QuotationCard(version.Id, version.VersionNo, version.TotalAmount, version.Currency, version.Status, version.ValidUntil)
+                ? new QuotationCard(version.Id, bookings.TryGetValue(version.Id, out var booking) ? booking : null, version.VersionNo, version.TotalAmount, version.Currency, version.Status, version.ValidUntil)
                 : null,
             m.SentAt, m.ReadAt)).ToList();
     }
 }
 
 /// <summary>
-/// Posts quotation cards and decision notes into a booking's chat, as part of the same save as the quotation itself,
+/// Posts quotation cards and decision notes into the chat of a booking's two people, as part of the same save as the quotation itself,
 /// so a quotation and its card are stored together or not at all. After the save, <see cref="PublishAsync"/> pushes them live.
 /// </summary>
 public sealed class BookingChatPoster(IChatRepository chats, IChatNotifier notifier, MessageViewBuilder views)
@@ -76,15 +80,15 @@ public sealed class BookingChatPoster(IChatRepository chats, IChatNotifier notif
 
     private async Task<Conversation> ConversationAsync(Booking booking, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        if (_staged.FirstOrDefault(s => s.Conversation.BookingId == booking.Id).Conversation is { } staged)
+        if (_staged.FirstOrDefault(s => s.Conversation.CustomerId == booking.CustomerId && s.Conversation.ProviderId == booking.ProviderId).Conversation is { } staged)
         {
             return staged;
         }
 
-        var conversation = await chats.FindForBookingAsync(booking.Id, cancellationToken);
+        var conversation = await chats.FindBetweenAsync(booking.CustomerId, booking.ProviderId, cancellationToken);
         if (conversation is null)
         {
-            conversation = Conversation.ForBooking(booking, now);
+            conversation = Conversation.Between(booking.CustomerId, booking.ProviderId, now);
             await chats.AddAsync(conversation, cancellationToken);
         }
 

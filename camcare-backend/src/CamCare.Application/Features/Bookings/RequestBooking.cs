@@ -15,7 +15,9 @@ public sealed record RequestBookingCommand(
     string AddressDistrict,
     string? ProblemDescription,
     DateTimeOffset? PreferredStart,
-    DateTimeOffset? PreferredEnd);
+    DateTimeOffset? PreferredEnd,
+    decimal? Latitude = null,
+    decimal? Longitude = null);
 
 public sealed record BookingCreated(Guid Id, string Code, BookingStatus Status);
 
@@ -60,6 +62,13 @@ public sealed class RequestBookingHandler(
             return Result.Fail<BookingCreated>(ErrorKind.Validation, "booking.slot", "Give both a start and an end time, or neither.");
         }
 
+        if (command.Latitude.HasValue != command.Longitude.HasValue)
+        {
+            return Result.Fail<BookingCreated>(ErrorKind.Validation, "booking.pin", "Give both a latitude and a longitude, or neither.");
+        }
+
+        MapPin? pin = command.Latitude is { } latitude && command.Longitude is { } longitude ? new MapPin(latitude, longitude) : null;
+
         TimeRange? slot = command.PreferredStart is { } start && command.PreferredEnd is { } end
             ? new TimeRange(start, end)
             : null;
@@ -81,7 +90,8 @@ public sealed class RequestBookingHandler(
             command.AddressId,
             command.ProblemDescription,
             slot,
-            now);
+            now,
+            pin);
 
         await bookings.AddAsync(booking, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);

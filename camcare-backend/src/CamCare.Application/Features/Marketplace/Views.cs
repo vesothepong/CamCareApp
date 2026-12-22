@@ -65,6 +65,11 @@ public sealed record BookingView(
     /// <summary>While the request waits for the provider: when it expires (2 hours of daytime, ending 1 hour before the job).</summary>
     public DateTimeOffset? RespondBy { get; init; }
 
+    /// <summary>The exact place on the map, if the customer set it. Hidden with the address until the provider accepts.</summary>
+    public decimal? Latitude { get; init; }
+
+    public decimal? Longitude { get; init; }
+
     public static BookingView For(Booking b, Guid viewerId)
     {
         var isProvider = viewerId == b.ProviderId;
@@ -88,7 +93,12 @@ public sealed record BookingView(
             isProvider && b.Total is { } total && b.CommissionAmount is { } commission ? total - commission : null,
             b.CancelReason,
             b.CreatedAt,
-            b.StatusChangedAt) { RespondBy = b.RespondBy };
+            b.StatusChangedAt)
+        {
+            RespondBy = b.RespondBy,
+            Latitude = hideAddress ? null : b.Latitude,
+            Longitude = hideAddress ? null : b.Longitude,
+        };
     }
 }
 

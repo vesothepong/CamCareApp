@@ -18,14 +18,14 @@ public sealed record ConversationView(Guid Id, Guid? BookingId, Guid CustomerId,
 /// </summary>
 public sealed record MessageView(Guid Id, Guid ConversationId, Guid SenderId, MessageKind Kind, string? Body, string? PhotoUrl, QuotationCard? Quotation, DateTimeOffset SentAt, DateTimeOffset? ReadAt);
 
-public sealed record QuotationCard(Guid VersionId, int VersionNo, decimal Total, string Currency, QuotationStatus Status, DateTimeOffset ValidUntil);
+public sealed record QuotationCard(Guid VersionId, Guid? BookingId, int VersionNo, decimal Total, string Currency, QuotationStatus Status, DateTimeOffset ValidUntil);
 
 public sealed record ReadReceipt(Guid ConversationId, Guid ReaderId, IReadOnlyList<Guid> MessageIds, DateTimeOffset ReadAt);
 
 public sealed record ConversationPage(IReadOnlyList<ConversationSummary> Items, int Total, int Page, int PageSize);
 
 /// <summary>
-/// Chat between a customer and a provider (BR-10): a chat per booking, and enquiries before booking.
+/// Chat between a customer and a provider (BR-10): one chat per pair, for questions and for every booking.
 /// Messages are saved first, then pushed live to both people's open apps; a closed app catches up by reading the list.
 /// </summary>
 public sealed class ChatHandler(
@@ -44,7 +44,7 @@ public sealed class ChatHandler(
     public const int MaxPageSize = 50;
     public const int MaxMessages = 100;
 
-    /// <summary>The chat of a booking, created the first time either side opens it.</summary>
+    /// <summary>The chat with the other person of a booking, created the first time either side opens it.</summary>
     public async Task<Result<ConversationView>> OpenForBookingAsync(Guid bookingId, CancellationToken cancellationToken)
     {
         if (Guard.SignedIn(user, out var userId) is { } denied)
@@ -58,23 +58,10 @@ public sealed class ChatHandler(
             return Guard.NotFound<ConversationView>("booking");
         }
 
-        var conversation = await chats.FindForBookingAsync(bookingId, cancellationToken);
-        if (conversation is null)
-        {
-            conversation = Conversation.ForBooking(booking, clock.UtcNow);
-            if (!await TryCreateAsync(conversation, cancellationToken))
-            {
-                // The other side opened it at the same moment: use theirs.
-                conversation = await chats.FindForBookingAsync(bookingId, cancellationToken);
-            }
-        }
-
-        return conversation is null
-            ? Result.Fail<ConversationView>(ErrorKind.Conflict, "chat.busy", "Try again.")
-            : Result.Ok(View(conversation, Conversation.BookingAllowsChat(booking.Status)));
+        return await OpenAsync(booking.CustomerId, booking.ProviderId, bookingId, cancellationToken);
     }
 
-    /// <summary>A customer asks a verified provider something before booking. One enquiry chat per pair.</summary>
+    /// <summary>A customer asks a verified provider something before booking. It is the same chat their bookings use.</summary>
     public async Task<Result<ConversationView>> OpenEnquiryAsync(Guid providerId, CancellationToken cancellationToken)
     {
         if (user.UserId is not { } customerId || !user.IsInRole(Roles.Customer))
@@ -92,19 +79,7 @@ public sealed class ChatHandler(
             return Result.Fail<ConversationView>(ErrorKind.Validation, "chat.self", "You cannot start a chat with yourself.");
         }
 
-        var conversation = await chats.FindEnquiryAsync(customerId, providerId, cancellationToken);
-        if (conversation is null)
-        {
-            conversation = Conversation.Enquiry(customerId, providerId, clock.UtcNow);
-            if (!await TryCreateAsync(conversation, cancellationToken))
-            {
-                conversation = await chats.FindEnquiryAsync(customerId, providerId, cancellationToken);
-            }
-        }
-
-        return conversation is null
-            ? Result.Fail<ConversationView>(ErrorKind.Conflict, "chat.busy", "Try again.")
-            : Result.Ok(View(conversation, canWrite: true));
+        return await OpenAsync(customerId, providerId, null, cancellationToken);
     }
 
     public async Task<Result<ConversationPage>> ListAsync(int page, int pageSize, CancellationToken cancellationToken)
@@ -149,18 +124,19 @@ public sealed class ChatHandler(
             return Guard.Fail<MessageView>(failure);
         }
 
-        if (await ChatClosedAsync(conversation!, cancellationToken))
+        var standing = await chats.GetStandingAsync(conversation!.CustomerId, conversation.ProviderId, cancellationToken);
+        if (!standing.CanWrite)
         {
-            return Result.Fail<MessageView>(ErrorKind.Conflict, "chat.closed", "This booking has ended, so its chat is read-only.");
+            return Result.Fail<MessageView>(ErrorKind.Conflict, "chat.closed", "This chat is closed. You can still read it.");
         }
 
-        var message = conversation!.Write(userId, body, clock.UtcNow);
+        var message = conversation.Write(userId, body, clock.UtcNow);
         await chats.AddMessageAsync(message, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
         var view = (await views.BuildAsync([message], cancellationToken))[0];
         await notifier.MessageSentAsync([conversation.CustomerId, conversation.ProviderId], view, cancellationToken);
-        await alerts.MessageAsync(conversation.OtherParty(userId), userId, conversation.Id, conversation.BookingId, cancellationToken);
+        await alerts.MessageAsync(conversation.OtherParty(userId), userId, conversation.Id, standing.LatestBookingId, cancellationToken);
         return Result.Ok(view);
     }
 
@@ -176,14 +152,15 @@ public sealed class ChatHandler(
             return Guard.Fail<MessageView>(failure);
         }
 
-        if (await ChatClosedAsync(conversation!, cancellationToken))
+        var standing = await chats.GetStandingAsync(conversation!.CustomerId, conversation.ProviderId, cancellationToken);
+        if (!standing.CanWrite)
         {
-            return Result.Fail<MessageView>(ErrorKind.Conflict, "chat.closed", "This booking has ended, so its chat is read-only.");
+            return Result.Fail<MessageView>(ErrorKind.Conflict, "chat.closed", "This chat is closed. You can still read it.");
         }
 
         var photo = PhotoCleaner.Clean(content);
         var now = clock.UtcNow;
-        var attachment = Attachment.ChatPhoto(userId, conversation!.Id, photo.MimeType, photo.Bytes.Length, now);
+        var attachment = Attachment.ChatPhoto(userId, conversation.Id, photo.MimeType, photo.Bytes.Length, now);
         var message = conversation.WritePhoto(userId, attachment, caption, now);
 
         try
@@ -210,7 +187,7 @@ public sealed class ChatHandler(
         var view = new MessageView(message.Id, message.ConversationId, message.SenderId, message.Kind, message.Body,
             storage.GetReadUrl(attachment.FileKey, MessageViewBuilder.PhotoLinkLifetime).ToString(), null, message.SentAt, message.ReadAt);
         await notifier.MessageSentAsync([conversation.CustomerId, conversation.ProviderId], view, cancellationToken);
-        await alerts.MessageAsync(conversation.OtherParty(userId), userId, conversation.Id, conversation.BookingId, cancellationToken);
+        await alerts.MessageAsync(conversation.OtherParty(userId), userId, conversation.Id, standing.LatestBookingId, cancellationToken);
         return Result.Ok(view);
     }
 
@@ -251,10 +228,28 @@ public sealed class ChatHandler(
             : (null, conversation, userId);
     }
 
-    private async Task<bool> ChatClosedAsync(Conversation conversation, CancellationToken cancellationToken) =>
-        conversation.BookingId is { } bookingId
-        && await bookings.FindAsync(bookingId, cancellationToken) is { } booking
-        && !Conversation.BookingAllowsChat(booking.Status);
+    private async Task<Result<ConversationView>> OpenAsync(Guid customerId, Guid providerId, Guid? bookingId, CancellationToken cancellationToken)
+    {
+        var conversation = await chats.FindBetweenAsync(customerId, providerId, cancellationToken);
+        if (conversation is null)
+        {
+            conversation = Conversation.Between(customerId, providerId, clock.UtcNow);
+            if (!await TryCreateAsync(conversation, cancellationToken))
+            {
+                // The other side opened it at the same moment: use theirs.
+                conversation = await chats.FindBetweenAsync(customerId, providerId, cancellationToken);
+            }
+        }
+
+        if (conversation is null)
+        {
+            return Result.Fail<ConversationView>(ErrorKind.Conflict, "chat.busy", "Try again.");
+        }
+
+        var standing = await chats.GetStandingAsync(customerId, providerId, cancellationToken);
+        return Result.Ok(new ConversationView(
+            conversation.Id, bookingId ?? standing.LatestBookingId, customerId, providerId, standing.CanWrite, conversation.CreatedAt));
+    }
 
     private async Task<bool> TryCreateAsync(Conversation conversation, CancellationToken cancellationToken)
     {
@@ -269,6 +264,4 @@ public sealed class ChatHandler(
             return false;
         }
     }
-
-    private static ConversationView View(Conversation c, bool canWrite) => new(c.Id, c.BookingId, c.CustomerId, c.ProviderId, canWrite, c.CreatedAt);
 }

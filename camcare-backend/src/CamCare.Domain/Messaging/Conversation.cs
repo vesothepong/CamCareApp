@@ -4,8 +4,8 @@ using CamCare.Domain.Common;
 namespace CamCare.Domain.Messaging;
 
 /// <summary>
-/// A chat between one customer and one provider: either about a booking (one per booking) or an enquiry before
-/// booking (one per customer and provider pair). Only these two people can read or write in it (BR-10).
+/// The chat between one customer and one provider. There is one per pair: questions before booking and every booking
+/// they have together share it, so the history is always there. Only these two people can read or write in it (BR-10).
 /// </summary>
 public sealed class Conversation : Entity
 {
@@ -15,20 +15,11 @@ public sealed class Conversation : Entity
     {
     }
 
-    public Guid? BookingId { get; private set; }
     public Guid CustomerId { get; private set; }
     public Guid ProviderId { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
 
-    public static Conversation ForBooking(Booking booking, DateTimeOffset now) => new()
-    {
-        BookingId = booking.Id,
-        CustomerId = booking.CustomerId,
-        ProviderId = booking.ProviderId,
-        CreatedAt = now,
-    };
-
-    public static Conversation Enquiry(Guid customerId, Guid providerId, DateTimeOffset now)
+    public static Conversation Between(Guid customerId, Guid providerId, DateTimeOffset now)
     {
         if (customerId == providerId)
         {
@@ -42,7 +33,7 @@ public sealed class Conversation : Entity
 
     public Guid OtherParty(Guid userId) => userId == CustomerId ? ProviderId : CustomerId;
 
-    /// <summary>Writes a text message. The caller checks that the booking (if any) still allows chatting.</summary>
+    /// <summary>Writes a text message. The caller checks that the chat is still open.</summary>
     public Message Write(Guid senderId, string body, DateTimeOffset now)
     {
         if (!IsParticipant(senderId))
@@ -89,9 +80,9 @@ public sealed class Conversation : Entity
     /// </summary>
     public Message WriteQuotationCard(Guid providerId, Guid versionId, int versionNo, decimal total, string currency, DateTimeOffset now)
     {
-        if (BookingId is null || providerId != ProviderId)
+        if (providerId != ProviderId)
         {
-            throw new DomainException("chat.quotation_card", "Only the provider posts quotation cards, and only in a booking chat.");
+            throw new DomainException("chat.quotation_card", "Only the provider posts quotation cards.");
         }
 
         var body = versionNo == 1 ? $"Quotation: {Money(total, currency)}" : $"Revised quotation (version {versionNo}): {Money(total, currency)}";
@@ -114,7 +105,7 @@ public sealed class Conversation : Entity
             ? "$" + amount.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)
             : amount.ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " " + currency;
 
-    /// <summary>A booking chat closes for new messages when the booking ended without a job; reading stays possible.</summary>
+    /// <summary>Whether a booking is still going on (or was done), so its two people have a reason to talk.</summary>
     public static bool BookingAllowsChat(BookingStatus status) =>
         status is not (BookingStatus.Cancelled or BookingStatus.Declined or BookingStatus.Expired or BookingStatus.Rejected);
 }

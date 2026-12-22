@@ -22,6 +22,10 @@ public sealed class Booking : Entity
     public Guid? AddressId { get; private set; }
     public string AddressLine { get; private set; } = null!;
     public string AddressDistrict { get; private set; } = null!;
+
+    /// <summary>The exact place, when the customer set it on the map (see <see cref="MapPin"/>).</summary>
+    public decimal? Latitude { get; private set; }
+    public decimal? Longitude { get; private set; }
     public BookingType BookingType { get; private set; }
     public BookingStatus Status { get; private set; }
     public string? ProblemDescription { get; private set; }
@@ -57,7 +61,8 @@ public sealed class Booking : Entity
         Guid? addressId,
         string? problemDescription,
         TimeRange? preferredSlot,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        MapPin? pin = null)
     {
         if (customerId == providerId)
         {
@@ -84,6 +89,8 @@ public sealed class Booking : Entity
             AddressId = addressId,
             AddressLine = addressLine.Trim(),
             AddressDistrict = addressDistrict.Trim(),
+            Latitude = pin?.Latitude,
+            Longitude = pin?.Longitude,
             BookingType = bookingType,
             Currency = currency,
             ProblemDescription = problemDescription?.Trim(),
