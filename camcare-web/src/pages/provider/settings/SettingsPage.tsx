@@ -18,6 +18,8 @@ import { displayPhone } from '@/lib/phone'
 import { providerApi, type MyApplication } from '@/lib/provider'
 import { session, useSession, type Me } from '@/lib/session'
 import { myApplicationKey, useMyApplication } from '../application/useMyApplication'
+import { DeleteAccountCard } from './DeleteAccountCard'
+import { HelpCard } from './HelpCard'
 import { PhotosCard } from './PhotosCard'
 import { TelegramCard } from './TelegramCard'
 
@@ -41,6 +43,8 @@ export function SettingsPage() {
         <LanguageCard me={state.me} />
         <TelegramCard />
         <SecurityCard me={state.me} />
+        <HelpCard />
+        <DeleteAccountCard />
       </div>
     </div>
   )
