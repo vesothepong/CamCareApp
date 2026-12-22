@@ -297,7 +297,8 @@
       "finished": "Job marked done.",
       "cancelled": "Booking cancelled."
     },
-    "answerBy": "Answer by {{time}}"
+    "answerBy": "Answer by {{time}}",
+    "openMap": "Open in Google Maps"
   },
   "quotation": {
     "title": "Quotation",
@@ -493,7 +494,7 @@
     "photoBad": "This photo could not be read. Try another one.",
     "photoFailed": "Photo didn't load.",
     "openPhoto": "Open the photo full size",
-    "closed": "This chat is closed because the booking has ended. You can still read it.",
+    "closed": "This chat is closed. You can still read it.",
     "reconnecting": "Reconnecting… new messages may arrive late.",
     "back": "All chats",
     "openBooking": "Open the booking",

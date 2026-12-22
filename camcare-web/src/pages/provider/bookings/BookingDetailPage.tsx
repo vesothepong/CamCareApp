@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, CalendarClock, FileText, Flag, Hash, Lock, MapPin, MessageCircle, MessageSquareText, User, Wallet } from 'lucide-react'
+import { ArrowLeft, CalendarClock, FileText, Flag, Hash, Lock, MapPin, MessageCircle, MessageSquareText, Navigation, User, Wallet } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
@@ -12,7 +12,7 @@ import { StatusPill } from '@/components/ui/status-pill'
 import { ApiError } from '@/lib/api'
 import { chatApi } from '@/lib/chat'
 import { conversationsKey } from '../chat/live'
-import { bookingsApi, canCancel, canQuote, canStartNow, deadline, minutesLeft, pillFor, revisionAsked, statusKey, startEarlyMs, type Booking } from '@/lib/bookings'
+import { bookingsApi, canCancel, canQuote, canStartNow, deadline, mapsLink, minutesLeft, pillFor, revisionAsked, statusKey, startEarlyMs, type Booking } from '@/lib/bookings'
 import { day, money, time, type Language } from '@/lib/format'
 import { InspectionDialog, ReasonDialog, useBookingAction, type ActionName } from './actions'
 import { countdownText } from './BookingCard'
@@ -136,7 +136,14 @@ function Detail({ booking }: { booking: Booking }) {
           <Item icon={CalendarClock} label={t('bookings.when')}
             value={booking.scheduledStart ? `${day(booking.scheduledStart, language)}, ${time(booking.scheduledStart, language)}${booking.scheduledEnd ? `–${time(booking.scheduledEnd, language)}` : ''}` : t('bookings.timeToBeAgreed')} />
           <Item icon={booking.addressLine ? MapPin : Lock} label={t('bookings.address')}
-            value={booking.addressLine ? `${booking.addressLine}, ${booking.addressDistrict}` : `${booking.addressDistrict}. ${t('bookings.addressHidden')}`} />
+            value={booking.addressLine ? `${booking.addressLine}, ${booking.addressDistrict}` : `${booking.addressDistrict}. ${t('bookings.addressHidden')}`}>
+            {booking.latitude !== null && booking.longitude !== null && (
+              <a href={mapsLink(booking.latitude, booking.longitude)} target="_blank" rel="noopener noreferrer"
+                className="inline-flex min-h-11 items-center gap-1.5 text-[14px] font-medium text-primary-dark hover:underline">
+                <Navigation aria-hidden className="size-4" />{t('bookings.openMap')}
+              </a>
+            )}
+          </Item>
           {booking.problemDescription && <Item icon={MessageSquareText} label={t('bookings.note')} value={booking.problemDescription} wide />}
           <Item icon={Wallet} label={t('bookings.youReceive')}
             value={booking.providerEarnings !== null && booking.total !== null
@@ -230,7 +237,7 @@ function Actions({ booking, now, quoteBased, pending, onAccept, onStart, onOpen,
   )
 }
 
-function Item({ icon: Icon, label, value, wide }: { icon: React.ComponentType<{ className?: string }>; label: string; value: string; wide?: boolean }) {
+function Item({ icon: Icon, label, value, wide, children }: { icon: React.ComponentType<{ className?: string }>; label: string; value: string; wide?: boolean; children?: React.ReactNode }) {
   return (
     // dt and dd sit directly in the div (as a description list requires); the icon goes in the term.
     <div className={wide ? 'relative min-w-0 pl-8 sm:col-span-2' : 'relative min-w-0 pl-8'}>
@@ -238,7 +245,7 @@ function Item({ icon: Icon, label, value, wide }: { icon: React.ComponentType<{ 
         <span aria-hidden className="absolute left-0 top-0.5 text-primary"><Icon className="size-5" /></span>
         {label}
       </dt>
-      <dd className="text-[15px] text-ink break-words">{value}</dd>
+      <dd className="text-[15px] text-ink break-words">{value}{children && <div>{children}</div>}</dd>
     </div>
   )
 }

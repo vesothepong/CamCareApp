@@ -16,6 +16,9 @@ export type Booking = {
   /** Hidden from the provider until they accept the request (the customer's privacy). */
   addressLine: string | null
   addressDistrict: string
+  /** The pin the customer set on the map; hidden like the address, and null when they did not set one. */
+  latitude: number | null
+  longitude: number | null
   problemDescription: string | null
   scheduledStart: string | null
   scheduledEnd: string | null
@@ -194,4 +197,9 @@ export function isSameCambodiaDay(iso: string, day: Date) {
 /** The status shown on a pill: "New price asked" when the customer wants a new quotation. */
 export function statusKey(b: Booking) {
   return revisionAsked(b) ? 'status.revision_requested' : `status.${b.status}`
+}
+
+/** Google Maps with directions to the job: opens the app on a phone, the website on a computer. */
+export function mapsLink(latitude: number, longitude: number) {
+  return `https://www.google.com/maps/dir/?api=1&destination=${latitude},${longitude}`
 }

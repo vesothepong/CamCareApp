@@ -131,7 +131,7 @@ describe('provider chat', () => {
     provider({
       'GET /api/v1/conversations': () => ({ status: 200, body: { items: [summary()], total: 1, page: 1, pageSize: 50 } }),
       'POST /api/v1/bookings/b1/conversation': () => ({ status: 200, body: { id: 'conv-1', bookingId: 'b1', customerId, providerId: me.id, canWrite: false, createdAt: '2026-12-10T00:00:00Z' } }),
-      'GET /api/v1/conversations/conv-1/messages': () => ({ status: 200, body: [message('m1', { kind: 'quotation', body: null, quotation: { versionId: 'v1', versionNo: 2, total: 45, currency: 'USD', status: 'accepted', validUntil: '2026-12-20' } })] }),
+      'GET /api/v1/conversations/conv-1/messages': () => ({ status: 200, body: [message('m1', { kind: 'quotation', body: null, quotation: { versionId: 'v1', bookingId: 'b1', versionNo: 2, total: 45, currency: 'USD', status: 'accepted', validUntil: '2026-12-20' } })] }),
       'POST /api/v1/conversations/conv-1/read': () => ({ status: 200, body: { conversationId: 'conv-1', readerId: me.id, messageIds: [], readAt: '2026-12-15T07:10:00Z' } }),
     })
     await renderApp('/provider/chat/conv-1')

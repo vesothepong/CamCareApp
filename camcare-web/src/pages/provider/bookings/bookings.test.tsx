@@ -67,6 +67,12 @@ describe('provider bookings', () => {
     expect(await screen.findByText(/The exact address appears once you accept/)).toBeInTheDocument()
   })
 
+  it('links to the place on the map once the address is shown', async () => {
+    provider([booking({ status: 'paid', addressLine: 'House 13', latitude: 11.57, longitude: 104.9 })])
+    await renderApp('/provider/bookings/b1')
+    expect(await screen.findByRole('link', { name: 'Open in Google Maps' })).toHaveAttribute('href', 'https://www.google.com/maps/dir/?api=1&destination=11.57,104.9')
+  })
+
   it('books an inspection in Cambodia time for a quote-based request', async () => {
     const accepted = booking({ status: 'accepted', bookingType: 'quote_based', total: null, addressLine: 'House 12, St 51' })
     const { calls } = provider([accepted], {

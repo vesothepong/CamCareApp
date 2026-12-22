@@ -13,7 +13,7 @@ export type ChatMessage = {
   body: string | null
   /** A private link that stops working after 15 minutes; load the messages again for a fresh one. */
   photoUrl: string | null
-  quotation: { versionId: string; versionNo: number; total: number; currency: string; status: QuotationStatus; validUntil: string } | null
+  quotation: { versionId: string; bookingId: string | null; versionNo: number; total: number; currency: string; status: QuotationStatus; validUntil: string } | null
   sentAt: string
   readAt: string | null
 }

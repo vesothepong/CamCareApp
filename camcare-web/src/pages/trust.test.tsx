@@ -89,7 +89,7 @@ describe('provider photos', () => {
 
 const paidBooking: Booking = {
   id: 'b9', code: 'CC-1009', status: 'completed', bookingType: 'fixed_price', serviceId: 's', customerId: 'c', providerId: me.id,
-  addressLine: 'Street 63', addressDistrict: 'Chamkar Mon', problemDescription: null, scheduledStart: '2026-12-20T02:00:00Z', scheduledEnd: '2026-12-20T04:00:00Z',
+  addressLine: 'Street 63', addressDistrict: 'Chamkar Mon', latitude: null, longitude: null, problemDescription: null, scheduledStart: '2026-12-20T02:00:00Z', scheduledEnd: '2026-12-20T04:00:00Z',
   total: 40, currency: 'USD', commissionAmount: 4.8, providerEarnings: 35.2, cancelReason: null, createdAt: '2026-12-18T00:00:00Z', statusChangedAt: '2026-12-20T05:00:00Z',
   serviceTitle: 'Deep clean', otherPartyName: 'Srey Pov', quotationStatus: null,
 }

@@ -50,7 +50,7 @@ function Conversation({ summary }: { summary: ConversationSummary }) {
   const lastLinkRefresh = useRef(0)
   const fileInput = useRef<HTMLInputElement>(null)
 
-  // Booking chats close when the booking ends; the backend says so when the chat is opened for the booking.
+  // A chat closes when one of the two deleted their account; the backend says so when it is opened.
   const access = useQuery({
     queryKey: ['conversation-access', summary.bookingId],
     queryFn: () => chatApi.openForBooking(summary.bookingId!),
@@ -203,7 +203,7 @@ function Conversation({ summary }: { summary: ConversationSummary }) {
                       {dayLabel(m.sentAt, language, t)}
                     </h2>
                   )}
-                  <Message message={m} mine={m.senderId === myId} seen={m.id === lastSeenMine} bookingId={summary.bookingId}
+                  <Message message={m} mine={m.senderId === myId} seen={m.id === lastSeenMine}
                     language={language} onPhotoError={refreshLinks} />
                 </li>
               )
@@ -260,11 +260,10 @@ function Conversation({ summary }: { summary: ConversationSummary }) {
   )
 }
 
-function Message({ message, mine, seen, bookingId, language, onPhotoError }: {
+function Message({ message, mine, seen, language, onPhotoError }: {
   message: ChatMessage
   mine: boolean
   seen: boolean
-  bookingId: string | null
   language: Language
   onPhotoError: () => void
 }) {
@@ -287,7 +286,7 @@ function Message({ message, mine, seen, bookingId, language, onPhotoError }: {
         </div>
         <p className="mt-1.5 text-[20px] font-semibold text-ink">{money(q.total, q.currency, language)}</p>
         {message.body && <p className="mt-1 text-[14px] text-muted">{message.body}</p>}
-        {bookingId && <Link to={`/provider/bookings/${bookingId}`} className="mt-2 inline-flex min-h-11 items-center text-[14px] font-medium text-primary-dark hover:underline">{t('chat.openBooking')} →</Link>}
+        {q.bookingId && <Link to={`/provider/bookings/${q.bookingId}`} className="mt-2 inline-flex min-h-11 items-center text-[14px] font-medium text-primary-dark hover:underline">{t('chat.openBooking')} →</Link>}
         <p className="text-[11px] text-muted">{time(message.sentAt, language)}</p>
       </div>
     )
