@@ -39,6 +39,25 @@ public enum BookingAlert
 /// Tells people what happened: an alert in the app's inbox, and on Telegram for those who linked it. Called after the
 /// change is saved. An alert that cannot be written never fails the action itself.
 /// </summary>
+/// <summary>Alerts about reports and reviews. None says who reported whom.</summary>
+public enum ReportAlert
+{
+    /// <summary>To the reporter: we have the report.</summary>
+    Received,
+
+    /// <summary>To the reported person: an admin warned them.</summary>
+    Warning,
+
+    /// <summary>To the reporter: the admin acted on it.</summary>
+    ActionTaken,
+
+    /// <summary>To the reporter: the admin found no rule broken.</summary>
+    NoAction,
+
+    /// <summary>To a review's author: the review was hidden.</summary>
+    ReviewHidden,
+}
+
 public interface IAlerts
 {
     Task BookingAsync(Booking booking, BookingAlert alert, CancellationToken cancellationToken, decimal? amount = null);
@@ -46,6 +65,8 @@ public interface IAlerts
     Task MessageAsync(Guid recipientId, Guid senderId, Guid conversationId, Guid? bookingId, CancellationToken cancellationToken);
 
     Task PayoutAsync(Guid providerId, decimal amount, string currency, string reference, CancellationToken cancellationToken);
+
+    Task ReportAsync(Guid userId, ReportAlert alert, string bookingCode, Guid bookingId, CancellationToken cancellationToken);
 }
 
 /// <summary>For tests and tools that do not send alerts.</summary>
@@ -56,6 +77,8 @@ public sealed class NoAlerts : IAlerts
     public Task MessageAsync(Guid recipientId, Guid senderId, Guid conversationId, Guid? bookingId, CancellationToken cancellationToken) => Task.CompletedTask;
 
     public Task PayoutAsync(Guid providerId, decimal amount, string currency, string reference, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public Task ReportAsync(Guid userId, ReportAlert alert, string bookingCode, Guid bookingId, CancellationToken cancellationToken) => Task.CompletedTask;
 }
 
 public sealed class AlertService(INotificationStore store, IUserRepository users, IBookingLabelSource labels, IAlertProblems problems, IClock clock) : IAlerts
@@ -129,6 +152,29 @@ public sealed class AlertService(INotificationStore store, IUserRepository users
             problems.Report("payout alert", ex);
         }
     }
+
+    public async Task ReportAsync(Guid userId, ReportAlert alert, string bookingCode, Guid bookingId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var language = (await users.FindByIdAsync(userId, cancellationToken))?.Language ?? "km";
+            var (title, body) = AlertTexts.ForReport(alert, language, bookingCode);
+            await store.AddAsync(new NewNotification(userId, ReportKind(alert), title, body, bookingId, null, clock.UtcNow), cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            problems.Report("report alert " + alert, ex);
+        }
+    }
+
+    public static string ReportKind(ReportAlert alert) => alert switch
+    {
+        ReportAlert.Received => "report_received",
+        ReportAlert.Warning => "report_warning",
+        ReportAlert.ActionTaken => "report_action_taken",
+        ReportAlert.NoAction => "report_no_action",
+        _ => "review_hidden",
+    };
 
     public static string Kind(BookingAlert alert) => alert switch
     {
@@ -242,6 +288,20 @@ public static class AlertTexts
     public static (string Title, string? Body) ForMessage(string language, string? sender) => language == "km"
         ? (sender is null ? "សារថ្មី" : $"សារថ្មីពី {sender}", "សូមបើក CamCare ដើម្បីអាន និងឆ្លើយតប។")
         : (sender is null ? "New message" : $"New message from {sender}", "Open CamCare to read and reply.");
+
+    public static (string Title, string? Body) ForReport(ReportAlert alert, string language, string code) => (alert, language == "km") switch
+    {
+        (ReportAlert.Received, true) => ("បានទទួលរបាយការណ៍", $"យើងនឹងពិនិត្យរបាយការណ៍របស់អ្នកអំពីការកក់ {code} ហើយនឹងប្រាប់អ្នកពេលរួចរាល់។ ប្រសិនបើអ្នកមានគ្រោះថ្នាក់ សូមហៅលេខ 117 ជាមុនសិន។"),
+        (ReportAlert.Received, false) => ("Report received", $"We will look at your report about booking {code} and tell you when we have finished. If you are in danger, call 117 first."),
+        (ReportAlert.Warning, true) => ("ការព្រមានពី CamCare", $"យើងបានទទួលរបាយការណ៍អំពីការកក់ {code}។ សូមគោរពច្បាប់របស់ CamCare៖ មកទាន់ពេល គោរពគ្នា និងបង់ប្រាក់តាមកម្មវិធី។ ប្រសិនបើមានរបាយការណ៍ម្តងទៀត គណនីរបស់អ្នកអាចត្រូវបានផ្អាក។"),
+        (ReportAlert.Warning, false) => ("A warning from CamCare", $"We received a report about booking {code}. Please follow CamCare's rules: be on time, be respectful and keep payments in the app. Another report may lead to your account being suspended."),
+        (ReportAlert.ActionTaken, true) => ("យើងបានចាត់វិធានការលើរបាយការណ៍របស់អ្នក", $"សូមអរគុណសម្រាប់ការរាយការណ៍អំពីការកក់ {code}។ យើងបានពិនិត្យ និងចាត់វិធានការរួចហើយ។"),
+        (ReportAlert.ActionTaken, false) => ("We acted on your report", $"Thank you for reporting booking {code}. We looked into it and took action."),
+        (ReportAlert.NoAction, true) => ("យើងបានពិនិត្យរបាយការណ៍របស់អ្នក", $"សូមអរគុណសម្រាប់ការរាយការណ៍អំពីការកក់ {code}។ យើងបានពិនិត្យ ហើយលើកនេះមិនឃើញមានការបំពានច្បាប់ទេ។"),
+        (ReportAlert.NoAction, false) => ("We reviewed your report", $"Thank you for reporting booking {code}. We looked into it and found no rule was broken this time."),
+        (_, true) => ("ការវាយតម្លៃរបស់អ្នកត្រូវបានលាក់", $"ការវាយតម្លៃរបស់អ្នកសម្រាប់ការកក់ {code} បំពានច្បាប់វាយតម្លៃរបស់ CamCare ដូច្នេះវាលែងបង្ហាញទៀតហើយ។"),
+        (_, false) => ("Your review was hidden", $"Your review for booking {code} broke CamCare's review rules, so it is no longer shown."),
+    };
 
     public static (string Title, string? Body) ForPayout(string language, string amount, string reference) => language == "km"
         ? ($"បានផ្ទេរប្រាក់៖ {amount}", $"CamCare បានផ្ទេរប្រាក់ចំណូលរបស់អ្នក។ លេខយោង {reference}។")

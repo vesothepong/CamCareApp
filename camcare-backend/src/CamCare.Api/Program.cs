@@ -132,6 +132,7 @@ v1.MapPaymentEndpoints(app.Environment);
 v1.MapChatEndpoints();
 v1.MapMoneyEndpoints();
 v1.MapAlertEndpoints();
+v1.MapTrustEndpoints();
 // A live chat connection ends when its sign-in token expires (at most 15 minutes), so a suspended or signed-out
 // person stops receiving messages; the apps reconnect at once with a fresh token.
 app.MapHub<ChatHub>(ChatHub.Path, options => options.CloseOnAuthenticationExpiration = true);

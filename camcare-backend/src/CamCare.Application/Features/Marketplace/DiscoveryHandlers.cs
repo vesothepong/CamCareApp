@@ -1,6 +1,7 @@
 using CamCare.Application.Abstractions;
 using CamCare.Application.Common;
 using CamCare.Application.Features.Reviews;
+using CamCare.Application.Features.Trust;
 using CamCare.Domain;
 using CamCare.Domain.Catalog;
 using CamCare.Domain.Common;
@@ -20,7 +21,10 @@ public sealed record ProviderProfileView(
     IReadOnlyList<string> Districts,
     IReadOnlyList<ServiceView> Services,
     int CompletedJobs,
-    IReadOnlyList<ReviewView> RecentReviews);
+    IReadOnlyList<ReviewView> RecentReviews,
+    string? PhotoUrl,
+    IReadOnlyList<PhotoView> WorkPhotos,
+    IReadOnlyList<string> CheckedDocuments);
 
 /// <summary>Search, provider profiles and free times. All public: customers browse before they sign in (UC-02, UC-03).</summary>
 public sealed class DiscoveryHandler(
@@ -30,6 +34,7 @@ public sealed class DiscoveryHandler(
     IScheduleRepository schedule,
     IBookingRepository bookings,
     IReviewStore reviews,
+    ProviderPhotoLinks photos,
     IClock clock)
 {
     public const int MaxPageSize = 50;
@@ -49,7 +54,9 @@ public sealed class DiscoveryHandler(
             return Result.Fail<ProviderSearchPage>(ErrorKind.Validation, "search.filters", "Check the filters: rating 0 to 5, price 0 or more, district up to 60 characters.");
         }
 
-        return Result.Ok(await search.SearchAsync(query with { District = string.IsNullOrWhiteSpace(query.District) ? null : query.District.Trim() }, cancellationToken));
+        var page = await search.SearchAsync(query with { District = string.IsNullOrWhiteSpace(query.District) ? null : query.District.Trim() }, cancellationToken);
+        var urls = await photos.ProfileUrlsAsync(page.Items.Select(i => i.ProviderId).ToList(), cancellationToken);
+        return Result.Ok(page with { Items = page.Items.Select(i => i with { PhotoUrl = urls.GetValueOrDefault(i.ProviderId) }).ToList() });
     }
 
     public async Task<Result<ProviderProfileView>> GetProfileAsync(Guid providerId, string language, CancellationToken cancellationToken)
@@ -64,6 +71,11 @@ public sealed class DiscoveryHandler(
         var areas = await schedule.ListAreasAsync(providerId, cancellationToken);
         var completedJobs = await reviews.CountCompletedJobsAsync(providerId, cancellationToken);
         var (recent, _) = await reviews.ListForProviderAsync(providerId, 0, RecentReviewCount, cancellationToken);
+        var (profilePhoto, workPhotos) = await photos.ForProviderAsync(providerId, cancellationToken);
+
+        // What CamCare checked before approving, so the badge says more than "verified": an ID, a certificate or a reference.
+        var checkedDocuments = provider.Documents.Where(d => d.Status == DocStatus.Approved).Select(d => d.DocType)
+            .Distinct(StringComparer.Ordinal).OrderBy(d => d, StringComparer.Ordinal).ToList();
         return Result.Ok(new ProviderProfileView(
             provider.Id,
             provider.BusinessName,
@@ -76,7 +88,10 @@ public sealed class DiscoveryHandler(
             areas.Select(a => a.District).OrderBy(d => d, StringComparer.Ordinal).ToList(),
             services.Select(s => ServiceView.From(s, language)).ToList(),
             completedJobs,
-            recent.Select(r => ReviewHandler.ToView(r, language)).ToList()));
+            recent.Select(r => ReviewHandler.ToView(r, language)).ToList(),
+            profilePhoto?.Url,
+            workPhotos,
+            checkedDocuments));
     }
 
     public async Task<Result<IReadOnlyList<SlotView>>> GetAvailabilityAsync(Guid serviceId, DateOnly localDate, CancellationToken cancellationToken)

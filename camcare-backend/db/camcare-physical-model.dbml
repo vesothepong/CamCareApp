@@ -464,8 +464,45 @@ Table reviews {
   rating smallint [not null, note: '1 to 5']
   comment text
   is_hidden boolean [not null, default: false]
+  hidden_reason varchar(300) [note: 'required while hidden (010)']
+  hidden_by uuid [ref: > users.id]
+  hidden_at timestamptz
   created_at timestamptz [not null, default: `now()`]
   indexes { (provider_id, created_at) }
+}
+
+Table provider_photos {
+  id uuid [pk, default: `gen_random_uuid()`]
+  provider_id uuid [not null, ref: > provider_profiles.user_id]
+  kind varchar(10) [not null, note: 'profile (one per provider) or work (at most 8)']
+  file_key varchar(255) [not null, unique]
+  mime_type varchar(20) [not null, note: 'image/jpeg or image/png']
+  size_bytes int [not null, note: 'at most 5 MB']
+  caption varchar(120)
+  created_at timestamptz [not null, default: `now()`]
+  indexes { (provider_id, kind, created_at) }
+}
+
+Table reports {
+  id uuid [pk, default: `gen_random_uuid()`]
+  reporter_id uuid [not null, ref: > users.id]
+  reported_user_id uuid [not null, ref: > users.id, note: 'never the reporter']
+  booking_id uuid [not null, ref: > bookings.id]
+  review_id uuid [ref: > reviews.id, note: 'set when a provider reports a review']
+  reason varchar(20) [not null, note: 'no_show, late, rude, unsafe, unfair_price, pay_outside, fake_review, abusive_review, other']
+  details varchar(1000) [note: 'required for other']
+  status varchar(10) [not null, default: 'open', note: 'open or closed']
+  outcome varchar(20) [note: 'no_action, warned, suspended, review_hidden']
+  decision_note varchar(500)
+  decided_by uuid [ref: > users.id]
+  decided_at timestamptz
+  created_at timestamptz [not null, default: `now()`]
+  indexes {
+    (status, created_at)
+    reported_user_id
+    (reporter_id, created_at)
+  }
+  Note: 'One open report per reporter, booking and review (partial unique index). Closed with an outcome, a note and the admin.'
 }
 
 Table disputes {

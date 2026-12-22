@@ -85,7 +85,11 @@ public enum ProviderSort { Rating, Price, Response }
 
 public sealed record ProviderSearchQuery(Guid? CategoryId, string? District, decimal? MinRating, decimal? MaxPrice, ProviderSort Sort, int Page, int PageSize);
 
-public sealed record ProviderSearchItem(Guid ProviderId, string BusinessName, decimal RatingAvg, int RatingCount, decimal? FromPrice, string? Currency, int ServiceCount, int? AvgResponseMinutes);
+public sealed record ProviderSearchItem(Guid ProviderId, string BusinessName, decimal RatingAvg, int RatingCount, decimal? FromPrice, string? Currency, int ServiceCount, int? AvgResponseMinutes)
+{
+    /// <summary>The provider's profile photo, as a link that expires after an hour; null without one. Set by the search handler.</summary>
+    public string? PhotoUrl { get; init; }
+}
 
 public sealed record ProviderSearchPage(IReadOnlyList<ProviderSearchItem> Items, long Total, int Page, int PageSize);
 

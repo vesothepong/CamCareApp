@@ -71,8 +71,8 @@ internal sealed partial class LocalFileStorage(string root, long capBytes, Uri p
     private string Signature(string key, string expires) =>
         Convert.ToHexStringLower(HMACSHA256.HashData(signingKey, Encoding.UTF8.GetBytes(key + "\n" + expires)));
 
-    // Only the names the API itself makes: chat/{32 hex}/{32 hex}.jpg or .png, and provider-docs/{32 hex}/{32 hex}.jpg,
-    // .png or .pdf (application documents). Nothing else can be read or written.
-    [GeneratedRegex("^(chat/[0-9a-f]{32}/[0-9a-f]{32}\\.(jpg|png)|provider-docs/[0-9a-f]{32}/[0-9a-f]{32}\\.(jpg|png|pdf))$")]
+    // Only the names the API itself makes: chat/{32 hex}/{32 hex}.jpg or .png, provider-docs/{32 hex}/{32 hex}.jpg,
+    // .png or .pdf (application documents), and provider-photos/{32 hex}/{32 hex}.jpg or .png. Nothing else can be read or written.
+    [GeneratedRegex("^((chat|provider-photos)/[0-9a-f]{32}/[0-9a-f]{32}\\.(jpg|png)|provider-docs/[0-9a-f]{32}/[0-9a-f]{32}\\.(jpg|png|pdf))$")]
     private static partial Regex KeyPattern();
 }
