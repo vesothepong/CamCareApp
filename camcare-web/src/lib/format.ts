@@ -22,7 +22,7 @@ export const time: (date: Date | string, language?: Language) => string = (date)
  * language, so a Khmer page would show "December". Safari has them; this way every browser shows the same.
  */
 const khmerMonths = ['មករា', 'កុម្ភៈ', 'មីនា', 'មេសា', 'ឧសភា', 'មិថុនា', 'កក្កដា', 'សីហា', 'កញ្ញា', 'តុលា', 'វិច្ឆិកា', 'ធ្នូ']
-const khmerWeekdays: Record<string, string> = { Sun: 'អាទិត្យ', Mon: 'ចន្ទ', Tue: 'អង្គារ', Wed: 'ពុធ', Thu: 'ព្រហស្បតិ៍', Fri: 'សុក្រ', Sat: 'សៅរ៍' }
+const khmerWeekdays: Record<string, string> = { Sun: 'អាទិត្យ', Mon: 'ច័ន្ទ', Tue: 'អង្គារ', Wed: 'ពុធ', Thu: 'ព្រហស្បតិ៍', Fri: 'សុក្រ', Sat: 'សៅរ៍' }
 
 export type DateParts = { weekday?: 'long' | 'short'; day?: 'numeric'; month?: 'long' | 'short'; year?: 'numeric' }
 

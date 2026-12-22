@@ -19,7 +19,7 @@ describe('Khmer dates', () => {
   // Chrome has no Khmer dates, so these names are CamCare's own; the test holds in every browser.
   it('writes Khmer weekdays and months, in Cambodia time', () => {
     const late = '2026-12-27T18:00:00Z' // Monday 01:00 in Phnom Penh
-    expect(day(late, 'km')).toBe('ថ្ងៃចន្ទ 28 ធ្នូ')
+    expect(day(late, 'km')).toBe('ថ្ងៃច័ន្ទ 28 ធ្នូ')
     expect(longDate(late, 'km')).toBe('28 ធ្នូ 2026')
     expect(shortDay('2026-01-05T03:00:00Z', 'km')).toBe('5 មករា')
     expect(time(late, 'km')).toBe('01:00')
