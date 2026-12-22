@@ -105,3 +105,9 @@ public interface IProviderApplicationRepository
     /// <summary>The documents the chosen categories require (category_document_rules).</summary>
     Task<IReadOnlyCollection<string>> RequiredDocTypesAsync(IReadOnlyCollection<Guid> categoryIds, CancellationToken cancellationToken);
 }
+
+/// <summary>Forgets an account's remembered status, so a suspension or deletion applies to the very next request.</summary>
+public interface IAccountStatusCache
+{
+    void Forget(Guid userId);
+}
