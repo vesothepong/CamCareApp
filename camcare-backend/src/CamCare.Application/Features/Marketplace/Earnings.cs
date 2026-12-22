@@ -1,6 +1,7 @@
 using System.Globalization;
 using CamCare.Application.Abstractions;
 using CamCare.Application.Common;
+using CamCare.Application.Features.Admin;
 using CamCare.Application.Features.Bookings;
 using CamCare.Domain;
 using CamCare.Domain.Auth;
@@ -136,6 +137,42 @@ public sealed class EarningsHandler(ICurrentUser user, IEarningsSource source, I
 
         return Result.Ok(new EarningsView(Key(selected), balances, months, items));
     }
+
+    private static readonly string[] StatementHeader =
+        ["Paid on", "Booking", "Service", "Customer", "Status", "Currency", "Customer paid", "CamCare fee", "Your earnings"];
+
+    private static readonly string[] StatementHeaderKhmer =
+        ["ថ្ងៃបង់ប្រាក់", "ការកក់", "សេវា", "អតិថិជន", "ស្ថានភាព", "រូបិយប័ណ្ណ", "អតិថិជនបានបង់", "ថ្លៃសេវា CamCare", "ប្រាក់ចំណូលរបស់អ្នក"];
+
+    /// <summary>One month's paid jobs as a CSV file for the provider's own books: the same rows and amounts as the page.</summary>
+    public async Task<Result<CsvFile>> StatementAsync(string? month, string? language, CancellationToken cancellationToken)
+    {
+        var view = await HandleAsync(month, language, cancellationToken);
+        if (!view.IsSuccess)
+        {
+            return Guard.Fail<CsvFile>(view.Failure!);
+        }
+
+        var khmer = language == "km";
+        var csv = new Csv(khmer ? StatementHeaderKhmer : StatementHeader);
+        foreach (var i in view.Value!.Items.Reverse())
+        {
+            csv.Row(i.PaidAt.ToOffset(Cambodia).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), i.BookingCode, i.ServiceTitle, i.CustomerName,
+                StateName(i.State, khmer), i.Currency, Amount(i.Total), Amount(i.Commission), Amount(i.Earnings));
+        }
+
+        return Result.Ok(new CsvFile($"camcare-earnings-{view.Value.Month}.csv", csv.ToBytes()));
+    }
+
+    private static string StateName(EarningState state, bool khmer) => state switch
+    {
+        EarningState.Earned => khmer ? "បានរកបាន" : "Earned",
+        EarningState.OnHold => khmer ? "កំពុងរង់ចាំ" : "On hold",
+        EarningState.UnderReview => khmer ? "កំពុងពិនិត្យ" : "Under review",
+        _ => khmer ? "បានសងវិញ" : "Refunded",
+    };
+
+    private static string Amount(decimal amount) => amount.ToString("0.00", CultureInfo.InvariantCulture);
 
     /// <summary>
     /// The state of one booking's earnings, from its status and what the provider keeps after any refund.

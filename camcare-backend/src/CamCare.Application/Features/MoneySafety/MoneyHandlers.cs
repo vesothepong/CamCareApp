@@ -245,11 +245,18 @@ public sealed class BookingMoneyHandler(
 
 public sealed record PayoutAccountView(PayoutAccountType Type, string BankName, string AccountName, string AccountNumberMasked, DateTimeOffset UpdatedAt);
 
-public sealed record PayoutBalance(string Currency, decimal Earned, decimal PaidOut, decimal Available);
+public sealed record PayoutBalance(string Currency, decimal Earned, decimal PaidOut, decimal Available)
+{
+    /// <summary>
+    /// Paid out beyond what is earned now: a job was refunded, or a problem was reported on it, after CamCare paid it out.
+    /// Nothing is collected; the next earnings cover it first.
+    /// </summary>
+    public decimal Owed => Math.Max(0, PaidOut - Earned);
+}
 
 public sealed record PayoutHistoryItem(Guid Id, decimal Amount, string Currency, string Reference, DateTimeOffset PaidAt);
 
-public sealed record ProviderPayoutsView(PayoutAccountView? Account, IReadOnlyList<PayoutBalance> Balances, IReadOnlyList<PayoutHistoryItem> History, string Schedule);
+public sealed record ProviderPayoutsView(PayoutAccountView? Account, IReadOnlyList<PayoutBalance> Balances, IReadOnlyList<PayoutHistoryItem> History, string Schedule, DateOnly NextPayoutOn);
 
 /// <summary>A provider's payout account, what they can be paid, and what they were paid. CamCare pays out every Monday.</summary>
 public sealed class ProviderPayoutHandler(ICurrentUser user, IMoneyStore money, IEarningsSource earnings, IUnitOfWork unitOfWork, IClock clock)
@@ -270,7 +277,15 @@ public sealed class ProviderPayoutHandler(ICurrentUser user, IMoneyStore money, 
             account is null ? null : new PayoutAccountView(account.Type, account.BankName, account.AccountName, Mask(account.AccountNumber), account.UpdatedAt),
             balances,
             history.Select(h => new PayoutHistoryItem(h.Id, h.Amount, h.Currency, h.Reference, h.PaidAt)).ToList(),
-            Schedule));
+            Schedule,
+            NextPayoutDay(clock.UtcNow)));
+    }
+
+    /// <summary>The next Monday in Phnom Penh; on a Monday, that same day.</summary>
+    public static DateOnly NextPayoutDay(DateTimeOffset now)
+    {
+        var today = DateOnly.FromDateTime(now.ToOffset(EarningsHandler.Cambodia).DateTime);
+        return today.AddDays(((int)DayOfWeek.Monday - (int)today.DayOfWeek + 7) % 7);
     }
 
     public async Task<Result<ProviderPayoutsView>> SaveAccountAsync(PayoutAccountType type, string bankName, string accountName, string accountNumber, CancellationToken cancellationToken)

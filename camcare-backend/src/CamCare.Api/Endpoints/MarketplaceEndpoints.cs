@@ -93,6 +93,15 @@ public static class MarketplaceEndpoints
             .RequireAuthorization(Policies.Provider)
             .WithName("GetMyEarnings");
 
+        v1.MapGet("/provider/earnings/statement.csv", async (string? month, string? lang, EarningsHandler handler, CancellationToken ct) =>
+            {
+                var file = await handler.StatementAsync(month, lang, ct);
+                return file.IsSuccess ? Results.File(file.Value!.Content, "text/csv; charset=utf-8", file.Value.FileName) : file.Failure!.ToProblem();
+            })
+            .WithTags("Provider")
+            .RequireAuthorization(Policies.Provider)
+            .WithName("DownloadMyStatement");
+
         // ---------- Provider: schedule ----------
         var schedule = v1.MapGroup("/provider/schedule").WithTags("Provider").RequireAuthorization(Policies.Provider);
 
