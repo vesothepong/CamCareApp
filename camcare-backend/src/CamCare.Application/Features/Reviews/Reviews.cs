@@ -125,9 +125,10 @@ public sealed class ReviewHandler(ICurrentUser user, IBookingRepository bookings
         return Result.Ok(new ReviewPage(items.Select(r => ToView(r, language)).ToList(), total, page, pageSize));
     }
 
+    /// <summary>A review whose author deleted their account keeps its stars and words, but no name.</summary>
     public static ReviewView ToView(ReviewRecord record, string language) => new(
         record.Id,
-        ShortName(record.DisplayName),
+        record.DisplayName is null ? (language == "km" ? "អតិថិជនពីមុន" : "Former customer") : ShortName(record.DisplayName),
         record.Rating,
         record.Comment,
         (language == "km" && !string.IsNullOrWhiteSpace(record.ServiceTitleKm) ? record.ServiceTitleKm : record.ServiceTitleEn) ?? "Service",

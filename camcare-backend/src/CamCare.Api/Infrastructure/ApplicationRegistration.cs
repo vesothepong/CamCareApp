@@ -77,6 +77,11 @@ public static class ApplicationRegistration
         services.AddScoped<CamCare.Application.Features.Trust.ReportHandler>();
         services.AddScoped<CamCare.Application.Features.Trust.AdminReportHandler>();
         services.AddScoped<CamCare.Application.Features.Trust.AdminReviewHandler>();
+
+        // Step 3: deleting an account, settings and exports.
+        services.AddScoped<CamCare.Application.Features.Accounts.AccountDeletionHandler>();
+        services.AddScoped<CamCare.Application.Features.Admin.PlatformSettingsHandler>();
+        services.AddScoped<CamCare.Application.Features.Admin.ExportHandler>();
         return services;
     }
 }

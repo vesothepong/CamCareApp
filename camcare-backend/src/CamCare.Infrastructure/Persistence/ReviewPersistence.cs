@@ -41,7 +41,7 @@ internal sealed class ReviewStore(AppDbContext db) : IReviewStore
         }
 
         var rows = await db.Database.SqlQuery<ReviewRow>($"""
-            SELECT r.id AS "Id", u.display_name AS "DisplayName", r.rating::int AS "Rating", r.comment AS "Comment",
+            SELECT r.id AS "Id", CASE WHEN u.status = 'deleted' THEN NULL ELSE u.display_name END AS "DisplayName", r.rating::int AS "Rating", r.comment AS "Comment",
                    s.title_en AS "TitleEn", s.title_km AS "TitleKm", r.created_at AS "CreatedAt"
             FROM reviews r
             JOIN bookings b ON b.id = r.booking_id

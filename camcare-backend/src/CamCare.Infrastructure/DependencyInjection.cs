@@ -100,6 +100,15 @@ public static class DependencyInjection
         services.AddScoped<INotificationStore, NotificationStore>();
         services.AddSingleton<IAlertProblems, LoggedAlertProblems>();
 
+        // ----- Step 3: deleting accounts, settings, exports, and where to get help -----
+        services.AddScoped<CamCare.Application.Features.Accounts.IAccountDeletionStore, AccountDeletionStore>();
+        services.AddScoped<CamCare.Application.Features.Admin.ISettingsStore, SettingsStore>();
+        services.AddScoped<CamCare.Application.Features.Admin.IExportQueries, ExportQueries>();
+
+        // SUPPORT_TELEGRAM (a username such as CamCareSupport) and SUPPORT_EMAIL in .env. Both optional; never a personal phone.
+        services.AddSingleton(CamCare.Application.Features.Admin.SupportSettings.From(
+            configuration["Support:Telegram"], configuration["Support:Email"], configuration["Support:Hours"]));
+
         // ----- Telegram alerts -----
         // Optional. With a bot from @BotFather (TELEGRAM_BOT_TOKEN and TELEGRAM_BOT_USERNAME), people can link Telegram and
         // get their alerts there. Without it, alerts stay in the app's bell.

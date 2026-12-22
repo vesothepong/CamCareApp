@@ -63,7 +63,7 @@ public sealed record MoneyTotals(string Currency, decimal PaidToday, decimal Pai
 
 public sealed record DayStat(string Day, string Currency, decimal Paid, decimal Commission, int Bookings);
 
-public sealed record AttentionCounts(int PendingApplications, int LateRequests, int Disputes, int AwaitingConfirmation, int PaymentPending, int OpenReports);
+public sealed record AttentionCounts(int PendingApplications, int LateRequests, int Disputes, int AwaitingConfirmation, int PaymentPending, int OpenReports, int PayoutsDue);
 
 public sealed record AdminOverview(
     AttentionCounts Attention,
@@ -88,7 +88,7 @@ internal static class AdminGuard
 }
 
 /// <summary>The admin home: what needs attention, money in, bookings in motion and the last 14 days (UC-20).</summary>
-public sealed class AdminOverviewHandler(ICurrentUser user, IAdminQueries queries, IProviderApplicationRepository applications, Trust.ITrustStore trust, IClock clock)
+public sealed class AdminOverviewHandler(ICurrentUser user, IAdminQueries queries, IProviderApplicationRepository applications, Trust.ITrustStore trust, MoneySafety.AdminMoneyHandler moneyQueue, IClock clock)
 {
     public static readonly TimeSpan Cambodia = TimeSpan.FromHours(7);
 
@@ -132,7 +132,8 @@ public sealed class AdminOverviewHandler(ICurrentUser user, IAdminQueries querie
             Count(BookingStatus.Disputed),
             Count(BookingStatus.AwaitingConfirmation),
             Count(BookingStatus.PaymentPending),
-            await trust.CountOpenReportsAsync(cancellationToken));
+            await trust.CountOpenReportsAsync(cancellationToken),
+            (await moneyQueue.GetAsync(cancellationToken)).Value?.Payouts.Count ?? 0);
 
         var currencies = paid.Select(p => p.Currency).Distinct(StringComparer.Ordinal).OrderBy(c => c, StringComparer.Ordinal).ToList();
         if (currencies.Count == 0)
@@ -234,7 +235,8 @@ public sealed class SetUserStatusHandler(
     IAdminQueries queries,
     IAuditLog audit,
     IUnitOfWork unitOfWork,
-    IClock clock)
+    IClock clock,
+    IAccountStatusCache? statusCache = null)
 {
     public async Task<Result<AdminUserRow>> HandleAsync(Guid userId, bool suspend, CancellationToken cancellationToken)
     {
@@ -284,6 +286,7 @@ public sealed class SetUserStatusHandler(
         }
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
+        statusCache?.Forget(userId);
         var row = await queries.UserAsync(userId, cancellationToken);
         return Result.Ok(row!);
     }
