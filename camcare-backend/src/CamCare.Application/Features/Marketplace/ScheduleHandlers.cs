@@ -1,5 +1,6 @@
 using CamCare.Application.Abstractions;
 using CamCare.Application.Common;
+using CamCare.Domain.Bookings;
 using CamCare.Domain.Common;
 using CamCare.Domain.Scheduling;
 
@@ -9,9 +10,15 @@ public sealed record HoursBlock(DayOfWeek Weekday, TimeOnly Start, TimeOnly End)
 
 public sealed record TimeOffView(Guid Id, DateTimeOffset StartsAt, DateTimeOffset EndsAt, string? Reason);
 
-public sealed record ScheduleView(IReadOnlyList<HoursBlock> WorkingHours, IReadOnlyList<TimeOffView> TimeOff, IReadOnlyList<string> Districts);
+public sealed record ScheduleView(IReadOnlyList<HoursBlock> WorkingHours, IReadOnlyList<TimeOffView> TimeOff, IReadOnlyList<string> Districts)
+{
+    /// <summary>The provider's base and how far they travel; null until they set it.</summary>
+    public WorkAreaView? WorkArea { get; init; }
+}
 
-/// <summary>A verified provider sets weekly hours, time off and the districts they work in (UC-15).</summary>
+public sealed record WorkAreaView(decimal Latitude, decimal Longitude, int RadiusKm);
+
+/// <summary>A verified provider sets weekly hours, time off and where they work (UC-15).</summary>
 public sealed class ScheduleHandler(ICurrentUser user, IProviderDirectory directory, IScheduleRepository schedule, IUnitOfWork unitOfWork, IClock clock)
 {
     public const int MaxDistricts = 30;
@@ -56,6 +63,29 @@ public sealed class ScheduleHandler(ICurrentUser user, IProviderDirectory direct
         return Result.Ok(await LoadAsync(providerId, cancellationToken));
     }
 
+    /// <summary>Sets the base on the map and the distance from it. From then on this decides who can book, not the districts.</summary>
+    public async Task<Result<ScheduleView>> SetWorkAreaAsync(decimal latitude, decimal longitude, int radiusKm, CancellationToken cancellationToken)
+    {
+        var (denied, providerId) = await Guard.VerifiedProviderAsync(user, directory, cancellationToken);
+        if (denied is not null)
+        {
+            return Guard.Fail<ScheduleView>(denied);
+        }
+
+        var place = new MapPin(latitude, longitude);
+        if (await schedule.FindWorkAreaAsync(providerId, cancellationToken) is { } area)
+        {
+            area.Change(place, radiusKm, clock.UtcNow);
+        }
+        else
+        {
+            await schedule.AddWorkAreaAsync(WorkArea.Create(providerId, place, radiusKm, clock.UtcNow), cancellationToken);
+        }
+
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return Result.Ok(await LoadAsync(providerId, cancellationToken));
+    }
+
     public async Task<Result<TimeOffView>> AddTimeOffAsync(DateTimeOffset start, DateTimeOffset end, string? reason, CancellationToken cancellationToken)
     {
         var (denied, providerId) = await Guard.VerifiedProviderAsync(user, directory, cancellationToken);
@@ -95,9 +125,13 @@ public sealed class ScheduleHandler(ICurrentUser user, IProviderDirectory direct
         var hours = await schedule.ListHoursAsync(providerId, cancellationToken);
         var timeOff = await schedule.ListTimeOffAsync(providerId, now, now.AddDays(Availability.MaxDaysAhead + 30), cancellationToken);
         var areas = await schedule.ListAreasAsync(providerId, cancellationToken);
+        var workArea = await schedule.FindWorkAreaAsync(providerId, cancellationToken);
         return new ScheduleView(
             hours.OrderBy(h => h.Weekday).ThenBy(h => h.StartTime).Select(h => new HoursBlock(h.Weekday, h.StartTime, h.EndTime)).ToList(),
             timeOff.OrderBy(t => t.StartsAt).Select(t => new TimeOffView(t.Id, t.StartsAt, t.EndsAt, t.Reason)).ToList(),
-            areas.Select(a => a.District).OrderBy(d => d, StringComparer.Ordinal).ToList());
+            areas.Select(a => a.District).OrderBy(d => d, StringComparer.Ordinal).ToList())
+        {
+            WorkArea = workArea is null ? null : new WorkAreaView(workArea.Latitude, workArea.Longitude, workArea.RadiusKm),
+        };
     }
 }

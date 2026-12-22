@@ -45,6 +45,11 @@ public interface IScheduleRepository
 
     Task<IReadOnlyList<ServiceArea>> ListAreasAsync(Guid providerId, CancellationToken cancellationToken);
 
+    /// <summary>The provider's base and distance; null until they set one.</summary>
+    Task<WorkArea?> FindWorkAreaAsync(Guid providerId, CancellationToken cancellationToken);
+
+    Task AddWorkAreaAsync(WorkArea area, CancellationToken cancellationToken);
+
     Task ReplaceAreasAsync(Guid providerId, IReadOnlyList<ServiceArea> areas, CancellationToken cancellationToken);
 }
 
@@ -84,14 +89,27 @@ public interface ICommissionRates
     Task<decimal> GetRateAsync(Guid providerId, Guid categoryId, DateTimeOffset now, CancellationToken cancellationToken);
 }
 
-public enum ProviderSort { Rating, Price, Response }
+public enum ProviderSort { Rating, Price, Response, Distance }
 
-public sealed record ProviderSearchQuery(Guid? CategoryId, string? District, decimal? MinRating, decimal? MaxPrice, ProviderSort Sort, int Page, int PageSize);
+public sealed record ProviderSearchQuery(Guid? CategoryId, string? District, decimal? MinRating, decimal? MaxPrice, ProviderSort Sort, int Page, int PageSize)
+{
+    /// <summary>Where the job is: only providers who travel there, each with their distance.</summary>
+    public MapPin? Near { get; init; }
+
+    /// <summary>Also those who do not travel there, marked with <see cref="ProviderSearchItem.Serves"/> false.</summary>
+    public bool Anywhere { get; init; }
+}
 
 public sealed record ProviderSearchItem(Guid ProviderId, string BusinessName, decimal RatingAvg, int RatingCount, decimal? FromPrice, string? Currency, int ServiceCount, int? AvgResponseMinutes)
 {
     /// <summary>The provider's profile photo, as a link that expires after an hour; null without one. Set by the search handler.</summary>
     public string? PhotoUrl { get; init; }
+
+    /// <summary>About how far the provider's base is from the place asked for, in whole kilometres; null when either is not known.</summary>
+    public int? DistanceKm { get; init; }
+
+    /// <summary>Whether they travel to the place asked for. Always true unless the search was for anywhere.</summary>
+    public bool Serves { get; init; } = true;
 }
 
 public sealed record ProviderSearchPage(IReadOnlyList<ProviderSearchItem> Items, long Total, int Page, int PageSize);

@@ -1,4 +1,4 @@
--- Tests for search_providers. Run after the schema and migrations 002 and 003, on an empty copy of the database.
+-- Tests for search_providers. Run after the schema and all migrations, on an empty copy of the database.
 BEGIN;
 CREATE TEMP TABLE r (n serial, name text, ok boolean, detail text);
 CREATE FUNCTION pg_temp.t(p_name text, p_ok boolean, p_detail text DEFAULT '') RETURNS void LANGUAGE sql AS
@@ -60,6 +60,14 @@ SELECT pg_temp.t('S11 paging: limit 2 returns 2 rows and the full count', (SELEC
 SELECT pg_temp.t('S12 paging: the second page has the last provider', (SELECT array_agg(business_name) = ARRAY['Bravo Cool'] FROM search_providers(NULL, NULL, NULL, NULL, 'rating', 2, 2)));
 SELECT pg_temp.t('S13 a huge limit is capped at 50 and a negative offset is treated as 0', (SELECT count(*) = 3 FROM search_providers(NULL, NULL, NULL, NULL, 'rating', 100000, -5)));
 SELECT pg_temp.t('S14 a provider not approved for the category is hidden', (SELECT count(*) = 0 FROM search_providers((SELECT id FROM categories WHERE name_en = 'Plumbing'), NULL, NULL, NULL, 'rating', 20, 0)));
+-- By place (migration 013). Alpha: base in Toul Kork, 5 km. Bravo: base in Mean Chey, 10 km. Charlie: districts only (Daun Penh).
+INSERT INTO provider_work_areas (provider_id, latitude, longitude, radius_km) VALUES
+  ('a0000000-0000-0000-0000-00000000000a', 11.578, 104.900, 5), ('b0000000-0000-0000-0000-00000000000b', 11.530, 104.930, 10);
+SELECT pg_temp.t('S20 the distance formula: Toul Kork to Chamkar Doung is 9 to 10 km', distance_km(11.5782, 104.9004, 11.495, 104.88) BETWEEN 9 AND 10);
+SELECT pg_temp.t('S21 near Toul Kork: closest first, a provider with districts only comes last', (SELECT array_agg(business_name ORDER BY ord) = ARRAY['Alpha Air', 'Bravo Cool', 'Charlie Clean'] FROM (SELECT business_name, row_number() OVER () ord FROM search_providers(NULL, NULL, NULL, NULL, 'distance', 20, 0, 11.585, 104.910)) x));
+SELECT pg_temp.t('S22 Chamkar Doung is outside Alpha''s 5 km and inside Bravo''s 10 km; Charlie does not list Dangkao', (SELECT array_agg(business_name) = ARRAY['Bravo Cool'] FROM search_providers(NULL, 'Dangkao', NULL, NULL, 'distance', 20, 0, 11.495, 104.880)));
+SELECT pg_temp.t('S23 anywhere returns all three, with serves telling them apart', (SELECT count(*) = 3 AND count(*) FILTER (WHERE serves) = 1 FROM search_providers(NULL, 'Dangkao', NULL, NULL, 'distance', 20, 0, 11.495, 104.880, true)));
+SELECT pg_temp.t('S24 a radius of 21 km is refused', (SELECT count(*) = 1 FROM pg_constraint WHERE conrelid = 'provider_work_areas'::regclass AND pg_get_constraintdef(oid) LIKE '%radius_km%20%'));
 UPDATE categories SET is_active = false WHERE name_en = 'Home cleaning';
 SELECT pg_temp.t('S15 a retired category hides its services', (SELECT count(*) = 0 FROM search_providers(NULL, NULL, NULL, NULL, 'rating', 20, 0) WHERE business_name = 'Charlie Clean'));
 UPDATE provider_profiles SET status = 'suspended' WHERE user_id = 'a0000000-0000-0000-0000-00000000000a';

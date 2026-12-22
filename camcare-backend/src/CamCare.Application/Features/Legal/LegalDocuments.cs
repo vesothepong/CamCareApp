@@ -32,7 +32,7 @@ public static class LegalDocuments
             • Your account: your name, email, phone number and language. Your password is stored only as a secure hash, never as text.
             • Your bookings: the service, the date, the address of the job and its place on the map if you set one, what you wrote about the problem, prices, and the messages and photos you send in the chat.
             • Payments: amounts, status and references. Card and bank details are handled by the payment service (KHQR through your bank); CamCare does not see your card number.
-            • Providers only: business details, the ID and certificate or reference you send to be verified, your photos, and the bank or wallet account we pay you to (stored encrypted).
+            • Providers only: business details, the ID and certificate or reference you send to be verified, your photos, the base you work from (kept to about 100 metres) and how far you travel, and the bank or wallet account we pay you to (stored encrypted).
             • Reviews and reports you write.
             • Security records: when you sign in and from which network, kept to protect your account.
             """),
@@ -47,13 +47,13 @@ public static class LegalDocuments
             """),
         new("Who sees what", """
             • A provider sees your name, phone number and the job address only for bookings with them, and the exact address and map place only after accepting.
-            • Customers see a provider's business name, photos, services and reviews.
+            • Customers see a provider's business name, photos, services and reviews, and about how far away they are, never the base itself.
             • Reviews show a short name, such as "Srey P.".
             • CamCare staff see what they need for support, safety and payments. Every sensitive action they take is recorded.
             • Services that run CamCare for us: hosting, photo storage, email and Telegram for alerts. Alerts never contain your address, your phone number or your chat messages.
             """),
         new("Photos", "When you send a photo in the chat, or a provider adds a photo to their page, CamCare removes the hidden location data from it before it is stored."),
-        new("How long we keep it", "We keep your information while your account is open. When you delete your account, we remove your name, email, phone number, password, saved addresses, alerts, Telegram link and, for providers, photos, documents and payout account. The address and its place on the map are removed from your past bookings too. We keep the bookings, payments and reviews themselves, without your name, because the law and the other person need them; they show \"Deleted user\" or \"Former customer\"."),
+        new("How long we keep it", "We keep your information while your account is open. When you delete your account, we remove your name, email, phone number, password, saved addresses, alerts, Telegram link and, for providers, photos, documents, work area and payout account. The address and its place on the map are removed from your past bookings too. We keep the bookings, payments and reviews themselves, without your name, because the law and the other person need them; they show \"Deleted user\" or \"Former customer\"."),
         new("Your choices", """
             • Change your name, phone number and language in your profile.
             • Turn Telegram alerts on or off at any time.
@@ -73,7 +73,7 @@ public static class LegalDocuments
             • គណនីរបស់អ្នក៖ ឈ្មោះ អ៊ីមែល លេខទូរស័ព្ទ និងភាសា។ ពាក្យសម្ងាត់ត្រូវបានរក្សាទុកតែជាទម្រង់ hash ដែលមានសុវត្ថិភាព មិនមែនជាអក្សរទេ។
             • ការកក់របស់អ្នក៖ សេវា កាលបរិច្ឆេទ អាសយដ្ឋានការងារ និងទីតាំងលើផែនទីបើអ្នកបានកំណត់ អ្វីដែលអ្នកសរសេរអំពីបញ្ហា តម្លៃ និងសារ និងរូបថតដែលអ្នកផ្ញើក្នុងការជជែក។
             • ការបង់ប្រាក់៖ ចំនួនទឹកប្រាក់ ស្ថានភាព និងលេខយោង។ ព័ត៌មានកាត ឬធនាគារ ត្រូវបានគ្រប់គ្រងដោយសេវាបង់ប្រាក់ (KHQR តាមធនាគាររបស់អ្នក)។ CamCare មិនឃើញលេខកាតរបស់អ្នកទេ។
-            • សម្រាប់អ្នកផ្តល់សេវា៖ ព័ត៌មានអាជីវកម្ម អត្តសញ្ញាណប័ណ្ណ និងវិញ្ញាបនបត្រ ឬការបញ្ជាក់ដែលអ្នកផ្ញើដើម្បីផ្ទៀងផ្ទាត់ រូបថតរបស់អ្នក និងគណនីធនាគារ ឬកាបូបដែលយើងបង់ប្រាក់ឲ្យអ្នក (រក្សាទុកជាកូដសម្ងាត់)។
+            • សម្រាប់អ្នកផ្តល់សេវា៖ ព័ត៌មានអាជីវកម្ម អត្តសញ្ញាណប័ណ្ណ និងវិញ្ញាបនបត្រ ឬការបញ្ជាក់ដែលអ្នកផ្ញើដើម្បីផ្ទៀងផ្ទាត់ រូបថតរបស់អ្នក ទីតាំងមូលដ្ឋានដែលអ្នកធ្វើការ (ប្រហែល ១០០ ម៉ែត្រ) និងចម្ងាយដែលអ្នកធ្វើដំណើរ និងគណនីធនាគារ ឬកាបូបដែលយើងបង់ប្រាក់ឲ្យអ្នក (រក្សាទុកជាកូដសម្ងាត់)។
             • ការវាយតម្លៃ និងរបាយការណ៍ដែលអ្នកសរសេរ។
             • កំណត់ត្រាសុវត្ថិភាព៖ ពេលដែលអ្នកចូល និងពីបណ្តាញណា ដើម្បីការពារគណនីរបស់អ្នក។
             """),
@@ -88,13 +88,13 @@ public static class LegalDocuments
             """),
         new("អ្នកណាឃើញអ្វី", """
             • អ្នកផ្តល់សេវាឃើញឈ្មោះ លេខទូរស័ព្ទ និងអាសយដ្ឋានការងាររបស់អ្នក តែសម្រាប់ការកក់ជាមួយពួកគេប៉ុណ្ណោះ ហើយអាសយដ្ឋានពិតប្រាកដ និងទីតាំងលើផែនទី បង្ហាញតែក្រោយពេលពួកគេទទួលយក។
-            • អតិថិជនឃើញឈ្មោះអាជីវកម្ម រូបថត សេវា និងការវាយតម្លៃរបស់អ្នកផ្តល់សេវា។
+            • អតិថិជនឃើញឈ្មោះអាជីវកម្ម រូបថត សេវា និងការវាយតម្លៃរបស់អ្នកផ្តល់សេវា និងចម្ងាយប្រហែល ប៉ុន្តែមិនឃើញទីតាំងមូលដ្ឋានទេ។
             • ការវាយតម្លៃបង្ហាញឈ្មោះខ្លី ដូចជា "Srey P."។
             • បុគ្គលិក CamCare ឃើញអ្វីដែលពួកគេត្រូវការសម្រាប់ជំនួយ សុវត្ថិភាព និងការបង់ប្រាក់។ សកម្មភាពសំខាន់ៗរបស់ពួកគេត្រូវបានកត់ត្រាទុក។
             • សេវាដែលដំណើរការ CamCare ឲ្យយើង៖ ម៉ាស៊ីនមេ កន្លែងផ្ទុករូបថត អ៊ីមែល និង Telegram សម្រាប់ការជូនដំណឹង។ ការជូនដំណឹងមិនដែលមានអាសយដ្ឋាន លេខទូរស័ព្ទ ឬសារជជែករបស់អ្នកទេ។
             """),
         new("រូបថត", "នៅពេលអ្នកផ្ញើរូបថតក្នុងការជជែក ឬអ្នកផ្តល់សេវាបន្ថែមរូបថតទៅទំព័ររបស់ពួកគេ CamCare លុបព័ត៌មានទីតាំងដែលលាក់ក្នុងរូបថតចេញ មុនពេលរក្សាទុក។"),
-        new("យើងរក្សាទុករយៈពេលប៉ុន្មាន", "យើងរក្សាព័ត៌មានរបស់អ្នក ខណៈគណនីរបស់អ្នកនៅបើក។ នៅពេលអ្នកលុបគណនី យើងលុបឈ្មោះ អ៊ីមែល លេខទូរស័ព្ទ ពាក្យសម្ងាត់ អាសយដ្ឋានដែលបានរក្សាទុក ការជូនដំណឹង ការភ្ជាប់ Telegram និងសម្រាប់អ្នកផ្តល់សេវា រូបថត ឯកសារ និងគណនីទទួលប្រាក់។ អាសយដ្ឋាន និងទីតាំងលើផែនទីក៏ត្រូវបានលុបចេញពីការកក់ពីមុនរបស់អ្នកដែរ។ យើងរក្សាការកក់ ការបង់ប្រាក់ និងការវាយតម្លៃ ដោយគ្មានឈ្មោះរបស់អ្នក ព្រោះច្បាប់ និងភាគីម្ខាងទៀតត្រូវការវា។ វានឹងបង្ហាញថា \"អ្នកប្រើដែលបានលុប\" ឬ \"អតិថិជនពីមុន\"។"),
+        new("យើងរក្សាទុករយៈពេលប៉ុន្មាន", "យើងរក្សាព័ត៌មានរបស់អ្នក ខណៈគណនីរបស់អ្នកនៅបើក។ នៅពេលអ្នកលុបគណនី យើងលុបឈ្មោះ អ៊ីមែល លេខទូរស័ព្ទ ពាក្យសម្ងាត់ អាសយដ្ឋានដែលបានរក្សាទុក ការជូនដំណឹង ការភ្ជាប់ Telegram និងសម្រាប់អ្នកផ្តល់សេវា រូបថត ឯកសារ តំបន់ធ្វើការ និងគណនីទទួលប្រាក់។ អាសយដ្ឋាន និងទីតាំងលើផែនទីក៏ត្រូវបានលុបចេញពីការកក់ពីមុនរបស់អ្នកដែរ។ យើងរក្សាការកក់ ការបង់ប្រាក់ និងការវាយតម្លៃ ដោយគ្មានឈ្មោះរបស់អ្នក ព្រោះច្បាប់ និងភាគីម្ខាងទៀតត្រូវការវា។ វានឹងបង្ហាញថា \"អ្នកប្រើដែលបានលុប\" ឬ \"អតិថិជនពីមុន\"។"),
         new("ជម្រើសរបស់អ្នក", """
             • ប្តូរឈ្មោះ លេខទូរស័ព្ទ និងភាសានៅក្នុងប្រវត្តិរូបរបស់អ្នក។
             • បើក ឬបិទការជូនដំណឹង Telegram នៅពេលណាក៏បាន។

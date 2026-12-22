@@ -5,6 +5,7 @@ using CamCare.Application.Features.Marketplace;
 using CamCare.Domain;
 using CamCare.Domain.Bookings;
 using CamCare.Domain.Common;
+using CamCare.Domain.Scheduling;
 
 namespace CamCare.Application.Features.Bookings;
 
@@ -62,12 +63,18 @@ public sealed class RequestBookingHandler(
             return Result.Fail<BookingCreated>(ErrorKind.Validation, "booking.slot", "Give both a start and an end time, or neither.");
         }
 
-        if (command.Latitude.HasValue != command.Longitude.HasValue)
+        var pin = MapPin.From(command.Latitude, command.Longitude);
+        var area = await schedule.FindWorkAreaAsync(service.ProviderId, cancellationToken);
+        if (area is not null && pin is null)
         {
-            return Result.Fail<BookingCreated>(ErrorKind.Validation, "booking.pin", "Give both a latitude and a longitude, or neither.");
+            return Result.Fail<BookingCreated>(ErrorKind.Validation, "booking.pin_required", "Set the place of the job on the map, so we can check that the provider travels there.");
         }
 
-        MapPin? pin = command.Latitude is { } latitude && command.Longitude is { } longitude ? new MapPin(latitude, longitude) : null;
+        var districts = (await schedule.ListAreasAsync(service.ProviderId, cancellationToken)).Select(a => a.District).ToList();
+        if (!Coverage.Serves(area, districts, pin, command.AddressDistrict))
+        {
+            return Result.Fail<BookingCreated>(ErrorKind.Validation, "booking.outside_area", "This provider doesn't travel to that address. Choose a provider closer to it.");
+        }
 
         TimeRange? slot = command.PreferredStart is { } start && command.PreferredEnd is { } end
             ? new TimeRange(start, end)

@@ -97,6 +97,11 @@ internal sealed class ScheduleRepository(AppDbContext db) : IScheduleRepository
     public async Task<IReadOnlyList<ServiceArea>> ListAreasAsync(Guid providerId, CancellationToken cancellationToken) =>
         await db.ServiceAreas.Where(a => a.ProviderId == providerId).ToListAsync(cancellationToken);
 
+    public Task<WorkArea?> FindWorkAreaAsync(Guid providerId, CancellationToken cancellationToken) =>
+        db.WorkAreas.FirstOrDefaultAsync(a => a.ProviderId == providerId, cancellationToken);
+
+    public async Task AddWorkAreaAsync(WorkArea area, CancellationToken cancellationToken) => await db.WorkAreas.AddAsync(area, cancellationToken);
+
     public async Task ReplaceAreasAsync(Guid providerId, IReadOnlyList<ServiceArea> areas, CancellationToken cancellationToken)
     {
         // Keep districts that stay, so their rows are untouched; remove the dropped ones and add the new ones.
@@ -236,7 +241,7 @@ internal sealed class CommissionRates(AppDbContext db) : ICommissionRates
     }
 }
 
-/// <summary>Calls the search_providers function from migration 003. The parameters are cast so PostgreSQL knows their types when null.</summary>
+/// <summary>Calls the search_providers function (migrations 003 and 013). The parameters are cast so PostgreSQL knows their types when null.</summary>
 internal sealed class ProviderSearch(AppDbContext db) : IProviderSearch
 {
     public async Task<ProviderSearchPage> SearchAsync(ProviderSearchQuery query, CancellationToken cancellationToken)
@@ -245,6 +250,7 @@ internal sealed class ProviderSearch(AppDbContext db) : IProviderSearch
         {
             ProviderSort.Price => "price",
             ProviderSort.Response => "response",
+            ProviderSort.Distance => "distance",
             _ => "rating",
         };
         var offset = (query.Page - 1) * query.PageSize;
@@ -252,13 +258,19 @@ internal sealed class ProviderSearch(AppDbContext db) : IProviderSearch
         var rows = await db.Database.SqlQuery<SearchRow>($"""
             SELECT provider_id AS "ProviderId", business_name AS "BusinessName", rating_avg AS "RatingAvg", rating_count AS "RatingCount",
                    from_price AS "FromPrice", currency::text AS "Currency", service_count::int AS "ServiceCount",
-                   avg_response_minutes AS "AvgResponseMinutes", total_count AS "TotalCount"
+                   avg_response_minutes AS "AvgResponseMinutes", total_count AS "TotalCount",
+                   distance AS "Distance", serves AS "Serves"
             FROM search_providers({query.CategoryId}::uuid, {query.District}::text, {query.MinRating}::numeric, {query.MaxPrice}::numeric,
-                                  {sort}::text, {query.PageSize}::int, {offset}::int)
+                                  {sort}::text, {query.PageSize}::int, {offset}::int,
+                                  {query.Near?.Latitude}::numeric, {query.Near?.Longitude}::numeric, {query.Anywhere}::boolean)
             """).ToListAsync(cancellationToken);
 
         var total = rows.Count > 0 ? rows[0].TotalCount : 0;
-        var items = rows.Select(r => new ProviderSearchItem(r.ProviderId, r.BusinessName, r.RatingAvg, r.RatingCount, r.FromPrice, r.Currency, r.ServiceCount, r.AvgResponseMinutes)).ToList();
+        var items = rows.Select(r => new ProviderSearchItem(r.ProviderId, r.BusinessName, r.RatingAvg, r.RatingCount, r.FromPrice, r.Currency, r.ServiceCount, r.AvgResponseMinutes)
+        {
+            DistanceKm = r.Distance is { } km ? Coverage.RoundedKm(km) : null,
+            Serves = r.Serves,
+        }).ToList();
         return new ProviderSearchPage(items, total, query.Page, query.PageSize);
     }
 
@@ -341,4 +353,6 @@ internal sealed class SearchRow
     public int ServiceCount { get; set; }
     public int? AvgResponseMinutes { get; set; }
     public long TotalCount { get; set; }
+    public double? Distance { get; set; }
+    public bool Serves { get; set; }
 }

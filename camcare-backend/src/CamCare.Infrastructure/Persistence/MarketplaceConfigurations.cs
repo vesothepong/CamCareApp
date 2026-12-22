@@ -92,6 +92,21 @@ internal sealed class TimeOffConfiguration : IEntityTypeConfiguration<TimeOff>
     }
 }
 
+internal sealed class WorkAreaConfiguration : IEntityTypeConfiguration<WorkArea>
+{
+    public void Configure(EntityTypeBuilder<WorkArea> builder)
+    {
+        builder.ToTable("provider_work_areas");
+        builder.HasKey(x => x.ProviderId);
+        builder.Property(x => x.ProviderId).HasColumnName("provider_id").ValueGeneratedNever();
+        builder.Property(x => x.Latitude).HasColumnName("latitude").HasColumnType("numeric(9,6)");
+        builder.Property(x => x.Longitude).HasColumnName("longitude").HasColumnType("numeric(9,6)");
+        builder.Property(x => x.RadiusKm).HasColumnName("radius_km");
+        builder.Property(x => x.UpdatedAt).HasColumnName("updated_at");
+        builder.Ignore(x => x.Base);
+    }
+}
+
 internal sealed class ServiceAreaConfiguration : IEntityTypeConfiguration<ServiceArea>
 {
     public void Configure(EntityTypeBuilder<ServiceArea> builder)

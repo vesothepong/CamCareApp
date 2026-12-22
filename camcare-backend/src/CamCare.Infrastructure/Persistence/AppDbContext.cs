@@ -36,6 +36,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 
     public DbSet<TimeOff> TimeOff => Set<TimeOff>();
 
+    public DbSet<WorkArea> WorkAreas => Set<WorkArea>();
+
     public DbSet<ServiceArea> ServiceAreas => Set<ServiceArea>();
 
     public DbSet<Quotation> Quotations => Set<Quotation>();

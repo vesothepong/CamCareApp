@@ -53,6 +53,7 @@ internal sealed class AccountDeletionStore(AppDbContext db) : IAccountDeletionSt
         await database.ExecuteSqlAsync($"""
             UPDATE provider_profiles SET business_name = 'Deleted provider', bio = NULL, status = 'suspended' WHERE user_id = {userId}
             """, cancellationToken);
+        await database.ExecuteSqlAsync($"DELETE FROM provider_work_areas WHERE provider_id = {userId}", cancellationToken);
         await database.ExecuteSqlAsync($"UPDATE services SET is_active = false WHERE provider_id = {userId}", cancellationToken);
         await database.ExecuteSqlAsync($"""
             DELETE FROM payout_accounts a WHERE a.provider_id = {userId} AND NOT EXISTS (SELECT 1 FROM payouts p WHERE p.account_id = a.id)

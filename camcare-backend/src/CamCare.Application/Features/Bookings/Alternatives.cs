@@ -1,6 +1,7 @@
 using CamCare.Application.Abstractions;
 using CamCare.Application.Common;
 using CamCare.Application.Features.Marketplace;
+using CamCare.Domain.Bookings;
 
 namespace CamCare.Application.Features.Bookings;
 
@@ -8,7 +9,7 @@ public sealed record AlternativesView(Guid CategoryId, string District, IReadOnl
 
 /// <summary>
 /// After a request ends without a job (no answer, declined, cancelled by the provider), the customer sees other
-/// providers of the same kind of service: first in the same district, else anywhere, best rated first.
+/// providers of the same kind of service: those who travel to the address, closest first, else anyone.
 /// </summary>
 public sealed class BookingAlternativesHandler(ICurrentUser user, IBookingRepository bookings, ICatalogRepository catalog, IProviderSearch search)
 {
@@ -33,14 +34,17 @@ public sealed class BookingAlternativesHandler(ICurrentUser user, IBookingReposi
             return Result.Ok(new AlternativesView(Guid.Empty, booking.AddressDistrict, []));
         }
 
-        var nearby = await SearchAsync(service.CategoryId, booking.AddressDistrict, booking.ProviderId, cancellationToken);
-        var providers = nearby.Count > 0 ? nearby : await SearchAsync(service.CategoryId, null, booking.ProviderId, cancellationToken);
+        var nearby = await SearchAsync(service.CategoryId, booking, anywhere: false, cancellationToken);
+        var providers = nearby.Count > 0 ? nearby : await SearchAsync(service.CategoryId, booking, anywhere: true, cancellationToken);
         return Result.Ok(new AlternativesView(service.CategoryId, booking.AddressDistrict, providers));
     }
 
-    private async Task<IReadOnlyList<ProviderSearchItem>> SearchAsync(Guid categoryId, string? district, Guid excluded, CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<ProviderSearchItem>> SearchAsync(Guid categoryId, Booking booking, bool anywhere, CancellationToken cancellationToken)
     {
-        var page = await search.SearchAsync(new ProviderSearchQuery(categoryId, district, null, null, ProviderSort.Rating, 1, MaxProviders + 1), cancellationToken);
-        return page.Items.Where(p => p.ProviderId != excluded).Take(MaxProviders).ToList();
+        var near = MapPin.From(booking.Latitude, booking.Longitude);
+        var sort = near is null ? ProviderSort.Rating : ProviderSort.Distance;
+        var query = new ProviderSearchQuery(categoryId, booking.AddressDistrict, null, null, sort, 1, MaxProviders + 1) { Near = near, Anywhere = anywhere };
+        var page = await search.SearchAsync(query, cancellationToken);
+        return page.Items.Where(p => p.ProviderId != booking.ProviderId).Take(MaxProviders).ToList();
     }
 }

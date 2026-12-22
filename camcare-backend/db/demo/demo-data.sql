@@ -164,6 +164,16 @@ INSERT INTO user_roles (user_id, role) VALUES ('de300000-0000-4000-8000-00030000
 INSERT INTO addresses (id, customer_id, label, line, district) VALUES ('de300000-0000-4000-8000-000400000003', 'de300000-0000-4000-8000-000300000003', 'Apartment', 'Street 516, building B, room 405', 'Toul Kork') ON CONFLICT (id) DO NOTHING;
 UPDATE customer_profiles SET default_address_id = 'de300000-0000-4000-8000-000400000003' WHERE user_id = 'de300000-0000-4000-8000-000300000003' AND default_address_id IS NULL;
 
+-- Where the demo providers work: a base and how far they travel.
+INSERT INTO provider_work_areas (provider_id, latitude, longitude, radius_km) VALUES
+  ('de300000-0000-4000-8000-000100000001', 11.578, 104.9, 8),
+  ('de300000-0000-4000-8000-000100000002', 11.55, 104.925, 6),
+  ('de300000-0000-4000-8000-000100000003', 11.568, 104.922, 5),
+  ('de300000-0000-4000-8000-000100000004', 11.604, 104.905, 10),
+  ('de300000-0000-4000-8000-000100000005', 11.53, 104.93, 7),
+  ('de300000-0000-4000-8000-000100000006', 11.585, 104.87, 8)
+ON CONFLICT (provider_id) DO NOTHING;
+
 -- Earlier versions of this script added jobs without chats. Remove those jobs so they can be redone with their chats.
 -- (Needs the postgres superuser, which 'docker compose exec ... -U postgres' is.)
 SET LOCAL session_replication_role = replica;

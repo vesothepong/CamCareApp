@@ -3,6 +3,7 @@ using CamCare.Application.Common;
 using CamCare.Application.Features.Reviews;
 using CamCare.Application.Features.Trust;
 using CamCare.Domain;
+using CamCare.Domain.Bookings;
 using CamCare.Domain.Catalog;
 using CamCare.Domain.Common;
 using CamCare.Domain.Scheduling;
@@ -24,7 +25,14 @@ public sealed record ProviderProfileView(
     IReadOnlyList<ReviewView> RecentReviews,
     string? PhotoUrl,
     IReadOnlyList<PhotoView> WorkPhotos,
-    IReadOnlyList<string> CheckedDocuments);
+    IReadOnlyList<string> CheckedDocuments)
+{
+    /// <summary>How far the provider travels from their base; null while they still use districts.</summary>
+    public int? RadiusKm { get; init; }
+}
+
+/// <summary>Whether a provider travels to a place, and about how far away they are.</summary>
+public sealed record ReachView(bool Serves, int? DistanceKm, int? RadiusKm);
 
 /// <summary>Search, provider profiles and free times. All public: customers browse before they sign in (UC-02, UC-03).</summary>
 public sealed class DiscoveryHandler(
@@ -91,7 +99,27 @@ public sealed class DiscoveryHandler(
             recent.Select(r => ReviewHandler.ToView(r, language)).ToList(),
             profilePhoto?.Url,
             workPhotos,
-            checkedDocuments));
+            checkedDocuments)
+        {
+            RadiusKm = (await schedule.FindWorkAreaAsync(providerId, cancellationToken))?.RadiusKm,
+        });
+    }
+
+    /// <summary>Asked while the customer moves the pin, so they know before they book.</summary>
+    public async Task<Result<ReachView>> GetReachAsync(Guid providerId, MapPin place, string? district, CancellationToken cancellationToken)
+    {
+        var provider = await providers.FindAsync(providerId, cancellationToken);
+        if (provider is null || provider.Status != ProviderStatus.Verified)
+        {
+            return Guard.NotFound<ReachView>("provider");
+        }
+
+        var area = await schedule.FindWorkAreaAsync(providerId, cancellationToken);
+        var districts = (await schedule.ListAreasAsync(providerId, cancellationToken)).Select(a => a.District).ToList();
+        return Result.Ok(new ReachView(
+            Coverage.Serves(area, districts, place, district),
+            area is null ? null : Coverage.RoundedKm(area.Base.DistanceKmTo(place)),
+            area?.RadiusKm));
     }
 
     public async Task<Result<IReadOnlyList<SlotView>>> GetAvailabilityAsync(Guid serviceId, DateOnly localDate, CancellationToken cancellationToken)

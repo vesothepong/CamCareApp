@@ -2,6 +2,7 @@ using CamCare.Api.Infrastructure;
 using CamCare.Application.Abstractions;
 using CamCare.Application.Features.Marketplace;
 using CamCare.Application.Features.Reviews;
+using CamCare.Domain.Bookings;
 using CamCare.Domain;
 using CamCare.Domain.Auth;
 
@@ -15,6 +16,8 @@ public sealed record HoursBody(List<HoursBlock> Blocks);
 
 public sealed record DistrictsBody(List<string> Districts);
 
+public sealed record WorkAreaBody(decimal Latitude, decimal Longitude, int RadiusKm);
+
 public sealed record TimeOffBody(DateTimeOffset StartsAt, DateTimeOffset EndsAt, string? Reason);
 
 /// <summary>Search and provider pages (public), category admin (admin with a second factor), and the provider's own services and schedule.</summary>
@@ -25,15 +28,22 @@ public static class MarketplaceEndpoints
         // ---------- Public: customers browse before they sign in ----------
         var browse = v1.MapGroup("").WithTags("Catalog").AllowAnonymous();
 
-        browse.MapGet("/providers", async (Guid? categoryId, string? district, decimal? minRating, decimal? maxPrice, string? sort, int? page, int? pageSize, DiscoveryHandler handler, CancellationToken ct) =>
+        browse.MapGet("/providers", async (Guid? categoryId, string? district, decimal? minRating, decimal? maxPrice, string? sort, decimal? latitude, decimal? longitude, bool? anywhere, int? page, int? pageSize, DiscoveryHandler handler, CancellationToken ct) =>
         {
             var order = Enum.TryParse<ProviderSort>(sort, ignoreCase: true, out var parsed) ? parsed : ProviderSort.Rating;
-            var query = new ProviderSearchQuery(categoryId, district, minRating, maxPrice, order, page ?? 1, pageSize ?? 20);
+            var query = new ProviderSearchQuery(categoryId, district, minRating, maxPrice, order, page ?? 1, pageSize ?? 20)
+            {
+                Near = MapPin.From(latitude, longitude),
+                Anywhere = anywhere ?? false,
+            };
             return (await handler.SearchAsync(query, ct)).ToOk();
         }).WithName("SearchProviders");
 
         browse.MapGet("/providers/{providerId:guid}", async (Guid providerId, string? lang, DiscoveryHandler handler, CancellationToken ct) =>
             (await handler.GetProfileAsync(providerId, lang ?? "en", ct)).ToOk()).WithName("GetProviderProfile");
+
+        browse.MapGet("/providers/{providerId:guid}/reach", async (Guid providerId, decimal latitude, decimal longitude, string? district, DiscoveryHandler handler, CancellationToken ct) =>
+            (await handler.GetReachAsync(providerId, new MapPin(latitude, longitude), district, ct)).ToOk()).WithName("GetProviderReach");
 
         browse.MapGet("/providers/{providerId:guid}/reviews", async (Guid providerId, int? page, int? pageSize, string? lang, ReviewHandler handler, CancellationToken ct) =>
             (await handler.ListAsync(providerId, lang ?? "en", page ?? 1, pageSize ?? 20, ct)).ToOk()).WithName("ListProviderReviews");
@@ -113,6 +123,9 @@ public static class MarketplaceEndpoints
 
         schedule.MapPut("/districts", async (DistrictsBody body, ScheduleHandler handler, CancellationToken ct) =>
             (await handler.SetDistrictsAsync(body.Districts ?? [], ct)).ToOk()).WithName("SetServiceDistricts");
+
+        schedule.MapPut("/work-area", async (WorkAreaBody body, ScheduleHandler handler, CancellationToken ct) =>
+            (await handler.SetWorkAreaAsync(body.Latitude, body.Longitude, body.RadiusKm, ct)).ToOk()).WithName("SetWorkArea");
 
         schedule.MapPost("/time-off", async (TimeOffBody body, ScheduleHandler handler, CancellationToken ct) =>
             (await handler.AddTimeOffAsync(body.StartsAt, body.EndsAt, body.Reason, ct)).ToOk()).WithName("AddTimeOff");
