@@ -136,6 +136,17 @@ internal static class MoneyChecks
         check("Sunday 18:00 UTC is already Monday in Phnom Penh", () => Next(27, 18) == new DateOnly(2026, 12, 28));
         check("Monday 17:00 UTC is already Tuesday there, so the next Monday", () => Next(28, 17) == new DateOnly(2027, 1, 4));
         check("paid out more than earned shows as owed, never as available", () => new PayoutBalance("USD", 10m, 35.2m, 0m).Owed == 25.2m && new PayoutBalance("USD", 40m, 10m, 30m).Owed == 0m);
+
+        // ---- Held while the customer can still report a problem ----
+        PayoutBalance Balance(decimal paidOut, params EarningLine[] lines) => PayoutMath.BalancesAsync(Guid.NewGuid(), new FixedEarnings([.. lines]),
+            paidOut == 0 ? [] : [new PayoutRecord(Guid.NewGuid(), paidOut, "USD", "ABA 1", now)], now, CancellationToken.None).GetAwaiter().GetResult().Single();
+        EarningLine Done(decimal earnings, double daysAgo) => Line(BookingStatus.Completed, earnings) with { ReportableSince = now.AddDays(-daysAgo) };
+        check("a job completed today is held, not ready to pay out", () => Balance(0, Done(35.2m, 0)) is { Earned: 35.2m, Available: 0m, Clearing: 35.2m });
+        check("at exactly 7 days the customer can still report, so it is still held", () => Balance(0, Done(35.2m, 7)) is { Available: 0m, Clearing: 35.2m });
+        check("just after 7 days it is ready to pay out", () => Balance(0, Done(35.2m, 7.001)) is { Available: 35.2m, Clearing: 0m });
+        check("a decided report or a late cancellation can no longer change, so it is ready at once", () => Balance(0, Line(BookingStatus.Completed, 20m)) is { Available: 20m, Clearing: 0m });
+        check("old and new jobs together: only the old one is ready", () => Balance(10m, Done(50m, 9), Done(35.2m, 2)) is { PaidOut: 10m, Available: 40m, Clearing: 35.2m, Owed: 0m });
+        check("money paid out before this rule is counted once", () => Balance(60m, Done(50m, 9), Done(35.2m, 2)) is { Available: 0m, Clearing: 25.2m, Owed: 0m });
     }
 }
 

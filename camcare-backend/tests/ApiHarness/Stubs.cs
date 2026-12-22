@@ -113,11 +113,11 @@ namespace CamCare.Infrastructure
             // Payments: the same development simulator the real API uses until a Bakong token is set.
             var payments = new MemPayments(market);
             services.AddSingleton<IPaymentRepository>(payments);
-            services.AddSingleton<CamCare.Application.Features.Marketplace.IEarningsSource>(new MemEarnings(market, payments));
-
+            
             var reviews = new MemReviews(market, users);
             services.AddSingleton<CamCare.Application.Features.Reviews.IReviewStore>(reviews);
             var money = new MemMoneyStore(market, payments, users);
+            services.AddSingleton<CamCare.Application.Features.Marketplace.IEarningsSource>(new MemEarnings(market, payments, money));
             var trust = new MemTrustStore(market, users, reviews);
             services.AddSingleton<CamCare.Application.Features.Trust.ITrustStore>(trust);
             services.AddSingleton<CamCare.Application.Features.MoneySafety.IMoneyStore>(money);
@@ -349,7 +349,7 @@ namespace CamCare.Infrastructure
     }
 
     /// <summary>Earnings from the in-memory ledger, like the database query.</summary>
-    internal sealed class MemEarnings(MemMarket market, MemPayments payments) : CamCare.Application.Features.Marketplace.IEarningsSource
+    internal sealed class MemEarnings(MemMarket market, MemPayments payments, MemMoneyStore money) : CamCare.Application.Features.Marketplace.IEarningsSource
     {
         // Like the SQL: one line per booking, with what the provider keeps after refunds and CamCare's commission after refunds.
         public Task<IReadOnlyList<CamCare.Application.Features.Marketplace.EarningLine>> ListAsync(Guid providerId, CancellationToken cancellationToken)
@@ -367,7 +367,10 @@ namespace CamCare.Infrastructure
                         && l.EntryType is LedgerEntryType.PlatformCommission or LedgerEntryType.Refund).Sum(Signed);
                     var paidAt = g.Where(l => l.EntryType == LedgerEntryType.ProviderEarning).Min(l => l.CreatedAt);
                     return new CamCare.Application.Features.Marketplace.EarningLine(booking.Id, booking.Code, booking.Status,
-                        booking.Total ?? earnings + commission, commission, earnings, booking.Currency, paidAt);
+                        booking.Total ?? earnings + commission, commission, earnings, booking.Currency, paidAt)
+                    {
+                        ReportableSince = booking.Status == BookingStatus.Completed && !money.Disputes.Any(d => d.BookingId == booking.Id) ? booking.StatusChangedAt : null,
+                    };
                 })
                 .OrderByDescending(l => l.PaidAt)
                 .ToList();

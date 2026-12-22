@@ -255,18 +255,37 @@ s, _ = call("PUT", "/api/v1/provider/payout-account", {"type": "wallet", "bankNa
 check("the provider can change to a Wing wallet", s == 200)
 check("the next payout date is a Monday, today or within a week", datetime.fromisoformat(po["nextPayoutOn"]).weekday() == 0)
 
-# ---------- 9. Refunded after CamCare already paid it out ----------
-b7, p7, start7 = book_paid()
-advance_to(start7)
-for step, who in (("start", prov), ("done", prov), ("confirm", cust)):
-    call("POST", f"/api/v1/bookings/{b7}/{step}", token=who)
-call("POST", "/api/v1/admin/payouts", {"providerId": pid, "amount": 35.2, "currency": "USD", "reference": "ABA 20261221-02"}, admin)
+# ---------- 9. Held for 7 days, while the customer can still report a problem ----------
+def usd_balance():
+    return next(x for x in call("GET", "/api/v1/provider/payouts", token=prov)[1]["balances"] if x["currency"] == "USD")
+
+def finished_job():
+    bid, _, start = book_paid()
+    advance_to(start)
+    for step, who in (("start", prov), ("done", prov), ("confirm", cust)):
+        call("POST", f"/api/v1/bookings/{bid}/{step}", token=who)
+    return bid
+
+def pay(amount, reference):
+    return call("POST", "/api/v1/admin/payouts", {"providerId": pid, "amount": amount, "currency": "USD", "reference": reference}, admin)
+
+b7 = finished_job()
+usd = usd_balance()
+check("a job finished today is held: $0 ready, $35.20 clearing", usd["available"] == 0 and round(usd["clearing"], 2) == 35.2)
+check("it is not in the payouts to make, and paying it early is refused (422 payout.amount)",
+      not any(p["providerId"] == pid for p in admin_queue()["payouts"]) and pay(35.2, "ABA early")[1].get("code") == "payout.amount")
 call("POST", f"/api/v1/bookings/{b7}/report", {"reason": "The oven was never cleaned, only the outside."}, cust)
 d7 = next(d for d in admin_queue()["disputes"] if d["bookingId"] == b7)
-s, q = call("POST", f"/api/v1/admin/disputes/{d7['id']}/decision", {"decision": "refund", "note": "Not done."}, admin)
-usd = next(x for x in call("GET", "/api/v1/provider/payouts", token=prov)[1]["balances"] if x["currency"] == "USD")
-check("refunded after the payout: $0 available and $35.20 to come off the next earnings", s == 200 and usd["available"] == 0 and round(usd["owed"], 2) == 35.2)
-check("and the provider is not in the payouts to make", not any(p["providerId"] == pid for p in q["payouts"]))
+s, _ = call("POST", f"/api/v1/admin/disputes/{d7['id']}/decision", {"decision": "refund", "note": "Not done."}, admin)
+usd = usd_balance()
+check("reported within the 7 days and refunded: CamCare paid nothing out, so nobody owes anything", s == 200 and usd["available"] == 0 and usd["clearing"] == 0 and usd["owed"] == 0)
+
+b8 = finished_job()
+call("POST", f"/test/advance/{7 * 24 * 60 + 5}")
+usd = usd_balance()
+s, e = call("POST", f"/api/v1/bookings/{b8}/report", {"reason": "Too late to report this problem now."}, cust)
+check("after 7 days the $35.20 is ready to pay out, and the customer can no longer report", round(usd["available"], 2) == 35.2 and usd["clearing"] == 0 and s >= 400)
+check("the admin can pay it now", pay(35.2, "ABA 20261230-01")[0] == 200 and usd_balance()["available"] == 0)
 
 # ---------- 10. The monthly statement ----------
 def statement(token, query=""):

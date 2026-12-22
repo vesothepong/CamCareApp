@@ -117,6 +117,9 @@ internal static class AccountChecks
         earned.Add(new EarningLine(Guid.NewGuid(), "CC-1", BookingStatus.Completed, 40m, 4.8m, 35.2m, "USD", start));
         check("delete: a provider with earnings not paid out yet must wait for the payout",
             () => Deletion(provider).CheckAsync(ct).Result.Value!.Blockers.Any(b => b.Code == "unpaid_earnings"));
+        earned[0] = earned[0] with { ReportableSince = clock.UtcNow };
+        check("delete: earnings still held for the 7 days block it too, so the provider never loses them",
+            () => Deletion(provider).CheckAsync(ct).Result.Value!.Blockers.Any(b => b.Code == "unpaid_earnings"));
         earned.Clear();
         var providerGone = Deletion(provider).DeleteAsync(new DeleteAccountRequest("Dara-password-1", true), ct).Result;
         check("delete: a provider leaves search, loses the business name, and their photo files are removed",
