@@ -2,15 +2,15 @@ import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { cn } from '@/lib/utils'
-import { AreasTab } from './AreasTab'
 import { HoursTab } from './HoursTab'
 import { ServicesTab } from './ServicesTab'
 import { TimeOffTab } from './TimeOffTab'
+import { WorkAreaTab } from './WorkAreaTab'
 
 const tabs = ['services', 'hours', 'areas', 'timeOff'] as const
 type Tab = (typeof tabs)[number]
 
-/** /provider/services: services, working hours, areas and days off, one tab each (the tab is in the address). */
+/** /provider/services: services, working hours, where they work and days off, one tab each (the tab is in the address). */
 export function SetupPage() {
   const { t } = useTranslation()
   const [params, setParams] = useSearchParams()
@@ -32,7 +32,7 @@ export function SetupPage() {
       <div id="setup-panel" role="tabpanel" aria-labelledby={`setup-tab-${tab}`}>
         {tab === 'services' && <ServicesTab />}
         {tab === 'hours' && <HoursTab />}
-        {tab === 'areas' && <AreasTab />}
+        {tab === 'areas' && <WorkAreaTab />}
         {tab === 'timeOff' && <TimeOffTab />}
       </div>
     </>

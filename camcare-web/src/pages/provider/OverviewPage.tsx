@@ -114,7 +114,7 @@ function RequestActions({ booking }: { booking: Booking }) {
   )
 }
 
-/** Shown until the provider has what customers need to book them: a service, working hours and districts. */
+/** Shown until the provider has what customers need to book them: a service, working hours and where they work. */
 function SetupChecklist() {
   const { t } = useTranslation()
   const services = useServices()
@@ -123,7 +123,7 @@ function SetupChecklist() {
   const steps = [
     { key: 'services', done: services.data.some((s) => s.isActive), to: '/provider/services' },
     { key: 'hours', done: schedule.data.workingHours.length > 0, to: '/provider/services?tab=hours' },
-    { key: 'areas', done: schedule.data.districts.length > 0, to: '/provider/services?tab=areas' },
+    { key: 'areas', done: schedule.data.workArea !== null, to: '/provider/services?tab=areas' },
   ]
   if (steps.every((s) => s.done)) return null
 

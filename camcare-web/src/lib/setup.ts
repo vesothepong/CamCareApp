@@ -24,7 +24,9 @@ export const weekdays: Weekday[] = ['monday', 'tuesday', 'wednesday', 'thursday'
 /** One block of working hours: "08:00:00" to "12:00:00" on a weekday. */
 export type HoursBlock = { weekday: Weekday; start: string; end: string }
 export type TimeOff = { id: string; startsAt: string; endsAt: string; reason: string | null }
-export type Schedule = { workingHours: HoursBlock[]; timeOff: TimeOff[]; districts: string[] }
+export type Place = { latitude: number; longitude: number }
+/** `workArea` is null until the provider sets a base; until then their old districts decide who can book. */
+export type Schedule = { workingHours: HoursBlock[]; timeOff: TimeOff[]; districts: string[]; workArea: (Place & { radiusKm: number }) | null }
 
 // The backend's limits (ProviderService.cs, Scheduling.cs, CatalogHandlers.cs).
 export const maxServices = 30
@@ -33,11 +35,19 @@ export const minBlockMinutes = 30
 export const maxTimeOffDays = 90
 export const durationOptions = Array.from({ length: (480 - 30) / 15 + 1 }, (_, i) => 30 + i * 15)
 
-/** Phnom Penh's districts (khans), spelled as in the customer app's search filter. */
-export const phnomPenhDistricts = [
-  'Boeng Keng Kang', 'Chamkar Mon', 'Chbar Ampov', 'Chroy Changvar', 'Dangkao', 'Daun Penh',
-  'Kambol', 'Mean Chey', 'Pou Senchey', 'Prampir Makara', 'Prek Pnov', 'Russey Keo', 'Sen Sok', 'Toul Kork',
-]
+/** How far a provider can travel from their base (WorkArea.cs). */
+export const minRadiusKm = 1
+export const maxRadiusKm = 20
+export const defaultRadiusKm = 5
+
+/** The area the backend accepts for a pin (MapPin.cs). */
+export const phnomPenhBounds = { south: 11.3, north: 11.85, west: 104.6, east: 105.2 }
+export const phnomPenhCentre: Place = { latitude: 11.5564, longitude: 104.9282 }
+
+export function inPhnomPenh({ latitude, longitude }: Place) {
+  const { south, north, west, east } = phnomPenhBounds
+  return latitude >= south && latitude <= north && longitude >= west && longitude <= east
+}
 
 export const setupApi = {
   services: () => api<Service[]>('provider/services'),
@@ -46,8 +56,9 @@ export const setupApi = {
   setActive: (id: string, active: boolean) => api<Service>(`provider/services/${id}/${active ? 'activate' : 'deactivate'}`, { method: 'POST' }),
   schedule: () => api<Schedule>('provider/schedule'),
   setHours: (blocks: HoursBlock[]) => api<Schedule>('provider/schedule/hours', { method: 'PUT', body: { blocks } }),
-  setDistricts: (districts: string[]) => api<Schedule>('provider/schedule/districts', { method: 'PUT', body: { districts } }),
-  /** Answers with the new entry only (not the whole schedule, unlike hours and districts). */
+  setWorkArea: ({ latitude, longitude }: Place, radiusKm: number) =>
+    api<Schedule>('provider/schedule/work-area', { method: 'PUT', body: { latitude, longitude, radiusKm } }),
+  /** Answers with the new entry only (not the whole schedule, unlike hours and the work area). */
   addTimeOff: (startsAt: string, endsAt: string, reason: string | null) =>
     api<TimeOff>('provider/schedule/time-off', { method: 'POST', body: { startsAt, endsAt, reason } }),
   removeTimeOff: (id: string) => api<void>(`provider/schedule/time-off/${id}`, { method: 'DELETE' }),

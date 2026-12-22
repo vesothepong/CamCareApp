@@ -367,7 +367,7 @@
     "tabs": {
       "services": "Services",
       "hours": "Working hours",
-      "areas": "Areas",
+      "areas": "Where you work",
       "timeOff": "Days off"
     },
     "saved": "Saved.",
@@ -438,11 +438,22 @@
       "fix": "Some days need your attention."
     },
     "areas": {
-      "intro": "Choose the districts of Phnom Penh you travel to. Customers in other districts won't see you.",
-      "atLeastOne": "Choose at least one district.",
-      "count": "{{n}} of {{total}} chosen",
-      "all": "Choose all",
-      "none": "Clear"
+      "intro": "Set your base on the map and how far you travel. Customers inside the circle can find and book you, closest first.",
+      "districtsNow": "Customers find you by your districts now: {{districts}}. Once you save a base, the distance is used instead.",
+      "placeBase": "Tap the map to set your base",
+      "moveBase": "Tap the map or drag the pin to move your base",
+      "myLocation": "Use my location",
+      "base": "Your base",
+      "private": "Customers never see your base, only about how far away you are.",
+      "radius": "I travel up to",
+      "km": "{{n}} km",
+      "straightLine": "Measured in a straight line. The drive can be longer, for example across the river.",
+      "baseFirst": "Set your base on the map first.",
+      "problems": {
+        "denied": "Your browser doesn't share your location. Tap the map instead, or allow location for this site.",
+        "failed": "Your location wasn't found. Tap the map instead, or try again.",
+        "outside": "That place is outside Phnom Penh. Choose a base in Phnom Penh."
+      }
     },
     "timeOff": {
       "intro": "Days you can't work, for a holiday or a family event. Customers can't book you on these days.",
@@ -466,7 +477,7 @@
       "body": "Customers can book you once these are done.",
       "services": "Add at least one service",
       "hours": "Set your working hours",
-      "areas": "Choose the districts you work in",
+      "areas": "Set where you work",
       "go": "Set up"
     }
   },

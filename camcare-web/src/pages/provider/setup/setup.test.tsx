@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -11,12 +11,22 @@ import { daysBetween, nextDay } from './TimeOffTab'
 
 afterEach(() => vi.unstubAllGlobals())
 
+// The map itself needs a real browser; here two buttons stand for taps on it.
+vi.mock('./WorkAreaMap', () => ({
+  default: ({ onMove }: { onMove: (p: { latitude: number; longitude: number }) => void }) => (
+    <>
+      <button onClick={() => onMove({ latitude: 11.578, longitude: 104.9 })}>map: Toul Kork</button>
+      <button onClick={() => onMove({ latitude: 13.36, longitude: 103.86 })}>map: Siem Reap</button>
+    </>
+  ),
+}))
+
 const verified = { providerId: 'p1', status: 'verified', businessName: 'Sokha Cool Air', type: 'individual', bio: null, categoryIds: ['c-ac'], documents: [], decisionNote: null, submittedAt: null, verifiedAt: '2026-12-01T00:00:00Z' }
 const categories = [
   { id: 'c-ac', name: 'AC repair and service', defaultBookingType: 'quote_based' },
   { id: 'c-clean', name: 'Home cleaning', defaultBookingType: 'fixed_price' },
 ]
-const emptySchedule: Schedule = { workingHours: [], timeOff: [], districts: [] }
+const emptySchedule: Schedule = { workingHours: [], timeOff: [], districts: [], workArea: null }
 
 function provider(services: Service[], schedule: Schedule, routes: Parameters<typeof fakeApi>[0] = {}) {
   return fakeApi({
@@ -109,20 +119,24 @@ describe('services and hours', () => {
     expect(blocks[0]).toEqual({ weekday: 'monday', start: '08:00:00', end: '17:00:00' })
   })
 
-  it('needs at least one district', async () => {
+  it('sets a base on the map and how far the provider travels', async () => {
     const { calls } = provider([], { ...emptySchedule, districts: ['Daun Penh'] }, {
-      'PUT /api/v1/provider/schedule/districts': (init) => ({ status: 200, body: { ...emptySchedule, districts: JSON.parse(String(init.body)).districts } }),
+      'PUT /api/v1/provider/schedule/work-area': (init) => ({ status: 200, body: { ...emptySchedule, workArea: JSON.parse(String(init.body)) } }),
     })
     await renderApp('/provider/services?tab=areas')
-    expect(await screen.findByText('1 of 14 chosen')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Clear' }))
-    expect(screen.getByText('Choose at least one district.')).toBeInTheDocument()
+    expect(await screen.findByText(/Customers find you by your districts now: Daun Penh/)).toBeInTheDocument()
+    expect(screen.getByText('5 km')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
-    await userEvent.click(screen.getByLabelText('Toul Kork'))
-    await userEvent.click(screen.getByLabelText('Sen Sok'))
+    await userEvent.click(await screen.findByRole('button', { name: 'map: Siem Reap' }))
+    expect(screen.getByText(/outside Phnom Penh/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    await userEvent.click(screen.getByRole('button', { name: 'map: Toul Kork' }))
+    expect(screen.queryByText(/outside Phnom Penh/)).not.toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('I travel up to'), { target: { value: '8' } })
+    expect(screen.getByText('8 km')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(calls.some((c) => c.key === 'PUT /api/v1/provider/schedule/districts')).toBe(true))
-    expect(JSON.parse(String(calls.find((c) => c.key === 'PUT /api/v1/provider/schedule/districts')!.init.body))).toEqual({ districts: ['Toul Kork', 'Sen Sok'] })
+    expect(await screen.findByText('Saved.')).toBeInTheDocument()
+    expect(JSON.parse(String(calls.find((c) => c.key === 'PUT /api/v1/provider/schedule/work-area')!.init.body))).toEqual({ latitude: 11.578, longitude: 104.9, radiusKm: 8 })
   })
 
   it('adds whole days off in Cambodia time', async () => {
