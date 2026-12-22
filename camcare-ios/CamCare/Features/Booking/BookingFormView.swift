@@ -11,6 +11,10 @@ struct BookingFormView: View {
     @State private var editingAddress = false
     @AppStorage("lastAddressLine") private var savedAddress = ""
     @AppStorage("lastDistrict") private var savedDistrict = ""
+    /// The pin of the last booking; 0 and 0 when there was none.
+    @AppStorage("lastLatitude") private var savedLatitude = 0.0
+    @AppStorage("lastLongitude") private var savedLongitude = 0.0
+    @State private var choosingPlace = false
     @Environment(\.dismiss) private var dismiss
     @FocusState private var focusedField: Field?
 
@@ -92,11 +96,22 @@ struct BookingFormView: View {
             }
         }
         .task {
-            if model.address.isEmpty { model.address = savedAddress }
+            if model.address.isEmpty {
+                model.address = savedAddress
+                // The last pin belongs to the last address, so it comes back only with it.
+                let last = MapPoint(latitude: savedLatitude, longitude: savedLongitude)
+                if !savedAddress.isEmpty, last.isInPhnomPenh, districts.contains(savedDistrict) { model.pin = last }
+            }
             if model.district.isEmpty { model.district = districts.contains(savedDistrict) ? savedDistrict : (districts.first ?? "") }
             if model.address.isEmpty { editingAddress = true }
             await model.loadDays()
             await model.loadSlots()
+        }
+        .fullScreenCover(isPresented: $choosingPlace) {
+            LocationPickerView(start: model.pin, providerName: providerName, districts: districts) { point, place in
+                model.place(at: point, described: place)
+                editingAddress = true // to add the house number or floor, which a map doesn't know
+            }
         }
     }
 
@@ -199,13 +214,19 @@ struct BookingFormView: View {
             VStack(alignment: .leading, spacing: 12) {
                 SectionTitle("Address")
                     .padding(.top, 6)
-                AppTextField(label: "House, street and area", text: $model.address, prompt: "House 12, Street 51")
-                    .textContentType(.fullStreetAddress)
-                    .focused($focusedField, equals: .address)
+                mapSection
+                VStack(alignment: .leading, spacing: 6) {
+                    AppTextField(label: "House, street and area", text: $model.address, prompt: "House 12, Street 51")
+                        .textContentType(.fullStreetAddress)
+                        .focused($focusedField, equals: .address)
+                    if model.pin != nil {
+                        Text("Add the house number, floor or a landmark.").font(Fonts.caption).foregroundStyle(Palette.muted)
+                    }
+                }
                 VStack(alignment: .leading, spacing: 6) {
                     Text("District").font(Fonts.label).foregroundStyle(Palette.ink)
                     Menu {
-                        Picker("District", selection: $model.district) {
+                        Picker("District", selection: Binding(get: { model.district }, set: { model.changeDistrict($0) })) {
                             ForEach(districts, id: \.self) { Text($0).tag($0) }
                         }
                     } label: {
@@ -225,33 +246,83 @@ struct BookingFormView: View {
                 }
             }
         } else {
-            HStack(spacing: 12) {
-                Image(systemName: "mappin.and.ellipse")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(Palette.primaryDark)
-                    .frame(width: 40, height: 40)
-                    .background(Palette.primaryTint, in: .rect(cornerRadius: 12))
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(model.district).font(Fonts.app(14, .semibold, relativeTo: .subheadline)).foregroundStyle(Palette.ink)
-                    Text(model.address).font(Fonts.app(13, .regular, relativeTo: .subheadline)).foregroundStyle(Palette.muted).lineLimit(2)
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel(Text("Address: \(model.address), \(model.district)"))
-                Spacer(minLength: 8)
-                Button("Change") { withAnimation(.snappy) { editingAddress = true } }
-                    .font(Fonts.app(14, .medium, relativeTo: .subheadline))
-                    .foregroundStyle(Palette.primaryDark)
-                    .frame(minWidth: 44, minHeight: 44)
-                    .accessibilityLabel("Change address")
+            VStack(spacing: 10) {
+                addressSummary
+                if let pin = model.pin { PinPreview(point: pin, height: 110) } else { mapSection }
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .background(Palette.surface, in: .rect(cornerRadius: 16))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Palette.cardStroke, lineWidth: 1))
-            .shadow(color: Palette.cardShadow, radius: 7, y: 4)
             .padding(.top, 4)
         }
+    }
+
+    /// The pin: a button to set it, then a small map with ways to change or remove it.
+    @ViewBuilder private var mapSection: some View {
+        if let pin = model.pin {
+            VStack(alignment: .leading, spacing: 4) {
+                PinPreview(point: pin)
+                HStack {
+                    Button("Change on the map") { focusedField = nil; choosingPlace = true }
+                        .foregroundStyle(Palette.primaryDark)
+                    Spacer()
+                    Button("Remove pin") { model.pin = nil }
+                        .foregroundStyle(Palette.muted)
+                }
+                .font(Fonts.app(14, .medium, relativeTo: .subheadline))
+                .buttonStyle(.plain)
+                .frame(minHeight: 44)
+            }
+        } else {
+            Button {
+                focusedField = nil
+                choosingPlace = true
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "location.fill")
+                        .font(.system(size: 18, weight: .semibold))
+                        .frame(width: 40, height: 40)
+                        .background(Palette.primaryTint, in: .rect(cornerRadius: 12))
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Set the place on the map").font(Fonts.app(14, .semibold, relativeTo: .subheadline)).foregroundStyle(Palette.ink)
+                        Text("The provider finds you more easily.").font(Fonts.caption).foregroundStyle(Palette.muted)
+                    }
+                    Spacer(minLength: 8)
+                    Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.muted).accessibilityHidden(true)
+                }
+                .foregroundStyle(Palette.primaryDark)
+                .padding(12)
+                .background(Palette.surface, in: .rect(cornerRadius: 16))
+                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Palette.primaryBorder, lineWidth: 1.5))
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private var addressSummary: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "mappin.and.ellipse")
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(Palette.primaryDark)
+                .frame(width: 40, height: 40)
+                .background(Palette.primaryTint, in: .rect(cornerRadius: 12))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(model.district).font(Fonts.app(14, .semibold, relativeTo: .subheadline)).foregroundStyle(Palette.ink)
+                Text(model.address).font(Fonts.app(13, .regular, relativeTo: .subheadline)).foregroundStyle(Palette.muted).lineLimit(2)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(Text("Address: \(model.address), \(model.district)"))
+            Spacer(minLength: 8)
+            Button("Change") { withAnimation(.snappy) { editingAddress = true } }
+                .font(Fonts.app(14, .medium, relativeTo: .subheadline))
+                .foregroundStyle(Palette.primaryDark)
+                .frame(minWidth: 44, minHeight: 44)
+                .accessibilityLabel("Change address")
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(Palette.surface, in: .rect(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Palette.cardStroke, lineWidth: 1))
+        .shadow(color: Palette.cardShadow, radius: 7, y: 4)
     }
 
     // MARK: Note
@@ -281,6 +352,8 @@ struct BookingFormView: View {
         if await model.send() {
             savedAddress = model.address.trimmingCharacters(in: .whitespaces)
             savedDistrict = model.district
+            savedLatitude = model.pin?.latitude ?? 0
+            savedLongitude = model.pin?.longitude ?? 0
         }
     }
 }
@@ -438,6 +511,10 @@ final class BookingFormModel {
     var selectedSlot: Slot?
     var address = ""
     var district = ""
+    /// The exact place, set on the map. Optional: a booking also works with a written address.
+    var pin: MapPoint?
+    /// The street the map filled in, so a new pin replaces it but never what the person wrote.
+    private var streetFromMap: String?
     var problem = ""
     private(set) var sending = false
     private(set) var error: String?
@@ -454,6 +531,22 @@ final class BookingFormModel {
         let today = calendar.startOfDay(for: .now)
         days = (0..<14).compactMap { calendar.date(byAdding: .day, value: $0, to: today) }
         day = today
+    }
+
+    func place(at point: MapPoint, described place: PlaceDescription?) {
+        pin = point
+        if let found = place?.district { district = found }
+        if let street = place?.street, address.trimmingCharacters(in: .whitespaces).isEmpty || address == streetFromMap {
+            address = street
+            streetFromMap = street
+        }
+    }
+
+    /// Choosing another district by hand means the pin is no longer the right place.
+    func changeDistrict(_ new: String) {
+        guard new != district else { return }
+        district = new
+        pin = nil
     }
 
     func dayState(_ day: Date) -> DayState {
@@ -501,6 +594,8 @@ final class BookingFormModel {
             let problemDescription: String?
             let preferredStart: Date?
             let preferredEnd: Date?
+            let latitude: Double?
+            let longitude: Double?
         }
 
         let note = problem.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -518,7 +613,9 @@ final class BookingFormModel {
                 addressDistrict: district,
                 problemDescription: note.isEmpty ? nil : note,
                 preferredStart: selectedSlot?.start,
-                preferredEnd: selectedSlot?.end))
+                preferredEnd: selectedSlot?.end,
+                latitude: pin?.latitude,
+                longitude: pin?.longitude))
             error = nil
             return true
         } catch where error.code == "booking.slot_unavailable" {

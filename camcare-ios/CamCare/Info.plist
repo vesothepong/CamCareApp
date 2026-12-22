@@ -12,6 +12,8 @@
 		<key>UIColorName</key>
 		<string>LaunchBackground</string>
 	</dict>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>CamCare uses your location to put the pin on your home when you book, so the provider can find you.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>CamCare connects to the development server on your Mac while the app is being built.</string>
 </dict>

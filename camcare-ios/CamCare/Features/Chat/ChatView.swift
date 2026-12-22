@@ -184,7 +184,7 @@ struct ChatView: View {
                 .padding(.horizontal, 8)
                 .padding(.vertical, 6)
             } else {
-                Text("This chat is closed because the booking has ended. You can still read it.")
+                Text("This chat is closed. You can still read it.")
                     .font(Fonts.caption).foregroundStyle(Palette.muted)
                     .multilineTextAlignment(.center)
                     .padding(14)

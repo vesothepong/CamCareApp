@@ -230,6 +230,14 @@ struct Booking: Codable, Identifiable, Hashable, Sendable {
     var otherPartyName: String?
     /// While the request waits for the provider: when it ends without an answer (2 hours counted 07:00 to 21:00).
     var respondBy: Date? = nil
+    /// The pin the customer set on the map. Missing on bookings made without one.
+    var latitude: Double? = nil
+    var longitude: Double? = nil
+
+    var mapPoint: MapPoint? {
+        guard let latitude, let longitude else { return nil }
+        return MapPoint(latitude: latitude, longitude: longitude)
+    }
 
     /// Lifecycle actions answer without the labels; keep the ones we already had.
     func keepingLabels(of old: Booking) -> Booking {

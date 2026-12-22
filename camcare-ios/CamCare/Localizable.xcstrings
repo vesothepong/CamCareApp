@@ -3207,16 +3207,6 @@
         }
       }
     },
-    "This chat is closed because the booking has ended. You can still read it." : {
-      "localizations" : {
-        "km" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ការជជែកនេះត្រូវបានបិទ ដោយសារការកក់បានបញ្ចប់។ អ្នកនៅតែអាចអានវាបាន។"
-          }
-        }
-      }
-    },
     "This code has expired" : {
       "localizations" : {
         "km" : {
@@ -4812,6 +4802,196 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "គណនីរបស់អ្នកត្រូវបានលុប។ សូមអរគុណដែលបានប្រើ CamCare។"
+          }
+        }
+      }
+    },
+    "Job address" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អាសយដ្ឋានការងារ"
+          }
+        }
+      }
+    },
+    "Map with the job address" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ផែនទីបង្ហាញអាសយដ្ឋានការងារ"
+          }
+        }
+      }
+    },
+    "Go to my location" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ទៅទីតាំងរបស់ខ្ញុំ"
+          }
+        }
+      }
+    },
+    "Move the map until the pin is on your home." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "រំកិលផែនទីរហូតដល់សញ្ញានៅលើផ្ទះរបស់អ្នក។"
+          }
+        }
+      }
+    },
+    "Use this place" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ប្រើទីតាំងនេះ"
+          }
+        }
+      }
+    },
+    "Open Settings" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បើកការកំណត់"
+          }
+        }
+      }
+    },
+    "Finding the address…" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "កំពុងស្វែងរកអាសយដ្ឋាន…"
+          }
+        }
+      }
+    },
+    "Pin on the map" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "សញ្ញាលើផែនទី"
+          }
+        }
+      }
+    },
+    "This place is outside Phnom Penh. CamCare works only in Phnom Penh." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ទីតាំងនេះនៅក្រៅភ្នំពេញ។ CamCare មានសេវាតែក្នុងភ្នំពេញប៉ុណ្ណោះ។"
+          }
+        }
+      }
+    },
+    "%@ doesn't work in %@." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ មិនធ្វើការនៅ%2$@ទេ។"
+          }
+        }
+      }
+    },
+    "CamCare can't see your location. Move the map yourself, or allow location in Settings." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CamCare មិនអាចមើលឃើញទីតាំងរបស់អ្នកទេ។ សូមរំកិលផែនទីដោយខ្លួនឯង ឬអនុញ្ញាតទីតាំងក្នុងការកំណត់។"
+          }
+        }
+      }
+    },
+    "Your location wasn't found. Move the map yourself, or try again." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "រកមិនឃើញទីតាំងរបស់អ្នកទេ។ សូមរំកិលផែនទីដោយខ្លួនឯង ឬព្យាយាមម្តងទៀត។"
+          }
+        }
+      }
+    },
+    "You are outside Phnom Penh now. Move the map to the address of the job." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ឥឡូវអ្នកនៅក្រៅភ្នំពេញ។ សូមរំកិលផែនទីទៅអាសយដ្ឋានការងារ។"
+          }
+        }
+      }
+    },
+    "Add the house number, floor or a landmark." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បន្ថែមលេខផ្ទះ ជាន់ ឬកន្លែងសម្គាល់។"
+          }
+        }
+      }
+    },
+    "Change on the map" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ប្តូរលើផែនទី"
+          }
+        }
+      }
+    },
+    "Remove pin" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ដកសញ្ញាចេញ"
+          }
+        }
+      }
+    },
+    "Set the place on the map" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "កំណត់ទីតាំងលើផែនទី"
+          }
+        }
+      }
+    },
+    "The provider finds you more easily." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកផ្តល់សេវារកអ្នកឃើញងាយជាង។"
+          }
+        }
+      }
+    },
+    "This chat is closed. You can still read it." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ការជជែកនេះត្រូវបានបិទ។ អ្នកនៅតែអាចអានវាបាន។"
           }
         }
       }

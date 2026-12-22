@@ -319,6 +319,7 @@ struct BookingDetailView: View {
                       value: booking.scheduledStart.map { String(localized: "\(CambodiaTime.day($0)) at \(CambodiaTime.time($0))") } ?? String(localized: "Not set yet"))
             DetailRow(icon: "mappin.and.ellipse", title: "Address",
                       value: [booking.addressLine, booking.addressDistrict].compactMap { $0 }.joined(separator: ", "))
+            if let point = booking.mapPoint { PinPreview(point: point) }
             if let problem = booking.problemDescription, !problem.isEmpty {
                 DetailRow(icon: "text.bubble", title: "Your note", value: problem)
             }

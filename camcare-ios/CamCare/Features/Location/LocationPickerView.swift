@@ -1,0 +1,171 @@
+import MapKit
+import SwiftUI
+import UIKit
+
+/// Full-screen map to set the exact place of the job. It opens at the person's own location; they move the map
+/// under the pin until it is on their home.
+struct LocationPickerView: View {
+    let start: MapPoint?
+    let providerName: String
+    let districts: [String]
+    let onPick: (MapPoint, PlaceDescription?) -> Void
+
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+    @State private var camera: MapCameraPosition
+    @State private var centre: MapPoint
+    @State private var place: PlaceDescription?
+    @State private var lookingUp = false
+    @State private var locating = false
+    @State private var problem: Problem?
+    @State private var finder = LocationFinder()
+
+    private enum Problem { case denied, failed, outside }
+
+    init(start: MapPoint?, providerName: String, districts: [String], onPick: @escaping (MapPoint, PlaceDescription?) -> Void) {
+        self.start = start
+        self.providerName = providerName
+        self.districts = districts
+        self.onPick = onPick
+        let first = start ?? .phnomPenhCentre
+        _centre = State(initialValue: first)
+        _camera = State(initialValue: Self.position(first, metres: start == nil ? 6000 : 350))
+    }
+
+    private static func position(_ point: MapPoint, metres: Double) -> MapCameraPosition {
+        .region(MKCoordinateRegion(center: point.coordinate, latitudinalMeters: metres, longitudinalMeters: metres))
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                map
+                panel
+            }
+            .background(Palette.surface)
+            .navigationTitle("Job address")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            }
+        }
+        .task { if start == nil { await goToMyLocation() } }
+        .task(id: centre) { await lookUp() }
+    }
+
+    private var map: some View {
+        Map(position: $camera) { UserAnnotation() }
+            .mapControls { MapCompass() }
+            .onMapCameraChange(frequency: .onEnd) { context in centre = MapPoint(context.region.center) }
+            .overlay {
+                // The tip of the pin is the exact middle of the map.
+                Image(systemName: "mappin")
+                    .font(.system(size: 44, weight: .semibold))
+                    .foregroundStyle(Palette.primary)
+                    .shadow(color: .black.opacity(0.25), radius: 3, y: 2)
+                    .frame(height: 48)
+                    .offset(y: -24)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+            .overlay(alignment: .bottomTrailing) {
+                Button {
+                    Task { await goToMyLocation() }
+                } label: {
+                    Group {
+                        if locating { ProgressView() } else { Image(systemName: "location.fill").font(.system(size: 18, weight: .semibold)) }
+                    }
+                    .foregroundStyle(Palette.primaryDark)
+                    .frame(width: 48, height: 48)
+                    .background(Palette.surface, in: .circle)
+                    .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
+                }
+                .disabled(locating)
+                .padding(16)
+                .accessibilityLabel(Text("Go to my location"))
+            }
+    }
+
+    private var panel: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(headline).font(Fonts.headline).foregroundStyle(Palette.ink)
+                Text("Move the map until the pin is on your home.").font(Fonts.caption).foregroundStyle(Palette.muted)
+            }
+            .accessibilityElement(children: .combine)
+
+            if let warning {
+                Text(warning)
+                    .font(Fonts.app(13, .medium, relativeTo: .subheadline))
+                    .foregroundStyle(Palette.warning)
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Palette.warningTint, in: .rect(cornerRadius: Metrics.fieldRadius))
+            }
+            if problem == .denied, let settings = URL(string: UIApplication.openSettingsURLString) {
+                Button("Open Settings") { openURL(settings) }
+                    .font(Fonts.app(14, .medium, relativeTo: .subheadline))
+                    .foregroundStyle(Palette.primaryDark)
+                    .frame(minHeight: 44)
+            }
+
+            Button("Use this place") {
+                onPick(centre, place)
+                dismiss()
+            }
+            .buttonStyle(.primary)
+            .disabled(!centre.isInPhnomPenh || notServed != nil || lookingUp || locating)
+        }
+        .padding(.horizontal, Metrics.screenPadding)
+        .padding(.vertical, 14)
+    }
+
+    private var headline: String {
+        if lookingUp { return String(localized: "Finding the address…") }
+        let parts = [place?.street, place?.district].compactMap { $0 }
+        return parts.isEmpty ? String(localized: "Pin on the map") : parts.joined(separator: ", ")
+    }
+
+    /// The district under the pin, when the provider does not work there.
+    private var notServed: String? {
+        guard let district = place?.district, !districts.contains(district) else { return nil }
+        return district
+    }
+
+    private var warning: String? {
+        if !centre.isInPhnomPenh { return String(localized: "This place is outside Phnom Penh. CamCare works only in Phnom Penh.") }
+        if let notServed { return String(localized: "\(providerName) doesn't work in \(notServed).") }
+        switch problem {
+        case .denied: return String(localized: "CamCare can't see your location. Move the map yourself, or allow location in Settings.")
+        case .failed: return String(localized: "Your location wasn't found. Move the map yourself, or try again.")
+        case .outside: return String(localized: "You are outside Phnom Penh now. Move the map to the address of the job.")
+        case nil: return nil
+        }
+    }
+
+    private func goToMyLocation() async {
+        locating = true
+        defer { locating = false }
+        switch await finder.find() {
+        case .found(let point) where point.isInPhnomPenh:
+            problem = nil
+            withAnimation { camera = Self.position(point, metres: 350) }
+        case .found: problem = .outside
+        case .denied: problem = .denied
+        case .failed: problem = .failed
+        }
+    }
+
+    /// Runs again for every new place; a move meanwhile cancels the old search.
+    private func lookUp() async {
+        place = nil
+        guard centre.isInPhnomPenh else { lookingUp = false; return }
+        lookingUp = true
+        try? await Task.sleep(for: .milliseconds(400))
+        guard !Task.isCancelled else { return }
+        let found = await PlaceDescription.of(centre)
+        guard !Task.isCancelled else { return }
+        place = found
+        lookingUp = false
+    }
+}

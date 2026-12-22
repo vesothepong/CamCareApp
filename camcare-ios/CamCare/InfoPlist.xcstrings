@@ -1,0 +1,47 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "CFBundleName" : {
+      "comment" : "Bundle name",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "CamCare"
+          }
+        }
+      }
+    },
+    "NSLocalNetworkUsageDescription" : {
+      "comment" : "Privacy - Local Network Usage Description",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "CamCare connects to the development server on your Mac while the app is being built."
+          }
+        }
+      }
+    },
+    "NSLocationWhenInUseUsageDescription" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CamCare uses your location to put the pin on your home when you book, so the provider can find you."
+          }
+        },
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CamCare ប្រើទីតាំងរបស់អ្នក ដើម្បីដាក់សញ្ញាលើផ្ទះរបស់អ្នកពេលកក់ ដើម្បីឲ្យអ្នកផ្តល់សេវារកអ្នកឃើញ។"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}
