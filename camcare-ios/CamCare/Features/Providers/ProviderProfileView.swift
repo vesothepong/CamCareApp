@@ -9,6 +9,8 @@ struct ProviderProfileView: View {
     @State private var categoryNames: [UUID: String] = [:]
     @State private var viewing: WorkPhotoViewer.Start?
     @State private var showingChecks = false
+    @State private var places = JobPlaceStore.shared
+    @State private var reach: ProviderReach?
 
     private var profile: ProviderProfile? {
         if case .loaded(let p) = state { p } else { nil }
@@ -61,6 +63,11 @@ struct ProviderProfileView: View {
             if case .loading = state { await load() }
         }
         .refreshable { await load() }
+        .task(id: places.place) {
+            guard let place = places.place else { reach = nil; return }
+            let answer = await ProviderReach.check(providerId, pin: place.pin, district: place.district)
+            if !Task.isCancelled { reach = answer }
+        }
         .fullScreenCover(item: $viewing) { start in
             WorkPhotoViewer(photos: profile?.workPhotos ?? [], start: start)
         }
@@ -125,6 +132,10 @@ struct ProviderProfileView: View {
 
             stats(p)
 
+            if let reach, !reach.serves {
+                OutsideAreaCard(providerName: p.businessName, categoryId: p.services.first?.categoryId)
+            }
+
             if let bio = p.bio, !bio.isEmpty {
                 Text(bio).font(Fonts.body).foregroundStyle(Palette.ink)
             }
@@ -142,7 +153,7 @@ struct ProviderProfileView: View {
                 Text("No services listed yet.").font(Fonts.body).foregroundStyle(Palette.muted)
             }
             ForEach(p.services) { service in
-                ServiceRow(service: service, providerName: p.businessName, districts: p.districts)
+                ServiceRow(service: service, providerName: p.businessName, districts: p.bookingDistricts)
             }
 
             reviews(p)
@@ -180,21 +191,28 @@ struct ProviderProfileView: View {
         .padding(.top, 4)
     }
 
-    /// "AC repair, Toul Kork and 5 more districts"
+    /// "AC repair, About 2 km away"
     private func summary(_ p: ProviderProfile) -> String? {
         var seen = Set<UUID>()
         let categories = p.services.compactMap { s -> String? in
             guard seen.insert(s.categoryId).inserted else { return nil }
             return categoryNames[s.categoryId]
         }
-        let place: String? = switch p.districts.count {
+        let place: String? = if let away = Format.distance(reach?.distanceKm) { away } else if let radius = p.radiusKm {
+            String(localized: "Travels up to \(radius) km")
+        } else { districtSummary(p) }
+        let parts = [categories.prefix(2).joined(separator: ", "), place ?? ""].filter { !$0.isEmpty }
+        return parts.isEmpty ? nil : parts.joined(separator: ", ")
+    }
+
+    /// For providers who still work by district: "Toul Kork and 5 more districts"
+    private func districtSummary(_ p: ProviderProfile) -> String? {
+        switch p.districts.count {
         case 0: nil
         case 1: p.districts[0]
         case 2: String(localized: "\(p.districts[0]) and \(p.districts[1])")
         default: String(localized: "\(p.districts[0]) and \(p.districts.count - 1) more districts")
         }
-        let parts = [categories.prefix(2).joined(separator: ", "), place ?? ""].filter { !$0.isEmpty }
-        return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }
 
     private func stats(_ p: ProviderProfile) -> some View {
@@ -257,7 +275,7 @@ struct ProviderProfileView: View {
             .buttonStyle(.tinted)
             .fixedSize()
             if let main = p.services.first(where: { $0.bookingType == .fixedPrice }) ?? p.services.first {
-                NavigationLink(value: Route.book(main, providerName: p.businessName, districts: p.districts)) {
+                NavigationLink(value: Route.book(main, providerName: p.businessName, districts: p.bookingDistricts)) {
                     Text(main.bookingType == .quoteBased ? String(localized: "Request a visit") : String(localized: "Book \(main.title)"))
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)

@@ -9,20 +9,25 @@ struct BookingFormView: View {
 
     @State private var model: BookingFormModel
     @State private var editingAddress = false
-    @AppStorage("lastAddressLine") private var savedAddress = ""
-    @AppStorage("lastDistrict") private var savedDistrict = ""
-    /// The pin of the last booking; 0 and 0 when there was none.
-    @AppStorage("lastLatitude") private var savedLatitude = 0.0
-    @AppStorage("lastLongitude") private var savedLongitude = 0.0
+    @State private var places = JobPlaceStore.shared
+    @State private var reach: ProviderReach?
+    /// The provider works by district, so only those can be chosen.
+    private let byDistrict: Bool
     @State private var choosingPlace = false
     @Environment(\.dismiss) private var dismiss
     @FocusState private var focusedField: Field?
 
     private enum Field { case address, problem }
 
+    private struct ReachQuestion: Equatable {
+        let pin: MapPoint?
+        let district: String
+    }
+
     init(service: ServiceInfo, providerName: String, districts: [String]) {
         self.service = service
         self.providerName = providerName
+        byDistrict = !districts.isEmpty
         self.districts = districts.isEmpty ? PhnomPenh.districts : districts
         _model = State(initialValue: BookingFormModel(service: service))
     }
@@ -51,6 +56,9 @@ struct BookingFormView: View {
                 daySection
                 timeSection
                 addressSection
+                if let reach, !reach.serves {
+                    OutsideAreaCard(providerName: providerName, categoryId: service.categoryId)
+                }
                 noteSection
 
                 if let error = model.error {
@@ -96,20 +104,22 @@ struct BookingFormView: View {
             }
         }
         .task {
-            if model.address.isEmpty {
-                model.address = savedAddress
-                // The last pin belongs to the last address, so it comes back only with it.
-                let last = MapPoint(latitude: savedLatitude, longitude: savedLongitude)
-                if !savedAddress.isEmpty, last.isInPhnomPenh, districts.contains(savedDistrict) { model.pin = last }
-            }
-            if model.district.isEmpty { model.district = districts.contains(savedDistrict) ? savedDistrict : (districts.first ?? "") }
-            if model.address.isEmpty { editingAddress = true }
+            if model.pin == nil, let place = places.place { model.fill(from: place) }
+            if model.address.isEmpty || model.district.isEmpty || model.pin == nil { editingAddress = true }
             await model.loadDays()
             await model.loadSlots()
         }
+        .task(id: ReachQuestion(pin: model.pin, district: model.district)) {
+            reach = nil
+            guard let pin = model.pin else { return }
+            let answer = await ProviderReach.check(service.providerId, pin: pin, district: model.district)
+            if !Task.isCancelled { reach = answer }
+        }
         .fullScreenCover(isPresented: $choosingPlace) {
-            LocationPickerView(start: model.pin, providerName: providerName, districts: districts) { point, place in
-                model.place(at: point, described: place)
+            LocationPickerView(start: model.pin, provider: (service.providerId, providerName)) { point, found in
+                // Kept for the whole app, so "See providers who do" searches near this place too.
+                places.move(to: point, described: found, written: JobPlaceDraft(address: model.address, district: model.district, pin: model.pin))
+                if let place = places.place { model.fill(from: place) }
                 editingAddress = true // to add the house number or floor, which a map doesn't know
             }
         }
@@ -118,6 +128,8 @@ struct BookingFormView: View {
     private var canSend: Bool {
         !model.address.trimmingCharacters(in: .whitespaces).isEmpty
             && !model.district.isEmpty
+            && model.pin != nil
+            && reach?.serves != false
             && (isQuote || model.selectedSlot != nil)
     }
 
@@ -226,7 +238,7 @@ struct BookingFormView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("District").font(Fonts.label).foregroundStyle(Palette.ink)
                     Menu {
-                        Picker("District", selection: Binding(get: { model.district }, set: { model.changeDistrict($0) })) {
+                        Picker("District", selection: $model.district) {
                             ForEach(districts, id: \.self) { Text($0).tag($0) }
                         }
                     } label: {
@@ -242,7 +254,9 @@ struct BookingFormView: View {
                         .background(Palette.surface, in: .rect(cornerRadius: Metrics.fieldRadius))
                         .overlay(RoundedRectangle(cornerRadius: Metrics.fieldRadius).stroke(Palette.border, lineWidth: 1.5))
                     }
-                    Text("\(providerName) works in these districts.").font(Fonts.caption).foregroundStyle(Palette.muted)
+                    if byDistrict {
+                        Text("\(providerName) works in these districts.").font(Fonts.caption).foregroundStyle(Palette.muted)
+                    }
                 }
             }
         } else {
@@ -263,8 +277,9 @@ struct BookingFormView: View {
                     Button("Change on the map") { focusedField = nil; choosingPlace = true }
                         .foregroundStyle(Palette.primaryDark)
                     Spacer()
-                    Button("Remove pin") { model.pin = nil }
-                        .foregroundStyle(Palette.muted)
+                    if let away = Format.distance(reach?.distanceKm), reach?.serves == true {
+                        Text("Provider: \(away)").foregroundStyle(Palette.muted)
+                    }
                 }
                 .font(Fonts.app(14, .medium, relativeTo: .subheadline))
                 .buttonStyle(.plain)
@@ -283,7 +298,7 @@ struct BookingFormView: View {
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 1) {
                         Text("Set the place on the map").font(Fonts.app(14, .semibold, relativeTo: .subheadline)).foregroundStyle(Palette.ink)
-                        Text("The provider finds you more easily.").font(Fonts.caption).foregroundStyle(Palette.muted)
+                        Text("So we know the provider travels there.").font(Fonts.caption).foregroundStyle(Palette.muted)
                     }
                     Spacer(minLength: 8)
                     Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.muted).accessibilityHidden(true)
@@ -350,10 +365,9 @@ struct BookingFormView: View {
     private func send() async {
         focusedField = nil
         if await model.send() {
-            savedAddress = model.address.trimmingCharacters(in: .whitespaces)
-            savedDistrict = model.district
-            savedLatitude = model.pin?.latitude ?? 0
-            savedLongitude = model.pin?.longitude ?? 0
+            if let pin = model.pin {
+                places.save(JobPlace(address: model.address.trimmingCharacters(in: .whitespaces), district: model.district, pin: pin))
+            }
         }
     }
 }
@@ -511,10 +525,8 @@ final class BookingFormModel {
     var selectedSlot: Slot?
     var address = ""
     var district = ""
-    /// The exact place, set on the map. Optional: a booking also works with a written address.
+    /// The exact place, set on the map. A booking needs it, to know that the provider travels there.
     var pin: MapPoint?
-    /// The street the map filled in, so a new pin replaces it but never what the person wrote.
-    private var streetFromMap: String?
     var problem = ""
     private(set) var sending = false
     private(set) var error: String?
@@ -533,20 +545,10 @@ final class BookingFormModel {
         day = today
     }
 
-    func place(at point: MapPoint, described place: PlaceDescription?) {
-        pin = point
-        if let found = place?.district { district = found }
-        if let street = place?.street, address.trimmingCharacters(in: .whitespaces).isEmpty || address == streetFromMap {
-            address = street
-            streetFromMap = street
-        }
-    }
-
-    /// Choosing another district by hand means the pin is no longer the right place.
-    func changeDistrict(_ new: String) {
-        guard new != district else { return }
-        district = new
-        pin = nil
+    func fill(from place: JobPlace) {
+        address = place.address
+        district = place.district
+        pin = place.pin
     }
 
     func dayState(_ day: Date) -> DayState {

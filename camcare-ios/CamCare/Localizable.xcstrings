@@ -508,16 +508,6 @@
         }
       }
     },
-    "Any district" : {
-      "localizations" : {
-        "km" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "គ្រប់ខណ្ឌ"
-          }
-        }
-      }
-    },
     "Any rating" : {
       "localizations" : {
         "km" : {
@@ -3277,16 +3267,6 @@
         }
       }
     },
-    "Top rated near you" : {
-      "localizations" : {
-        "km" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ពេញនិយមបំផុតនៅជិតអ្នក"
-          }
-        }
-      }
-    },
     "Total" : {
       "localizations" : {
         "km" : {
@@ -3313,16 +3293,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ព្យាយាមម្តងទៀត"
-          }
-        }
-      }
-    },
-    "Try another district or a lower rating." : {
-      "localizations" : {
-        "km" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "សាកល្បងខណ្ឌផ្សេង ឬការវាយតម្លៃទាបជាងនេះ។"
           }
         }
       }
@@ -4326,16 +4296,6 @@
         }
       }
     },
-    "They do the same work in %@ or nearby." : {
-      "localizations" : {
-        "km" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ពួកគេធ្វើការងារដូចគ្នានៅ %@ ឬកន្លែងជិតខាង។"
-          }
-        }
-      }
-    },
     "Book again" : {
       "localizations" : {
         "km" : {
@@ -4896,16 +4856,6 @@
         }
       }
     },
-    "%@ doesn't work in %@." : {
-      "localizations" : {
-        "km" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@ មិនធ្វើការនៅ%2$@ទេ។"
-          }
-        }
-      }
-    },
     "CamCare can't see your location. Move the map yourself, or allow location in Settings." : {
       "localizations" : {
         "km" : {
@@ -4956,16 +4906,6 @@
         }
       }
     },
-    "Remove pin" : {
-      "localizations" : {
-        "km" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ដកសញ្ញាចេញ"
-          }
-        }
-      }
-    },
     "Set the place on the map" : {
       "localizations" : {
         "km" : {
@@ -4976,22 +4916,192 @@
         }
       }
     },
-    "The provider finds you more easily." : {
-      "localizations" : {
-        "km" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "អ្នកផ្តល់សេវារកអ្នកឃើញងាយជាង។"
-          }
-        }
-      }
-    },
     "This chat is closed. You can still read it." : {
       "localizations" : {
         "km" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "ការជជែកនេះត្រូវបានបិទ។ អ្នកនៅតែអាចអានវាបាន។"
+          }
+        }
+      }
+    },
+    "Where is the job?" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ការងារនៅឯណា?"
+          }
+        }
+      }
+    },
+    "Opens the map" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បើកផែនទី"
+          }
+        }
+      }
+    },
+    "%@ doesn't travel here. You can still use this place and see providers who do." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ មិនធ្វើដំណើរមកទីនេះទេ។ អ្នកនៅតែអាចប្រើទីតាំងនេះ ហើយមើលអ្នកផ្តល់សេវាដែលមក។"
+          }
+        }
+      }
+    },
+    "Closest first" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ជិតបំផុតមុន"
+          }
+        }
+      }
+    },
+    "Closest to you" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ជិតអ្នកបំផុត"
+          }
+        }
+      }
+    },
+    "Top rated" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "វាយតម្លៃល្អបំផុត"
+          }
+        }
+      }
+    },
+    "About %lld km away" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ចម្ងាយប្រហែល %lld គ.ម."
+          }
+        }
+      }
+    },
+    "Nobody travels to this address yet" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មិនទាន់មានអ្នកណាធ្វើដំណើរមកអាសយដ្ឋាននេះទេ"
+          }
+        }
+      }
+    },
+    "These are the closest. Send them a message to ask, or try another address." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ទាំងនេះជាអ្នកនៅជិតបំផុត។ ផ្ញើសារសួរពួកគេ ឬសាកអាសយដ្ឋានផ្សេង។"
+          }
+        }
+      }
+    },
+    "Try a lower rating." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "សាកការវាយតម្លៃទាបជាងនេះ។"
+          }
+        }
+      }
+    },
+    "Doesn't travel to your address" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មិនធ្វើដំណើរមកអាសយដ្ឋានរបស់អ្នកទេ"
+          }
+        }
+      }
+    },
+    "Travels up to %lld km" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ធ្វើដំណើររហូតដល់ %lld គ.ម."
+          }
+        }
+      }
+    },
+    "%@ doesn't travel to your address." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ មិនធ្វើដំណើរមកអាសយដ្ឋានរបស់អ្នកទេ។"
+          }
+        }
+      }
+    },
+    "See providers who do" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មើលអ្នកផ្តល់សេវាដែលមក"
+          }
+        }
+      }
+    },
+    "They do the same work, closest to your address first." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ពួកគេធ្វើការងារដូចគ្នា ដោយអ្នកនៅជិតអាសយដ្ឋានរបស់អ្នកបង្ហាញមុន។"
+          }
+        }
+      }
+    },
+    "Provider: %@" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកផ្តល់សេវា៖ %@"
+          }
+        }
+      }
+    },
+    "So we know the provider travels there." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ដើម្បីឲ្យដឹងថាអ្នកផ្តល់សេវាធ្វើដំណើរទៅទីនោះ។"
+          }
+        }
+      }
+    },
+    "See providers near you" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មើលអ្នកផ្តល់សេវានៅជិតអ្នក"
           }
         }
       }

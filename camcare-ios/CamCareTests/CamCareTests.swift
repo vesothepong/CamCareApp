@@ -198,3 +198,30 @@ struct ChatTests {
         #expect(max(image.size.width, image.size.height) <= 1600 && data.count <= PhotoPrep.maxBytes)
     }
 }
+
+@MainActor
+struct LocationTests {
+    @Test(arguments: [("Khan Tuol Kouk", "Toul Kork"), ("Sangkat Boeung Keng Kang Ti Muoy", "Boeng Keng Kang"), ("Doun Penh", "Daun Penh"), ("Khan 7 Makara", "Prampir Makara")])
+    func districtsAreFoundInMapNames(name: String, district: String) {
+        #expect(PhnomPenh.district(in: [nil, name]) == district)
+    }
+
+    @Test func anUnknownNameGivesNoDistrict() {
+        #expect(PhnomPenh.district(in: ["Phnom Penh", nil]) == nil)
+    }
+
+    @Test func jobAddressIsKeptAndAShortMoveKeepsWhatWasWritten() throws {
+        let defaults = try #require(UserDefaults(suiteName: "job-place-tests"))
+        defaults.removePersistentDomain(forName: "job-place-tests")
+        let store = JobPlaceStore(defaults: defaults)
+        #expect(store.place == nil)
+        store.save(JobPlace(address: "House 13", district: "Toul Kork", pin: MapPoint(latitude: 11.578, longitude: 104.9)))
+        store.move(to: MapPoint(latitude: 11.5782, longitude: 104.9), described: PlaceDescription(street: "Street 289", district: "Toul Kork"))
+        #expect(store.place?.address == "House 13")
+        #expect(JobPlaceStore(defaults: defaults).place == store.place)
+        store.move(to: MapPoint(latitude: 11.55, longitude: 104.92), described: PlaceDescription(street: "Street 63", district: nil))
+        #expect(store.place?.address == "Street 63" && store.place?.district == "")
+        store.clear()
+        #expect(store.place == nil && JobPlaceStore(defaults: defaults).place == nil)
+    }
+}

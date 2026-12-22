@@ -65,6 +65,13 @@ enum CambodiaTime {
 }
 
 /// Phnom Penh's districts (khans), spelled as providers enter them, for the search filter.
+extension Format {
+    /// "About 2 km away"
+    static func distance(_ km: Int?) -> String? {
+        km.map { String(localized: "About \($0) km away") }
+    }
+}
+
 enum PhnomPenh {
     static let districts = [
         "Boeng Keng Kang", "Chamkar Mon", "Chbar Ampov", "Chroy Changvar", "Dangkao", "Daun Penh",

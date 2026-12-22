@@ -39,6 +39,10 @@ struct ProviderSummary: Codable, Identifiable, Hashable, Sendable {
     let avgResponseMinutes: Int?
     /// The provider's profile photo, a link that works for an hour. Nil without one, or from older servers.
     let photoUrl: URL?
+    /// About how far their base is from the job address, in whole kilometres. Nil when either is not known.
+    var distanceKm: Int? = nil
+    /// False only in a search for anyone, for providers who do not travel to the address.
+    var serves: Bool? = nil
 
     var id: UUID { providerId }
 }
@@ -71,6 +75,8 @@ struct ProviderProfile: Codable, Sendable {
     let workPhotos: [ProviderPhoto]?
     /// What CamCare checked before approving: "national_id", "certificate_or_reference", ...
     let checkedDocuments: [String]?
+    /// How far they travel from their base. Nil while they still work by district.
+    var radiusKm: Int? = nil
 }
 
 /// A photo of a provider's past work.
@@ -126,12 +132,13 @@ struct ServiceInfo: Codable, Identifiable, Hashable, Sendable {
 
 /// How the backend sorts search results.
 enum ProviderSort: String, CaseIterable, Identifiable, Sendable {
-    case rating, price, response
+    case distance, rating, price, response
 
     var id: String { rawValue }
 
     var label: String {
         switch self {
+        case .distance: String(localized: "Closest first")
         case .rating: String(localized: "Best rated")
         case .price: String(localized: "Lowest price")
         case .response: String(localized: "Fastest reply")

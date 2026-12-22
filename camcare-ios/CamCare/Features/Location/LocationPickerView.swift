@@ -6,8 +6,8 @@ import UIKit
 /// under the pin until it is on their home.
 struct LocationPickerView: View {
     let start: MapPoint?
-    let providerName: String
-    let districts: [String]
+    /// When a provider is being booked: the map says whether they travel to the pin.
+    let provider: (id: UUID, name: String)?
     let onPick: (MapPoint, PlaceDescription?) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -15,6 +15,7 @@ struct LocationPickerView: View {
     @State private var camera: MapCameraPosition
     @State private var centre: MapPoint
     @State private var place: PlaceDescription?
+    @State private var reach: ProviderReach?
     @State private var lookingUp = false
     @State private var locating = false
     @State private var problem: Problem?
@@ -22,10 +23,9 @@ struct LocationPickerView: View {
 
     private enum Problem { case denied, failed, outside }
 
-    init(start: MapPoint?, providerName: String, districts: [String], onPick: @escaping (MapPoint, PlaceDescription?) -> Void) {
+    init(start: MapPoint?, provider: (id: UUID, name: String)? = nil, onPick: @escaping (MapPoint, PlaceDescription?) -> Void) {
         self.start = start
-        self.providerName = providerName
-        self.districts = districts
+        self.provider = provider
         self.onPick = onPick
         let first = start ?? .phnomPenhCentre
         _centre = State(initialValue: first)
@@ -114,7 +114,7 @@ struct LocationPickerView: View {
                 dismiss()
             }
             .buttonStyle(.primary)
-            .disabled(!centre.isInPhnomPenh || notServed != nil || lookingUp || locating)
+            .disabled(!centre.isInPhnomPenh || lookingUp || locating)
         }
         .padding(.horizontal, Metrics.screenPadding)
         .padding(.vertical, 14)
@@ -126,15 +126,11 @@ struct LocationPickerView: View {
         return parts.isEmpty ? String(localized: "Pin on the map") : parts.joined(separator: ", ")
     }
 
-    /// The district under the pin, when the provider does not work there.
-    private var notServed: String? {
-        guard let district = place?.district, !districts.contains(district) else { return nil }
-        return district
-    }
-
     private var warning: String? {
         if !centre.isInPhnomPenh { return String(localized: "This place is outside Phnom Penh. CamCare works only in Phnom Penh.") }
-        if let notServed { return String(localized: "\(providerName) doesn't work in \(notServed).") }
+        if let provider, let reach, !reach.serves {
+            return String(localized: "\(provider.name) doesn't travel here. You can still use this place and see providers who do.")
+        }
         switch problem {
         case .denied: return String(localized: "CamCare can't see your location. Move the map yourself, or allow location in Settings.")
         case .failed: return String(localized: "Your location wasn't found. Move the map yourself, or try again.")
@@ -159,12 +155,18 @@ struct LocationPickerView: View {
     /// Runs again for every new place; a move meanwhile cancels the old search.
     private func lookUp() async {
         place = nil
+        reach = nil
         guard centre.isInPhnomPenh else { lookingUp = false; return }
         lookingUp = true
         try? await Task.sleep(for: .milliseconds(400))
         guard !Task.isCancelled else { return }
         let found = await PlaceDescription.of(centre)
         guard !Task.isCancelled else { return }
+        if let provider {
+            let answer = await ProviderReach.check(provider.id, pin: centre, district: found?.district ?? "")
+            guard !Task.isCancelled else { return }
+            reach = answer
+        }
         place = found
         lookingUp = false
     }

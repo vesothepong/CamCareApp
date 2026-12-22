@@ -252,7 +252,7 @@ struct BookingDetailView: View {
     private func alternativesSection(_ found: Alternatives) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Try another provider").font(Fonts.headline).foregroundStyle(Palette.ink)
-            Text("They do the same work in \(found.district) or nearby.").font(Fonts.caption).foregroundStyle(Palette.muted)
+            Text("They do the same work, closest to your address first.").font(Fonts.caption).foregroundStyle(Palette.muted)
             ForEach(found.providers) { provider in
                 NavigationLink(value: Route.provider(provider.providerId)) {
                     ProviderCard(provider: provider)
@@ -578,7 +578,7 @@ struct BookAgainView: View {
         Group {
             if let profile {
                 if let service = profile.services.first(where: { $0.id == booking.serviceId }) {
-                    BookingFormView(service: service, providerName: profile.businessName, districts: profile.districts)
+                    BookingFormView(service: service, providerName: profile.businessName, districts: profile.bookingDistricts)
                 } else {
                     // The provider no longer offers that service: their profile shows what they do now.
                     ProviderProfileView(providerId: profile.providerId)

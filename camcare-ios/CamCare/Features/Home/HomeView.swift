@@ -4,6 +4,7 @@ import SwiftUI
 struct HomeView: View {
     @State private var model = HomeModel()
     @State private var search = ""
+    @State private var places = JobPlaceStore.shared
     @FocusState private var searchFocused: Bool
     @Environment(SessionStore.self) private var session
     @Environment(TabRouter.self) private var router
@@ -16,6 +17,8 @@ struct HomeView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 header
+
+                if query.isEmpty { JobPlaceButton() }
 
                 if query.isEmpty, let job = model.nextJob {
                     NavigationLink {
@@ -51,13 +54,14 @@ struct HomeView: View {
             // A guest has no bookings: only what anyone can browse loads.
             async let categories: Void = model.loadIfNeeded()
             async let jobs: Void = loadJobs()
-            async let top: Void = model.loadTopRatedIfNeeded()
-            _ = await (categories, jobs, top)
+            _ = await (categories, jobs)
         }
+        // Again for every new job address: the closest providers change with it.
+        .task(id: places.place) { await model.loadTopRated(near: places.place) }
         .refreshable {
             async let categories: Void = model.load()
             async let jobs: Void = loadJobs()
-            async let top: Void = model.loadTopRated()
+            async let top: Void = model.loadTopRated(near: places.place)
             _ = await (categories, jobs, top)
         }
         .routeDestinations()
@@ -229,7 +233,7 @@ struct HomeView: View {
     @ViewBuilder private var topRated: some View {
         if !model.topRated.isEmpty {
             HStack(alignment: .firstTextBaseline) {
-                Text("Top rated near you").font(Fonts.app(18, .semibold, relativeTo: .title3)).foregroundStyle(Palette.ink)
+                Text(places.place == nil ? "Top rated" : "Closest to you").font(Fonts.app(18, .semibold, relativeTo: .title3)).foregroundStyle(Palette.ink)
                 Spacer()
                 NavigationLink(value: Route.providers(categoryId: nil, title: String(localized: "All providers"))) {
                     Text("See all").font(Fonts.app(14, .medium, relativeTo: .subheadline)).foregroundStyle(Palette.primaryDark)
@@ -258,7 +262,7 @@ struct HomeView: View {
     }
 }
 
-/// A small provider card for the "Top rated near you" row.
+/// A small provider card for the row of providers on Home.
 private struct TopProviderCard: View {
     let provider: ProviderSummary
 
@@ -269,6 +273,9 @@ private struct TopProviderCard: View {
                 Text(provider.businessName).font(Fonts.app(14, .semibold, relativeTo: .subheadline)).foregroundStyle(Palette.ink).lineLimit(1)
                 Text(provider.fromPrice.map { String(localized: "From \(Format.money($0, provider.currency ?? "USD"))") } ?? String(localized: "Price after inspection"))
                     .font(Fonts.caption).foregroundStyle(Palette.muted).lineLimit(1)
+                if let away = Format.distance(provider.distanceKm) {
+                    Text(away).font(Fonts.caption).foregroundStyle(Palette.muted).lineLimit(1)
+                }
                 if provider.ratingCount > 0 {
                     HStack(spacing: 4) {
                         Image(systemName: "star.fill").font(.system(size: 11)).foregroundStyle(Palette.star).accessibilityHidden(true)
@@ -413,9 +420,8 @@ final class HomeModel {
     private(set) var state: State = .loading
     /// Active bookings, for the job card. Empty if they could not load: Home still works without them.
     private(set) var jobs: [Booking] = []
-    /// The best-rated providers across all services. Empty hides the row.
+    /// The closest (or best-rated) providers across all services. Empty hides the row.
     private(set) var topRated: [ProviderSummary] = []
-    private var topLoaded = false
     private let api: APIClient
 
     /// The booking to show on Home: one that waits for the customer first, otherwise the soonest one coming up.
@@ -449,19 +455,15 @@ final class HomeModel {
         await load()
     }
 
-    func loadTopRatedIfNeeded() async {
-        if topLoaded { return }
-        await loadTopRated()
-    }
-
-    func loadTopRated() async {
+    /// The closest providers who travel to the job address, or the best rated while there is none.
+    func loadTopRated(near place: JobPlace?) async {
+        let sort: ProviderSort = place == nil ? .rating : .distance
         if let page: ProviderPage = try? await api.get("api/v1/providers", query: [
-            URLQueryItem(name: "sort", value: ProviderSort.rating.rawValue),
+            URLQueryItem(name: "sort", value: sort.rawValue),
             URLQueryItem(name: "page", value: "1"),
             URLQueryItem(name: "pageSize", value: "10"),
-        ]) {
+        ] + (place?.searchQuery ?? [])), !Task.isCancelled {
             topRated = page.items
-            topLoaded = true
         }
     }
 

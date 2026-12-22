@@ -21,6 +21,10 @@ struct MapPoint: Hashable, Sendable {
     /// The same area the server accepts (MapPin on the backend).
     var isInPhnomPenh: Bool { (11.30...11.85).contains(latitude) && (104.60...105.20).contains(longitude) }
 
+    func metres(to other: MapPoint) -> Double {
+        CLLocation(latitude: latitude, longitude: longitude).distance(from: CLLocation(latitude: other.latitude, longitude: other.longitude))
+    }
+
     static let phnomPenhCentre = MapPoint(latitude: 11.5564, longitude: 104.9282)
 }
 
