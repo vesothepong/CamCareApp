@@ -7,7 +7,7 @@ import { Card } from '@/components/ui/card'
 import { ErrorState, Skeleton } from '@/components/ui/states'
 import { consoleApi, type AdminOverview } from '@/lib/admin'
 import type { BookingStatus } from '@/lib/bookings'
-import { money, time, type Language } from '@/lib/format'
+import { dateText, money, time, type DateParts, type Language } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 const inMotion: BookingStatus[] = ['requested', 'accepted', 'inspection_scheduled', 'quoted', 'payment_pending', 'paid', 'in_progress', 'awaiting_confirmation']
@@ -122,8 +122,8 @@ function DaysChart({ data, language }: { data: AdminOverview; language: Language
   const currency = data.money.find((m) => m.currency === 'USD')?.currency ?? data.money[0]?.currency ?? 'USD'
   const days = data.days.filter((d) => d.currency === currency)
   const top = Math.max(...days.map((d) => d.paid), 0)
-  const label = (iso: string, opts: Intl.DateTimeFormatOptions) =>
-    new Intl.DateTimeFormat(language === 'km' ? 'km-KH' : 'en-GB', { ...opts, timeZone: 'UTC' }).format(new Date(`${iso}T12:00:00Z`))
+  const label = (iso: string, opts: DateParts) =>
+    dateText(`${iso}T12:00:00Z`, language, opts, 'UTC')
   return (
     <Card className="p-4 sm:p-6">
       <h2 className="text-[17px] font-semibold text-ink">{t('console.daysTitle')}</h2>

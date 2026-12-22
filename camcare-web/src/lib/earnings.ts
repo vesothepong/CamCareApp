@@ -1,6 +1,6 @@
 import { api } from './api'
 import type { BookingStatus } from './bookings'
-import { cambodiaZone, type Language } from './format'
+import { cambodiaZone, dateText, type Language } from './format'
 
 export type EarningState = 'earned' | 'on_hold' | 'under_review' | 'refunded'
 
@@ -40,8 +40,7 @@ export function shiftMonth(month: string, by: number) {
 /** "December 2026" or the Khmer month name; `short` gives "Dec". */
 export function monthLabel(month: string, language: Language, short = false) {
   const [y, m] = month.split('-').map(Number)
-  const options: Intl.DateTimeFormatOptions = short ? { month: 'short', timeZone: 'UTC' } : { month: 'long', year: 'numeric', timeZone: 'UTC' }
-  return new Intl.DateTimeFormat(language === 'km' ? 'km-KH' : 'en-GB', options).format(new Date(Date.UTC(y, m - 1, 15)))
+  return dateText(new Date(Date.UTC(y, m - 1, 15)), language, short ? { month: 'short' } : { month: 'long', year: 'numeric' }, 'UTC')
 }
 
 /** The currency the chart and the month summary use: USD when the provider has it, otherwise the first one. */
