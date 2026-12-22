@@ -11,7 +11,7 @@ afterEach(() => vi.unstubAllGlobals())
 
 const days = Array.from({ length: 14 }, (_, i) => ({ day: `2026-12-${String(i + 3).padStart(2, '0')}`, currency: 'USD', paid: i === 13 ? 80 : i * 5, commission: i, bookings: i % 3 }))
 const overview: AdminOverview = {
-  attention: { pendingApplications: 2, lateRequests: 1, disputes: 0, awaitingConfirmation: 3, paymentPending: 0, openReports: 1 },
+  attention: { pendingApplications: 2, lateRequests: 1, disputes: 0, awaitingConfirmation: 3, paymentPending: 0, openReports: 1, payoutsDue: 2 },
   bookingsByStatus: { requested: 4, paid: 2, completed: 10 },
   activeBookings: 6, bookingsToday: 3,
   money: [{ currency: 'USD', paidToday: 80, paid7Days: 300, paid30Days: 1200.5, commission30Days: 144.06, payments30Days: 31 }],
@@ -52,6 +52,7 @@ describe('admin overview', () => {
     const attention = await screen.findByRole('region', { name: 'Needs attention' })
     expect(within(attention).getByRole('link', { name: /2\s*Provider applications waiting/ })).toHaveAttribute('href', '/admin/applications')
     expect(within(attention).getByRole('link', { name: /1\s*Requests unanswered/ })).toHaveAttribute('href', '/admin/bookings?status=requested')
+    expect(within(attention).getByRole('link', { name: /2\s*Providers waiting for a payout/ })).toHaveAttribute('href', '/admin/money')
     const money = screen.getByRole('region', { name: 'Money paid by customers' })
     expect(within(money).getByText('$1,200.50')).toBeInTheDocument()
     expect(within(money).getByText('$144.06')).toBeInTheDocument()
