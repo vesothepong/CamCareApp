@@ -31,3 +31,8 @@ export function apiDate(date: Date): string {
   const parts = new Intl.DateTimeFormat('en-CA', { timeZone: cambodiaZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date)
   return parts
 }
+
+/** "22 December 2026" in Cambodia time, for dates that may be in another year (policy updates, rate changes). */
+export function longDate(date: Date | string, language: Language = 'en'): string {
+  return new Intl.DateTimeFormat(locales[language], { timeZone: cambodiaZone, day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(date))
+}
