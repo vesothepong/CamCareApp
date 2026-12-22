@@ -37,6 +37,8 @@ struct ProviderSummary: Codable, Identifiable, Hashable, Sendable {
     let currency: String?
     let serviceCount: Int
     let avgResponseMinutes: Int?
+    /// The provider's profile photo, a link that works for an hour. Nil without one, or from older servers.
+    let photoUrl: URL?
 
     var id: UUID { providerId }
 }
@@ -64,6 +66,18 @@ struct ProviderProfile: Codable, Sendable {
     let completedJobs: Int?
     /// The newest few reviews; "See all" loads the rest.
     let recentReviews: [Review]?
+    /// Profile photo and photos of past work (links that work for an hour). Missing from older servers.
+    let photoUrl: URL?
+    let workPhotos: [ProviderPhoto]?
+    /// What CamCare checked before approving: "national_id", "certificate_or_reference", ...
+    let checkedDocuments: [String]?
+}
+
+/// A photo of a provider's past work.
+struct ProviderPhoto: Codable, Identifiable, Hashable, Sendable {
+    let id: UUID
+    let url: URL
+    let caption: String?
 }
 
 /// A review as everyone sees it: the reviewer's short name ("Srey P."), never their phone.

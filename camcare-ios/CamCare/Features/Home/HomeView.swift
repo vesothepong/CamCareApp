@@ -264,7 +264,7 @@ private struct TopProviderCard: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Avatar(name: provider.businessName, size: 44, letters: 2)
+            Avatar(name: provider.businessName, size: 44, letters: 2, photoUrl: provider.photoUrl)
             VStack(alignment: .leading, spacing: 1) {
                 Text(provider.businessName).font(Fonts.app(14, .semibold, relativeTo: .subheadline)).foregroundStyle(Palette.ink).lineLimit(1)
                 Text(provider.fromPrice.map { String(localized: "From \(Format.money($0, provider.currency ?? "USD"))") } ?? String(localized: "Price after inspection"))

@@ -7,6 +7,8 @@ struct ProviderProfileView: View {
     @State private var state: LoadState<ProviderProfile> = .loading
     @State private var asking = false
     @State private var categoryNames: [UUID: String] = [:]
+    @State private var viewing: WorkPhotoViewer.Start?
+    @State private var showingChecks = false
 
     private var profile: ProviderProfile? {
         if case .loaded(let p) = state { p } else { nil }
@@ -42,6 +44,7 @@ struct ProviderProfileView: View {
                 }
             }
             .ignoresSafeArea(edges: .top)
+            .animation(.easeOut(duration: 0.2), value: showingChecks)
         }
         .background(Palette.page)
         .toolbar(.hidden, for: .navigationBar)
@@ -58,6 +61,9 @@ struct ProviderProfileView: View {
             if case .loading = state { await load() }
         }
         .refreshable { await load() }
+        .fullScreenCover(item: $viewing) { start in
+            WorkPhotoViewer(photos: profile?.workPhotos ?? [], start: start)
+        }
     }
 
     // MARK: Header band
@@ -87,7 +93,7 @@ struct ProviderProfileView: View {
     private func content(_ p: ProviderProfile) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 6) {
-                Avatar(name: p.businessName, size: 68, letters: 2, filled: true)
+                Avatar(name: p.businessName, size: 68, letters: 2, filled: true, photoUrl: p.photoUrl)
                     .padding(4)
                     .background(Palette.page, in: .circle)
                 Text(p.businessName)
@@ -95,16 +101,26 @@ struct ProviderProfileView: View {
                     .foregroundStyle(Palette.ink)
                     .accessibilityAddTraits(.isHeader)
                 FlowLayout(spacing: 8) {
-                    Label("Verified provider", systemImage: "checkmark.seal.fill")
-                        .font(Fonts.app(12, .medium, relativeTo: .caption))
-                        .foregroundStyle(Palette.success)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background(Palette.successTint, in: .capsule)
+                    Button { showingChecks.toggle() } label: {
+                        Label("Verified provider", systemImage: "checkmark.seal.fill")
+                            .font(Fonts.app(12, .medium, relativeTo: .caption))
+                            .foregroundStyle(Palette.success)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .frame(minHeight: 28)
+                            .background(Palette.successTint, in: .capsule)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint(Text("Shows what CamCare checked"))
                     if let summary = summary(p) {
                         Text(summary).font(Fonts.app(13, .regular, relativeTo: .subheadline)).foregroundStyle(Palette.muted)
                     }
                 }
+            }
+
+            if showingChecks {
+                VerifiedChecks(documents: p.checkedDocuments ?? [], since: p.verifiedSince)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
             }
 
             stats(p)
@@ -114,6 +130,10 @@ struct ProviderProfileView: View {
             }
             if let reply = Format.response(p.avgResponseMinutes) {
                 Label(reply, systemImage: "clock").font(Fonts.caption).foregroundStyle(Palette.muted)
+            }
+
+            if let photos = p.workPhotos, !photos.isEmpty {
+                workPhotos(photos)
             }
 
             Text("Services").font(Fonts.app(18, .semibold, relativeTo: .title3)).foregroundStyle(Palette.ink)
@@ -127,6 +147,37 @@ struct ProviderProfileView: View {
 
             reviews(p)
         }
+    }
+
+    /// Photos of past work in a row that scrolls sideways; a tap opens them full screen.
+    private func workPhotos(_ photos: [ProviderPhoto]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Past work").font(Fonts.app(18, .semibold, relativeTo: .title3)).foregroundStyle(Palette.ink)
+                .accessibilityAddTraits(.isHeader)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    ForEach(Array(photos.enumerated()), id: \.element.id) { index, photo in
+                        Button { viewing = WorkPhotoViewer.Start(index: index) } label: {
+                            AsyncImage(url: photo.url) { phase in
+                                if case .success(let image) = phase {
+                                    image.resizable().scaledToFill()
+                                } else {
+                                    Palette.primaryTint
+                                }
+                            }
+                            .frame(width: 132, height: 132)
+                            .clipShape(.rect(cornerRadius: 14))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(photo.caption.map { Text($0) } ?? Text("Work photo \(index + 1) of \(photos.count)"))
+                        .accessibilityHint(Text("Opens the photo full screen"))
+                    }
+                }
+                .padding(.horizontal, Metrics.screenPadding)
+            }
+            .padding(.horizontal, -Metrics.screenPadding)
+        }
+        .padding(.top, 4)
     }
 
     /// "AC repair, Toul Kork and 5 more districts"
@@ -334,4 +385,88 @@ enum LoadState<Value> {
     case loading
     case loaded(Value)
     case failed(String)
+}
+
+
+/// What "verified" means: CamCare checked these documents before the provider could take bookings.
+private struct VerifiedChecks: View {
+    let documents: [String]
+    let since: Date?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Checked by CamCare").font(Fonts.app(14, .semibold, relativeTo: .subheadline)).foregroundStyle(Palette.ink)
+            ForEach(documents.isEmpty ? ["identity"] : documents, id: \.self) { doc in
+                Label { Text(Self.label(doc)) } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.success) }
+                    .font(Fonts.app(14, .regular, relativeTo: .body)).foregroundStyle(Palette.ink)
+            }
+            if let since {
+                Text("Approved \(since.formatted(Date.FormatStyle(date: .long, time: .omitted, locale: AppLanguage.current.locale)))")
+                    .font(Fonts.caption).foregroundStyle(Palette.muted)
+            }
+            Text("Every job is paid through CamCare, so your money is safe until the job is done.")
+                .font(Fonts.caption).foregroundStyle(Palette.muted)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.successTint.opacity(0.6), in: .rect(cornerRadius: 18))
+        .accessibilityElement(children: .combine)
+    }
+
+    static func label(_ doc: String) -> String {
+        switch doc {
+        case "national_id", "identity": String(localized: "National ID")
+        case "certificate_or_reference": String(localized: "Certificate or client reference")
+        case "business_license": String(localized: "Business licence")
+        default: String(localized: "A document of their trade")
+        }
+    }
+}
+
+/// Work photos full screen, swiped through one by one, with the caption under each.
+struct WorkPhotoViewer: View {
+    struct Start: Identifiable { let index: Int; var id: Int { index } }
+
+    let photos: [ProviderPhoto]
+    @State private var selection: Int
+    @Environment(\.dismiss) private var dismiss
+
+    init(photos: [ProviderPhoto], start: Start) {
+        self.photos = photos
+        _selection = State(initialValue: start.index)
+    }
+
+    var body: some View {
+        ZStack(alignment: .topTrailing) {
+            Color.black.ignoresSafeArea()
+            TabView(selection: $selection) {
+                ForEach(Array(photos.enumerated()), id: \.element.id) { index, photo in
+                    VStack(spacing: 12) {
+                        AsyncImage(url: photo.url) { phase in
+                            switch phase {
+                            case .success(let image): image.resizable().scaledToFit()
+                            case .failure: Image(systemName: "photo").font(.largeTitle).foregroundStyle(.white.opacity(0.6))
+                            default: ProgressView().tint(.white)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        if let caption = photo.caption {
+                            Text(caption).font(Fonts.body).foregroundStyle(.white).multilineTextAlignment(.center).padding(.horizontal, 24)
+                        }
+                    }
+                    .padding(.bottom, 40)
+                    .tag(index)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel(photo.caption.map { Text($0) } ?? Text("Work photo \(index + 1) of \(photos.count)"))
+                }
+            }
+            .tabViewStyle(.page(indexDisplayMode: photos.count > 1 ? .always : .never))
+            Button { dismiss() } label: {
+                Image(systemName: "xmark").font(.system(size: 17, weight: .semibold)).foregroundStyle(.white)
+                    .frame(width: 44, height: 44).background(.white.opacity(0.18), in: .circle)
+            }
+            .padding(16)
+            .accessibilityLabel(Text("Close"))
+        }
+    }
 }

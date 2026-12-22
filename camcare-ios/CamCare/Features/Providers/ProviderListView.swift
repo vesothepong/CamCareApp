@@ -95,7 +95,7 @@ struct ProviderCard: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
-            Avatar(name: provider.businessName, size: 56)
+            Avatar(name: provider.businessName, size: 56, photoUrl: provider.photoUrl)
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
                     Text(provider.businessName).font(Fonts.headline).foregroundStyle(Palette.ink).lineLimit(2)

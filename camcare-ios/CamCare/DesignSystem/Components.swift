@@ -190,15 +190,31 @@ struct Avatar: View {
     var letters = 1
     /// Solid blue with white letters, for the one person a screen is about.
     var filled = false
+    /// A provider's profile photo. The initials show while it loads, and stay if it fails.
+    var photoUrl: URL?
 
     var body: some View {
         let text = Self.initials(of: name, letters: letters)
-        Text(verbatim: text)
+        let initials = Text(verbatim: text)
             .font(Fonts.app(size * (text.count > 1 ? 0.32 : 0.4), .semibold, relativeTo: .title))
             .foregroundStyle(filled ? Palette.onPrimary : Palette.primaryDark)
             .frame(width: size, height: size)
             .background(filled ? Palette.primary : Palette.primaryTint, in: .circle)
-            .accessibilityHidden(true)
+        Group {
+            if let photoUrl {
+                AsyncImage(url: photoUrl, transaction: Transaction(animation: .easeOut(duration: 0.2))) { phase in
+                    if case .success(let image) = phase {
+                        image.resizable().scaledToFill().frame(width: size, height: size).clipShape(.circle)
+                    } else {
+                        initials
+                    }
+                }
+                .frame(width: size, height: size)
+            } else {
+                initials
+            }
+        }
+        .accessibilityHidden(true)
     }
 
     static func initials(of name: String, letters: Int) -> String {

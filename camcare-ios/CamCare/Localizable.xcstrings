@@ -4365,6 +4365,256 @@
           }
         }
       }
+    },
+    "Shows what CamCare checked" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បង្ហាញអ្វីដែល CamCare បានពិនិត្យ"
+          }
+        }
+      }
+    },
+    "Past work" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ការងារពីមុន"
+          }
+        }
+      }
+    },
+    "Work photo %lld of %lld" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "រូបថតការងារ %1$lld ក្នុងចំណោម %2$lld"
+          }
+        }
+      }
+    },
+    "Checked by CamCare" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បានពិនិត្យដោយ CamCare"
+          }
+        }
+      }
+    },
+    "Approved %@" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បានអនុម័ត %@"
+          }
+        }
+      }
+    },
+    "Every job is paid through CamCare, so your money is safe until the job is done." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ការងារទាំងអស់បង់ប្រាក់តាម CamCare ដូច្នេះប្រាក់របស់អ្នកមានសុវត្ថិភាព រហូតដល់ការងាររួចរាល់។"
+          }
+        }
+      }
+    },
+    "National ID" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អត្តសញ្ញាណប័ណ្ណ"
+          }
+        }
+      }
+    },
+    "Certificate or client reference" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "វិញ្ញាបនបត្រ ឬការបញ្ជាក់ពីអតិថិជន"
+          }
+        }
+      }
+    },
+    "Business licence" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អាជ្ញាបណ្ណអាជីវកម្ម"
+          }
+        }
+      }
+    },
+    "A document of their trade" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ឯកសារជំនាញរបស់ពួកគេ"
+          }
+        }
+      }
+    },
+    "I felt unsafe" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ខ្ញុំមានអារម្មណ៍មិនមានសុវត្ថិភាព"
+          }
+        }
+      }
+    },
+    "Rude or abusive to me" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "និយាយមិនគួរសម ឬប្រមាថខ្ញុំ"
+          }
+        }
+      }
+    },
+    "Did not come" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មិនបានមក"
+          }
+        }
+      }
+    },
+    "Came very late" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មកយឺតខ្លាំង"
+          }
+        }
+      }
+    },
+    "Charged more than agreed" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "យកថ្លៃលើសពីការព្រមព្រៀង"
+          }
+        }
+      }
+    },
+    "Asked me to pay outside CamCare" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "សុំឲ្យខ្ញុំបង់ប្រាក់ក្រៅ CamCare"
+          }
+        }
+      }
+    },
+    "Something else" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ផ្សេងទៀត"
+          }
+        }
+      }
+    },
+    "An admin will look at it. %@ is not told who reported them or what you wrote." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកគ្រប់គ្រងនឹងពិនិត្យ។ %@ មិនដឹងថាអ្នកណារាយការណ៍ ឬអ្នកសរសេរអ្វីទេ។"
+          }
+        }
+      }
+    },
+    "Choose what happened." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "សូមជ្រើសរើសរឿងដែលបានកើតឡើង។"
+          }
+        }
+      }
+    },
+    "If you are in danger, call 117 first." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ប្រសិនបើអ្នកមានគ្រោះថ្នាក់ សូមហៅលេខ 117 ជាមុនសិន។"
+          }
+        }
+      }
+    },
+    "Tell us in a sentence what happened." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "សូមប្រាប់យើងមួយប្រយោគថាមានរឿងអ្វីកើតឡើង។"
+          }
+        }
+      }
+    },
+    "Optional. What happened, and when." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មិនបាច់ក៏បាន។ មានរឿងអ្វី ហើយនៅពេលណា។"
+          }
+        }
+      }
+    },
+    "Report the provider" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "រាយការណ៍អំពីអ្នកផ្តល់សេវា"
+          }
+        }
+      }
+    },
+    "You reported this provider. An admin will look at it and let you know." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកបានរាយការណ៍អំពីអ្នកផ្តល់សេវានេះហើយ។ អ្នកគ្រប់គ្រងនឹងពិនិត្យ ហើយប្រាប់អ្នក។"
+          }
+        }
+      }
+    },
+    "For rudeness, a safety worry or asking to pay outside CamCare" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "សម្រាប់ការនិយាយមិនគួរសម ការព្រួយបារម្ភពីសុវត្ថិភាព ឬការសុំបង់ប្រាក់ក្រៅ CamCare"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

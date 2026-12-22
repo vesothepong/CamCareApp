@@ -101,6 +101,9 @@ private struct AlertRow: View {
         case "refund_sent": "arrow.uturn.backward.circle"
         case "dispute_decided": "checkmark.shield"
         case "message": "bubble.left"
+        case "report_received", "report_action_taken", "report_no_action": "flag"
+        case "report_warning": "exclamationmark.triangle"
+        case "review_hidden": "eye.slash"
         default: "bell"
         }
     }
@@ -108,7 +111,8 @@ private struct AlertRow: View {
     static func tint(_ kind: String) -> Color {
         switch kind {
         case "booking_accepted", "job_done", "refund_sent": Palette.success
-        case "booking_declined", "booking_expired", "booking_cancelled": Palette.muted
+        case "booking_declined", "booking_expired", "booking_cancelled", "report_no_action", "review_hidden": Palette.muted
+        case "report_warning": Palette.danger
         default: Palette.primary
         }
     }

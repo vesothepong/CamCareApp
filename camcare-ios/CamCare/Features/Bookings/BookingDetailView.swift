@@ -19,6 +19,8 @@ struct BookingDetailView: View {
     /// Paid bookings: what was paid, whether CamCare holds it, cancelling with a refund, refunds and a reported problem.
     @State private var money: BookingMoney?
     @State private var reporting = false
+    @State private var reportingProvider = false
+    @State private var myReport: MyReport?
     /// After a request ended without a job: other providers of the same service nearby.
     @State private var alternatives: Alternatives?
     /// Counts finished actions, so the phone gives a short success tap each time.
@@ -121,6 +123,7 @@ struct BookingDetailView: View {
                     }
                     .buttonStyle(.secondary)
                 }
+                providerReport
                 if booking.status.customerCanCancel || money?.cancellation?.allowed == true {
                     Button("Cancel booking", role: .destructive) { askCancel = true }
                         .font(Fonts.label)
@@ -155,6 +158,14 @@ struct BookingDetailView: View {
                 }
             }
         }
+        .sheet(isPresented: $reportingProvider) {
+            NavigationStack {
+                ReportProviderView(bookingId: booking.id, providerName: booking.otherPartyName ?? String(localized: "The provider")) { sent in
+                    myReport = sent
+                    successes += 1
+                }
+            }
+        }
         .navigationDestination(isPresented: $rating) {
             RateJobView(booking: booking) { review in
                 reviewState = BookingReviewState(canReview: false, review: review)
@@ -180,6 +191,23 @@ struct BookingDetailView: View {
     }
 
     // MARK: Sections
+
+    /// Behaviour, not the job: "Report the provider", or that the report is with an admin.
+    @ViewBuilder private var providerReport: some View {
+        if let myReport, myReport.isOpen {
+            Label("You reported this provider. An admin will look at it and let you know.", systemImage: "flag.fill")
+                .font(Fonts.caption).foregroundStyle(Palette.muted)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            Button { reportingProvider = true } label: {
+                Label("Report the provider", systemImage: "flag")
+                    .font(Fonts.label)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .foregroundStyle(Palette.danger)
+            .accessibilityHint(Text("For rudeness, a safety worry or asking to pay outside CamCare"))
+        }
+    }
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -350,6 +378,10 @@ struct BookingDetailView: View {
 
         if booking.status == .completed {
             reviewState = try? await APIClient.shared.get("api/v1/bookings/\(booking.id.uuidString)/review")
+        }
+
+        if let mine: [MyReport] = try? await APIClient.shared.get("api/v1/reports/mine") {
+            myReport = mine.first { $0.bookingId == booking.id && $0.reviewId == nil }
         }
 
         if booking.status == .expired || booking.status == .declined {
