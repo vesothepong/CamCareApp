@@ -3,3 +3,7 @@
 .DS_Store
 .vscode/
 .idea/
+
+# Files used to copy changes onto this Mac; never committed.
+.old-transfers/
+.mac-md5.txt
