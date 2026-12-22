@@ -33,6 +33,14 @@ final class SessionStore {
 
     private(set) var state: State = .checking
 
+    /// Why a signed-in person was just signed out, shown once on the welcome screen.
+    enum EndReason: Equatable {
+        case suspended
+        case deleted
+    }
+
+    private(set) var endReason: EndReason?
+
     /// True when the signed-in account has no phone number yet: the app asks for it before anything else,
     /// because providers need it to reach the customer about a job.
     var needsPhone = false
@@ -56,7 +64,9 @@ final class SessionStore {
         // `.shared` is resolved here, not as a default value: default values are not on the main actor.
         self.api = api ?? .shared
         self.api.accessToken = { [weak self] in await self?.validAccessToken() }
-        self.api.onSessionExpired = { [weak self] in self?.endLocally() }
+        self.api.onSessionExpired = { [weak self] code in
+            self?.endLocally(reason: code == "auth.account_suspended" ? .suspended : code == "auth.account_deleted" ? .deleted : nil)
+        }
     }
 
     #if DEBUG
@@ -142,6 +152,7 @@ final class SessionStore {
     /// Shows the app for this person and saves their profile for the next offline start.
     private func signIn(_ me: Me) {
         leaveGuest()
+        endReason = nil
         state = .signedIn(me)
         profileIsSaved = false
         needsPhone = (me.phone ?? "").isEmpty
@@ -237,7 +248,21 @@ final class SessionStore {
         endLocally()
     }
 
-    private func endLocally() {
+    /// Deletes the account for good (the server anonymises it and ends every session), then signs out here.
+    /// The password is asked again so a phone left unlocked cannot delete someone's account.
+    func deleteAccount(password: String) async throws(APIError) {
+        struct Body: Encodable { let password: String; let confirm: Bool }
+        let _: Empty = try await api.post("api/v1/me/delete", body: Body(password: password, confirm: true))
+        endLocally(reason: .deleted)
+    }
+
+    /// The welcome screen showed why the person was signed out.
+    func clearEndReason() {
+        endReason = nil
+    }
+
+    private func endLocally(reason: EndReason? = nil) {
+        if case .signedIn = state { endReason = reason } else if reason == nil { endReason = nil }
         tokens = nil
         needsPhone = false
         refreshing?.cancel()

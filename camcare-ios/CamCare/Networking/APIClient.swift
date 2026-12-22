@@ -29,8 +29,9 @@ final class APIClient {
     /// Supplies a valid access token (refreshing it first if it is about to expire). Nil means "not signed in".
     var accessToken: () async -> String? = { nil }
 
-    /// Called when the backend says the session is no longer valid (401 on a signed-in call).
-    var onSessionExpired: () -> Void = {}
+    /// Called when the backend says the session is no longer valid (401 on a signed-in call), with its code:
+    /// "auth.account_suspended" and "auth.account_deleted" say why; anything else means the sign-in ran out.
+    var onSessionExpired: (String) -> Void = { _ in }
 
     init(baseURL: @escaping () -> URL, session: URLSession = .shared) {
         self.baseURL = baseURL
@@ -122,7 +123,9 @@ final class APIClient {
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else {
             if status == 401 && signedIn {
-                onSessionExpired()
+                let reason = Self.problem(from: data, status: status)
+                onSessionExpired(reason.code)
+                if reason.code == "auth.account_suspended" || reason.code == "auth.account_deleted" { throw reason }
                 throw APIError(status: 401, code: "auth.expired", message: String(localized: "Your sign-in has expired. Please sign in again."))
             }
 
