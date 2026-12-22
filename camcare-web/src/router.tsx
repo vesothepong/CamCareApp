@@ -26,6 +26,9 @@ import { NotFound } from '@/pages/NotFound'
 import { ProviderReviewsPage } from './pages/provider/reviews/ReviewsPage'
 import { AdminReportsPage } from './pages/admin/trust/ReportsPage'
 import { AdminReviewsPage } from './pages/admin/trust/ReviewsPage'
+import { AdminSettingsPage } from './pages/admin/settings/SettingsPage'
+import { AdminExportsPage } from './pages/admin/settings/ExportsPage'
+import { LegalPage } from './pages/legal/LegalPage'
 
 /**
  * Every page of the web platform. /provider is for providers, /admin for admins who signed in with their
@@ -36,6 +39,8 @@ export const router = createBrowserRouter([
   { path: '/sign-in', element: <RedirectIfSignedIn><ProviderSignIn /></RedirectIfSignedIn> },
   { path: '/admin/sign-in', element: <RedirectIfSignedIn><AdminSignIn /></RedirectIfSignedIn> },
   { path: '/join', element: <ApplyPage /> },
+  { path: '/privacy', element: <LegalPage kind="privacy" /> },
+  { path: '/terms', element: <LegalPage kind="terms" /> },
   {
     path: '/provider',
     element: <RequireArea area="provider"><ProviderGate><AppShell area="provider" /></ProviderGate></RequireArea>,
@@ -65,6 +70,8 @@ export const router = createBrowserRouter([
       { path: 'users', element: <AdminUsersPage /> },
       { path: 'reports', element: <AdminReportsPage /> },
       { path: 'reviews', element: <AdminReviewsPage /> },
+      { path: 'settings', element: <AdminSettingsPage /> },
+      { path: 'exports', element: <AdminExportsPage /> },
     ],
   },
   { path: '*', element: <NotFound /> },

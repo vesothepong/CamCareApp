@@ -1,5 +1,5 @@
 import {
-  BadgeCheck, Banknote, CalendarCheck, CreditCard, Flag, HandCoins, LayoutDashboard, MessageCircle, Settings, Shapes, Star, Users, Wrench,
+  BadgeCheck, Banknote, Download, CalendarCheck, CreditCard, Flag, HandCoins, LayoutDashboard, MessageCircle, Settings, Shapes, Star, Users, Wrench,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -36,5 +36,7 @@ export const navigation: Record<Area, NavItem[]> = {
     { to: '/admin/users', label: 'users', icon: Users },
     { to: '/admin/reports', label: 'reports', icon: Flag },
     { to: '/admin/reviews', label: 'reviews', icon: Star },
+    { to: '/admin/exports', label: 'exports', icon: Download },
+    { to: '/admin/settings', label: 'settings', icon: Settings },
   ],
 }

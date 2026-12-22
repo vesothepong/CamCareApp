@@ -25,7 +25,8 @@
     "waiting": "{{count}} waiting",
     "money": "Refunds & payouts",
     "reviews": "Reviews",
-    "reports": "Reports"
+    "reports": "Reports",
+    "exports": "CSV exports"
   },
   "language": {
     "label": "Language",
@@ -107,7 +108,12 @@
     "devEmailHint": "Development: the code is in the 'docker compose' window (search for \"email to\").",
     "newPassword": "New password",
     "setPassword": "Set new password",
-    "backToSignIn": "Back to sign-in"
+    "backToSignIn": "Back to sign-in",
+    "ended": {
+      "expired": "Your session ended. Please sign in again.",
+      "suspended": "This account is suspended. If you think this is a mistake, contact CamCare support.",
+      "deleted": "Your account was deleted. Thank you for using CamCare."
+    }
   },
   "join": {
     "notYou": "Not you? Sign out"
@@ -664,7 +670,8 @@
       "disputes": "Problems reported",
       "confirm": "Jobs waiting for the customer to confirm",
       "unpaid": "Bookings waiting for payment",
-      "reports": "Reports to look at"
+      "reports": "Reports to look at",
+      "payouts": "Providers waiting for a payout"
     },
     "money": "Money paid by customers",
     "moneyTiles": {
@@ -879,7 +886,8 @@
     "noAccount": "No payout account yet. Ask the provider to add one on their Earnings page.",
     "amount": "Amount ({{currency}})",
     "payoutReference": "Payout transfer reference",
-    "recordPayout": "Record payout"
+    "recordPayout": "Record payout",
+    "exports": "CSV exports"
   },
   "alerts": {
     "title": "Alerts",
@@ -1056,5 +1064,79 @@
     "photosDescription": "Remove a photo with contact details or prices, someone else's face, or that is not real work.",
     "noPhotos": "No photos yet.",
     "removePhoto": "Remove photo {{n}}"
+  },
+  "legal": {
+    "home": "CamCare home",
+    "updated": "Last updated {{day}}",
+    "other": "Other policies",
+    "privacy": "Privacy policy",
+    "terms": "Terms of use"
+  },
+  "help": {
+    "title": "Help and support",
+    "body": "Questions about a booking, a payment or your account? Message CamCare and a person will answer.",
+    "hoursLine": "Open {{hours}}",
+    "openTelegram": "Message {{name}} on Telegram",
+    "unavailable": "Support contacts are not set up yet.",
+    "telegram": "Telegram",
+    "email": "Email",
+    "hours": "Hours"
+  },
+  "deleteAccount": {
+    "title": "Delete account",
+    "body": "Your name, phone, email, photos and documents are removed, you are hidden from search, and every session ends. This cannot be undone.",
+    "kept": "Past bookings, payments and reviews stay in CamCare's records without your name, as the law and our books require.",
+    "blockedTitle": "Before you can delete the account",
+    "seeBookings": "See bookings",
+    "seeEarnings": "See earnings",
+    "button": "Delete my account",
+    "confirmTitle": "Delete your CamCare account?",
+    "confirmBody": "This removes your details for good and signs you out on every device.",
+    "password": "Your password",
+    "word": "delete",
+    "typeWord": "Type “{{word}}” to confirm",
+    "confirm": "Delete account"
+  },
+  "adminSettings": {
+    "title": "Settings",
+    "description": "CamCare's commission, the cancellation and payout rules, and the Help contacts the apps show.",
+    "commission": "Commission",
+    "since": "Since {{day}}",
+    "launchRate": "The launch rate",
+    "commissionHelp": "CamCare keeps this share of each paid booking. A new rate counts for bookings paid from now on; a category's own rate still comes first.",
+    "changeTitle": "Change the rate",
+    "newRate": "New rate (%)",
+    "newRateHint": "From 0 to 50",
+    "reason": "Reason",
+    "reasonHint": "Kept with the change, for whoever looks later.",
+    "change": "Change the commission",
+    "history": "Earlier rates",
+    "noNote": "No reason given",
+    "changedOn": "{{day}}, {{time}}",
+    "changedBy": "by {{name}}",
+    "rules": "Cancellation and payouts",
+    "freeCancel": "Customers can cancel for free until {{hours}} hours before the start.",
+    "lateFee": "After that the provider keeps {{percent}}% of a paid booking.",
+    "payoutDay": "Providers are paid {{schedule}}.",
+    "rulesNote": "These rules are part of the terms people agreed to, so they change with a new version of the terms, not here.",
+    "support": "Help contacts",
+    "supportMissing": "Not set. Add SUPPORT_TELEGRAM and SUPPORT_EMAIL to the server's .env file and restart it.",
+    "supportNote": "The apps show these under Help. They come from the server's settings, so no personal phone number is ever shown."
+  },
+  "exports": {
+    "title": "CSV exports",
+    "description": "Files for the bank and the books. They open in Excel or Google Sheets.",
+    "payoutsDue": "Payouts due",
+    "payoutsDueHelp": "Every provider CamCare owes now, with their bank or wallet, full account number and the amount to send.",
+    "payouts": "Payouts made",
+    "payoutsHelp": "Each payout recorded in the chosen days, with its transfer reference and who recorded it.",
+    "bookings": "Completed bookings",
+    "bookingsHelp": "Bookings finished in the chosen days, with the total, CamCare's commission and the provider's earnings.",
+    "from": "From",
+    "to": "To",
+    "backwards": "Choose an end day on or after the start day.",
+    "download": "Download CSV",
+    "saved": "Saved {{name}}",
+    "privacy": "These files hold phone numbers and full account numbers. Keep them private and delete them when you are done."
   }
 }

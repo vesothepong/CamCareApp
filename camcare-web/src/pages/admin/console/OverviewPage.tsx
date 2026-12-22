@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { AlertTriangle, BadgeCheck, CheckCircle2, Clock, CreditCard, Flag, Hourglass, ShieldAlert, Store, UserPlus, Users } from 'lucide-react'
+import { AlertTriangle, BadgeCheck, CheckCircle2, Clock, CreditCard, Flag, Hourglass, Landmark, ShieldAlert, Store, UserPlus, Users } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { PageHeader } from '@/components/layout/PageHeader'
@@ -54,11 +54,12 @@ function Attention({ data }: { data: AdminOverview }) {
     { key: 'confirm', count: a.awaitingConfirmation, to: '/admin/bookings?status=awaiting_confirmation', icon: Hourglass },
     { key: 'unpaid', count: a.paymentPending, to: '/admin/bookings?status=payment_pending', icon: CreditCard },
     { key: 'reports', count: a.openReports, to: '/admin/reports', icon: Flag },
+    { key: 'payouts', count: a.payoutsDue, to: '/admin/money', icon: Landmark },
   ]
   return (
     <section aria-labelledby="attention-title">
       <h2 id="attention-title" className="mb-3 text-[17px] font-semibold text-ink">{t('console.attention')}</h2>
-      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4 2xl:grid-cols-7">
         {items.map((i) => {
           const urgent = i.count > 0 && (i.key === 'late' || i.key === 'disputes' || i.key === 'reports')
           const busy = i.count > 0

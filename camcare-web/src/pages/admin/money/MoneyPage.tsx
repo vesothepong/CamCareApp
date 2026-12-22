@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Banknote, CheckCircle2, Landmark, ShieldAlert, Undo2 } from 'lucide-react'
+import { Banknote, CheckCircle2, Download, Landmark, ShieldAlert, Undo2 } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -29,7 +29,8 @@ export function AdminMoneyPage() {
 
   return (
     <div className="mx-auto max-w-4xl">
-      <PageHeader title={t('adminMoney.title')} description={t('adminMoney.description')} />
+      <PageHeader title={t('adminMoney.title')} description={t('adminMoney.description')}
+        actions={<Button asChild variant="secondary"><Link to="/admin/exports"><Download aria-hidden />{t('adminMoney.exports')}</Link></Button>} />
       {queue.isPending ? (
         <div className="flex flex-col gap-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-40" />)}</div>
       ) : queue.isError ? (

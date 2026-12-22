@@ -129,7 +129,7 @@ export type AdminUser = {
 }
 
 export type AdminOverview = {
-  attention: { pendingApplications: number; lateRequests: number; disputes: number; awaitingConfirmation: number; paymentPending: number; openReports: number }
+  attention: { pendingApplications: number; lateRequests: number; disputes: number; awaitingConfirmation: number; paymentPending: number; openReports: number; payoutsDue: number }
   bookingsByStatus: Partial<Record<BookingStatus, number>>
   activeBookings: number
   bookingsToday: number
