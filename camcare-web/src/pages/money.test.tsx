@@ -34,7 +34,7 @@ async function renderApp(path: string, routes: Parameters<typeof fakeApi>[0], ro
 const body = (init: RequestInit) => JSON.parse(String(init.body))
 
 describe('provider payouts', () => {
-  const noAccount: ProviderPayouts = { account: null, balances: [{ currency: 'USD', earned: 69.6, paidOut: 0, available: 69.6 }], history: [], schedule: 'Every Monday' }
+  const noAccount: ProviderPayouts = { account: null, balances: [{ currency: 'USD', earned: 69.6, paidOut: 0, available: 69.6, owed: 0 }], history: [], schedule: 'Every Monday', nextPayoutOn: '2026-12-28' }
 
   it('shows what is ready to pay out, asks for an account, and saves it with only the last digits coming back', async () => {
     const user = userEvent.setup()
@@ -49,7 +49,7 @@ describe('provider payouts', () => {
     })
     const section = await screen.findByRole('region', { name: 'Payouts' })
     expect(within(section).getByText('$69.60')).toBeInTheDocument()
-    expect(within(section).getByText('Paid every Monday')).toBeInTheDocument()
+    expect(within(section).getByText('Next payout: Monday, 28 December 2026')).toBeInTheDocument()
     expect(within(section).getByText('Add the account where CamCare should send your money.')).toBeInTheDocument()
 
     await user.click(within(section).getByRole('button', { name: 'Add payout account' }))
@@ -62,6 +62,22 @@ describe('provider payouts', () => {
     const put = calls.find((c) => c.key === 'PUT /api/v1/provider/payout-account')!
     expect(body(put.init)).toEqual({ type: 'bank', bankName: 'ABA', accountName: 'Sokha Chan', accountNumber: '000 123 456' })
     expect(within(section).getByText('ABA •••• 3456')).toBeInTheDocument()
+  })
+
+  it('explains money paid out before a refund, and opens the older payouts', async () => {
+    const user = userEvent.setup()
+    const history = Array.from({ length: 8 }, (_, i) => ({ id: `p${i}`, amount: 10 + i, currency: 'USD', reference: `ABA ${i}`, paidAt: `2026-1${i < 4 ? 2 : 1}-0${(i % 4) + 1}T03:00:00Z` }))
+    await renderApp('/provider/earnings', {
+      'GET /api/v1/provider/earnings': () => ({ status: 200, body: emptyEarnings }),
+      'GET /api/v1/provider/payouts': () => ({ status: 200, body: { ...noAccount, balances: [{ currency: 'USD', earned: 69.6, paidOut: 104.8, available: 0, owed: 35.2 }], history } }),
+    })
+    const section = await screen.findByRole('region', { name: 'Payouts' })
+    expect(within(section).getByText(/has paid you \$35\.20 more than you have earned/)).toBeInTheDocument()
+    expect(within(section).queryByText('Reference ABA 7')).not.toBeInTheDocument()
+    await user.click(within(section).getByRole('button', { name: 'Show all 8 payouts' }))
+    expect(within(section).getByText('Reference ABA 7')).toBeInTheDocument()
+    await user.click(within(section).getByRole('button', { name: 'Show fewer' }))
+    expect(within(section).queryByText('Reference ABA 7')).not.toBeInTheDocument()
   })
 
   it('shows a refused account number next to the field', async () => {
@@ -133,7 +149,7 @@ describe('admin refunds and payouts', () => {
   const queue: AdminMoney = {
     refunds: [{ id: 'r1', bookingId: 'b1', bookingCode: 'CC-1001', customerName: 'Srey Pov', customerPhone: '+85512800200', customerEmail: null, amount: 32, currency: 'USD', reason: 'Cancelled by the customer', paymentReference: 'demo-0001', createdAt: '2026-12-20T05:00:00Z' }],
     disputes: [{ id: 'd1', bookingId: 'b4', bookingCode: 'CC-1004', serviceTitle: 'Deep clean', customerName: 'Srey Pov', providerName: 'Sparkle Cleaners', total: 40, currency: 'USD', reason: 'The kitchen is not done.', providerResponse: null, createdAt: '2026-12-20T05:00:00Z' }],
-    payouts: [{ providerId: 'p1', businessName: 'Sparkle Cleaners', phone: '+85512800100', lastPaidAt: null, balances: [{ currency: 'USD', earned: 69.6, paidOut: 0, available: 69.6 }],
+    payouts: [{ providerId: 'p1', businessName: 'Sparkle Cleaners', phone: '+85512800100', lastPaidAt: null, balances: [{ currency: 'USD', earned: 69.6, paidOut: 0, available: 69.6, owed: 0 }],
       account: { id: 'a1', type: 'bank', bankName: 'ABA', accountName: 'Sparkle Cleaners', accountNumber: '000123456', updatedAt: '2026-12-20T00:00:00Z' } }],
   }
   const admin = (routes: Parameters<typeof fakeApi>[0]) => renderApp('/admin/money', { 'GET /api/v1/admin/money': () => ({ status: 200, body: queue }), ...routes }, ['admin'], { email: 'admin@camcare.local', mfaEnabled: true })

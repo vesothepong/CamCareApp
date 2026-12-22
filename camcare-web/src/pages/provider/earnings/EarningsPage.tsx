@@ -1,12 +1,14 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { ChevronLeft, ChevronRight, Clock, ReceiptText, ShieldAlert, Wallet } from 'lucide-react'
+import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
+import { ChevronLeft, ChevronRight, Clock, Download, ReceiptText, ShieldAlert, Wallet } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { Spinner } from '@/components/ui/spinner'
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/states'
 import { StatusPill } from '@/components/ui/status-pill'
+import { downloadCsv } from '@/lib/account'
 import { earningsApi, mainCurrency, monthKey, monthLabel, shiftMonth, stateKind, type Earnings, type EarningsBalance, type EarningsItem } from '@/lib/earnings'
 import { money, shortDay, type Language } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -48,6 +50,7 @@ export function EarningsPage() {
             <MonthSwitcher month={month} current={current} language={language} onChoose={choose} />
             <MonthChart earnings={earnings.data} selected={month} language={language} onChoose={choose} />
             <MonthSummary earnings={earnings.data} language={language} />
+            {earnings.data.month === month && earnings.data.items.length > 0 && <Statement key={month} month={month} language={language} />}
           </Card>
           <Jobs items={earnings.data.items} language={language} busy={earnings.isFetching && earnings.data.month !== month} />
           <HowItWorks />
@@ -155,6 +158,21 @@ function MonthSummary({ earnings, language }: { earnings: Earnings; language: La
         {rows.map((m) => <dd key={m.currency} className="text-[18px] font-semibold text-muted tabular-nums">{money(m.commission, m.currency, language)}</dd>)}
       </div>
     </dl>
+  )
+}
+
+/** The month's paid jobs as a CSV, for the provider's own books. */
+function Statement({ month, language }: { month: string; language: Language }) {
+  const { t } = useTranslation()
+  const run = useMutation({ mutationFn: () => downloadCsv('provider/earnings/statement.csv', { month, lang: language }, `camcare-earnings-${month}.csv`) })
+  return (
+    <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-border/70 pt-4">
+      <Button variant="secondary" size="sm" className="min-h-11" disabled={run.isPending} onClick={() => run.mutate()}>
+        {run.isPending ? <Spinner /> : <Download aria-hidden />}{t('earnings.statement')}
+      </Button>
+      <p role="status" className="text-[13px] text-muted">{run.isSuccess ? t('exports.saved', { name: run.data }) : t('earnings.statementHelp')}</p>
+      {run.isError && <p role="alert" className="text-[13px] font-medium text-danger">{run.error.message}</p>}
+    </div>
   )
 }
 

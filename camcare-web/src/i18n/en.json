@@ -539,7 +539,9 @@
     "how1": "The customer pays the full price to CamCare by KHQR before you start.",
     "how2": "The money stays on hold while you do the job.",
     "how3": "When the customer confirms (or 48 hours after you mark it done), it counts as earned, minus CamCare's fee.",
-    "how4": "Every Monday, CamCare sends what you earned to your bank or wallet account."
+    "how4": "Every Monday, CamCare sends what you earned to your bank or wallet account.",
+    "statement": "Download statement",
+    "statementHelp": "This month's jobs as a CSV file for Excel or Google Sheets."
   },
   "review": {
     "title": "Provider applications",
@@ -794,7 +796,6 @@
   "payouts": {
     "title": "Payouts",
     "available": "Ready to pay out",
-    "schedule": "Paid every Monday",
     "paidOut": "Paid out so far",
     "noAccount": "Add the account where CamCare should send your money.",
     "add": "Add payout account",
@@ -814,7 +815,11 @@
     "accountNameHint": "Exactly as the bank shows it.",
     "accountNumber": "Account number",
     "accountNumberHint": "Spaces and dashes are fine.",
-    "accountNumberHintChange": "Type the whole number again to change the account."
+    "accountNumberHintChange": "Type the whole number again to change the account.",
+    "next": "Next payout: Monday, {{day}}",
+    "owed": "CamCare has paid you {{amount}} more than you have earned so far, because a job was refunded or is under review. You don't need to send anything back: any refunded amount comes off your next earnings.",
+    "showAll": "Show all {{count}} payouts",
+    "showFewer": "Show fewer"
   },
   "money": {
     "title": "Money for this booking",
@@ -1110,14 +1115,14 @@
     "reason": "Reason",
     "reasonHint": "Kept with the change, for whoever looks later.",
     "change": "Change the commission",
-    "history": "Earlier rates",
+    "history": "Rate history",
     "noNote": "No reason given",
     "changedOn": "{{day}}, {{time}}",
     "changedBy": "by {{name}}",
     "rules": "Cancellation and payouts",
     "freeCancel": "Customers can cancel for free until {{hours}} hours before the start.",
     "lateFee": "After that the provider keeps {{percent}}% of a paid booking.",
-    "payoutDay": "Providers are paid {{schedule}}.",
+    "payoutDay": "CamCare pays providers every Monday.",
     "rulesNote": "These rules are part of the terms people agreed to, so they change with a new version of the terms, not here.",
     "support": "Help contacts",
     "supportMissing": "Not set. Add SUPPORT_TELEGRAM and SUPPORT_EMAIL to the server's .env file and restart it.",

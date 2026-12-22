@@ -30,6 +30,7 @@ async function renderApp(path: string, earnings: (month: string | null) => Earni
     'GET /api/v1/provider/application': () => ({ status: 200, body: verified }),
     'GET /api/v1/conversations': () => ({ status: 200, body: { items: [], total: 0, page: 1, pageSize: 50 } }),
     'GET /api/v1/provider/earnings': () => ({ status: 200, body: earnings(lastMonthAsked()) }),
+    'GET /api/v1/provider/earnings/statement.csv': () => ({ status: 200, body: 'csv' }),
   })
   function lastMonthAsked() {
     const fetchMock = vi.mocked(fetch)
@@ -90,6 +91,16 @@ describe('earnings page', () => {
     expect(screen.getByRole('button', { name: 'Next month' })).toBeDisabled()
   })
 
+  it('downloads the statement of the month on screen, with the sign-in token', async () => {
+    const { calls } = await renderApp('/provider/earnings', () => sample)
+    await userEvent.click(await screen.findByRole('button', { name: 'Download statement' }))
+    expect(await screen.findByText(`Saved camcare-earnings-${now}.csv`)).toBeInTheDocument()
+    const sent = calls.find((c) => c.key === 'GET /api/v1/provider/earnings/statement.csv')!
+    expect((sent.init.headers as Record<string, string>).Authorization).toBe(`Bearer ${tokens.accessToken}`)
+    const url = vi.mocked(fetch).mock.calls.map((c) => String(c[0])).find((u) => u.includes('statement.csv'))
+    expect(url).toContain(`month=${now}`)
+  })
+
   it('opens the previous month, and says when it had no paid jobs', async () => {
     const before = shiftMonth(now, -1)
     const { memory } = await renderApp('/provider/earnings', (month) =>
@@ -97,6 +108,7 @@ describe('earnings page', () => {
     await screen.findByText('AC cleaning')
     await userEvent.click(screen.getByRole('button', { name: 'Previous month' }))
     expect(await screen.findByText('No paid jobs this month')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Download statement' })).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { name: monthLabel(before, 'en') })).toBeInTheDocument()
     expect(memory.state.location.search).toBe(`?month=${before}`)
     await userEvent.click(screen.getByRole('button', { name: 'Next month' }))

@@ -49,18 +49,23 @@ export type ExportKind = 'payouts-due' | 'payouts' | 'bookings'
  * Downloads one of the admin CSV files. The file needs the admin's token, so it is fetched here and handed to the
  * browser as a download, rather than linked to directly. Dates are Phnom Penh days (yyyy-mm-dd), both included.
  */
-export async function downloadExport(kind: ExportKind, range?: { from?: string; to?: string }) {
+export function downloadExport(kind: ExportKind, range?: { from?: string; to?: string }) {
+  return downloadCsv(`admin/exports/${kind}.csv`, range, `camcare-${kind}.csv`)
+}
+
+/** Fetches a CSV with the signed-in person's token and saves it; returns the file's name. */
+export async function downloadCsv(path: string, query: Record<string, string | undefined> | undefined, fallbackName: string) {
   const token = await currentAccessToken()
   const headers: Record<string, string> = { Accept: 'text/csv', 'X-CamCare-Client': 'web' }
   if (token) headers.Authorization = `Bearer ${token}`
   let response: Response
   try {
-    response = await fetch(buildUrl(`admin/exports/${kind}.csv`, range), { headers, credentials: 'same-origin' })
+    response = await fetch(buildUrl(path, query), { headers, credentials: 'same-origin' })
   } catch {
     throw offlineError()
   }
   if (!response.ok) throw await problem(response)
-  const name = /filename="?([^";]+)"?/.exec(response.headers.get('Content-Disposition') ?? '')?.[1] ?? `camcare-${kind}.csv`
+  const name = /filename="?([^";]+)"?/.exec(response.headers.get('Content-Disposition') ?? '')?.[1] ?? fallbackName
   saveFile(await response.blob(), name)
   return name
 }
