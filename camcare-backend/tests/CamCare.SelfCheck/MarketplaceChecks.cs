@@ -98,6 +98,21 @@ internal static class MarketplaceChecks
         check("districts are de-duplicated ignoring case", () =>
             Schedule(Provider(provider)).SetDistrictsAsync(["Daun Penh", "daun penh", "Chamkar Mon"], ct).Result.Value!.Districts.Count == 2);
 
+        // ---- Where a provider works ----
+        var base1 = new MapPin(11.5782m, 104.9004m); // Toul Kork
+        var near1 = new MapPin(11.5850m, 104.9100m); // about 1.3 km away
+        var chamkarDoung = new MapPin(11.4950m, 104.8800m); // about 9.5 km away
+        check("the distance between two pins is right (Toul Kork to Chamkar Doung is 9 to 10 km)", () => base1.DistanceKmTo(chamkarDoung) is > 9 and < 10 && base1.DistanceKmTo(base1) == 0);
+        var area5 = WorkArea.Create(provider, base1, 5, clock.UtcNow);
+        check("a 5 km area includes 1 km away and not 9 km away, whatever the district says", () =>
+            Coverage.Serves(area5, ["Dangkao"], near1, "Sen Sok") && !Coverage.Serves(area5, ["Dangkao"], chamkarDoung, "Dangkao"));
+        check("without a base the districts decide, ignoring case; nothing set means no limit", () =>
+            Coverage.Serves(null, ["Sen Sok"], chamkarDoung, "sen sok") && !Coverage.Serves(null, ["Sen Sok"], near1, "Dangkao") && Coverage.Serves(null, [], near1, "Dangkao"));
+        check("the base is kept to about 100 m, not the exact place", () => area5 is { Latitude: 11.578m, Longitude: 104.900m });
+        check("customers see whole kilometres, never 0", () => Coverage.RoundedKm(0.1) == 1 && Coverage.RoundedKm(2.4) == 2 && Coverage.RoundedKm(2.5) == 3);
+        check("a distance of 0 or 21 km is refused", () =>
+            throws(() => _ = WorkArea.Create(provider, base1, 0, clock.UtcNow), "area.radius") && throws(() => _ = WorkArea.Create(provider, base1, 21, clock.UtcNow), "area.radius"));
+
         // ---- Availability ----
         IReadOnlyList<SlotView> Slots(Guid serviceId, DateOnly day) => Discovery().GetAvailabilityAsync(serviceId, day, ct).Result.Value!;
         check("a full working day gives 17 one-hour start times (08:00 to 16:00, every 30 minutes)", () => Slots(clean.Id, tuesday).Count == 17);
@@ -361,6 +376,23 @@ internal static class MarketplaceChecks
         });
         check("an unverified provider has no public profile", () =>
             Discovery().GetProfileAsync(otherProvider, "en", ct).Result.Failure?.Kind == ErrorKind.NotFound);
+        // ---- Booking and searching by distance ----
+        var saved5 = Schedule(Provider(provider)).SetWorkAreaAsync(base1.Latitude, base1.Longitude, 5, ct).Result.Value!;
+        check("a provider sets a base and 5 km", () => saved5.WorkArea is { RadiusKm: 5, Latitude: 11.578m } && saved5.Districts.Count == 2);
+        RequestBookingCommand At(MapPin? pin) => new(clean.Id, null, "[Street 1]", "Daun Penh", null, null, null, pin?.Latitude, pin?.Longitude);
+        check("booking a provider with a base needs a pin on the map", () => Request(Customer(customer)).HandleAsync(At(null), ct).Result.Failure?.Code == "booking.pin_required");
+        check("a booking outside the distance is refused, even with one of their old districts", () => Request(Customer(customer)).HandleAsync(At(chamkarDoung), ct).Result.Failure?.Code == "booking.outside_area");
+        ProviderSearchQuery Near(MapPin pin, bool anywhere = false) => new(null, null, null, null, ProviderSort.Distance, 1, 20) { Near = pin, Anywhere = anywhere };
+        check("search near the job finds them with the distance", () => Discovery().SearchAsync(Near(near1), ct).Result.Value!.Items.Single(i => i.ProviderId == provider) is { DistanceKm: 1, Serves: true });
+        check("search too far away leaves them out, unless anywhere is asked for", () =>
+            Discovery().SearchAsync(Near(chamkarDoung), ct).Result.Value!.Items.All(i => i.ProviderId != provider)
+            && Discovery().SearchAsync(Near(chamkarDoung, anywhere: true), ct).Result.Value!.Items.Single(i => i.ProviderId == provider) is { Serves: false });
+        check("the app can ask whether a provider travels to a place", () =>
+            Discovery().GetReachAsync(provider, near1, null, ct).Result.Value is { Serves: true, DistanceKm: 1, RadiusKm: 5 }
+            && Discovery().GetReachAsync(provider, chamkarDoung, null, ct).Result.Value is { Serves: false }
+            && Discovery().GetReachAsync(otherProvider, near1, null, ct).Result.Failure?.Kind == ErrorKind.NotFound);
+        m.WorkAreas.Clear();
+
         Categories(Admin()).SetActiveAsync(cleaning.Id, active: false, ct).Wait();
         check("retiring a category hides its services from the profile", () =>
             Discovery().GetProfileAsync(provider, "en", ct).Result.Value!.Services.Count == 1);
@@ -452,6 +484,9 @@ internal sealed class MemMarket : ICatalogRepository, IScheduleRepository, IBook
     public void RemoveTimeOff(TimeOff timeOff) => TimeOff.Remove(timeOff);
     public Task<IReadOnlyList<ServiceArea>> ListAreasAsync(Guid providerId, CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<ServiceArea>>(Areas.Where(a => a.ProviderId == providerId).ToList());
+    public List<WorkArea> WorkAreas { get; } = [];
+    public Task<WorkArea?> FindWorkAreaAsync(Guid providerId, CancellationToken ct) => Task.FromResult(WorkAreas.FirstOrDefault(a => a.ProviderId == providerId));
+    public Task AddWorkAreaAsync(WorkArea area, CancellationToken ct) { WorkAreas.Add(area); return Task.CompletedTask; }
     public Task ReplaceAreasAsync(Guid providerId, IReadOnlyList<ServiceArea> areas, CancellationToken ct)
     {
         Areas.RemoveAll(a => a.ProviderId == providerId);
@@ -501,8 +536,17 @@ internal sealed class MemMarket : ICatalogRepository, IScheduleRepository, IBook
         var found = Providers.All
             .Where(p => p.Status == ProviderStatus.Verified)
             .Select(p => (Provider: p, Services: Services.Where(s => s.ProviderId == p.Id && s.IsActive && (query.CategoryId is null || s.CategoryId == query.CategoryId)).ToList()))
-            .Where(x => x.Services.Count > 0 && (query.District is null || Areas.Any(a => a.ProviderId == x.Provider.Id && a.District == query.District)))
-            .Select(x => new ProviderSearchItem(x.Provider.Id, x.Provider.BusinessName, 0m, 0, x.Services.Min(s => s.BasePrice), x.Services[0].Currency, x.Services.Count, null))
+            .Select(x => (x.Provider, x.Services, Area: WorkAreas.FirstOrDefault(a => a.ProviderId == x.Provider.Id)))
+            .Select(x => (x.Provider, x.Services, x.Area, Serves: x.Area is not null && query.Near is not null
+                ? Coverage.Serves(x.Area, [], query.Near, null)
+                : query.District is null || Areas.Any(a => a.ProviderId == x.Provider.Id && a.District == query.District)))
+            .Where(x => x.Services.Count > 0 && (x.Serves || query.Anywhere))
+            .Select(x => new ProviderSearchItem(x.Provider.Id, x.Provider.BusinessName, 0m, 0, x.Services.Min(s => s.BasePrice), x.Services[0].Currency, x.Services.Count, null)
+            {
+                DistanceKm = x.Area is not null && query.Near is { } near ? Coverage.RoundedKm(x.Area.Base.DistanceKmTo(near)) : null,
+                Serves = x.Serves,
+            })
+            .OrderBy(x => query.Sort == ProviderSort.Distance ? x.DistanceKm ?? int.MaxValue : 0)
             .ToList();
         return Task.FromResult(new ProviderSearchPage(found.Skip((query.Page - 1) * query.PageSize).Take(query.PageSize).ToList(), found.Count, query.Page, query.PageSize));
     }

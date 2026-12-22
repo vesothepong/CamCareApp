@@ -63,6 +63,26 @@ check("overlapping hours are refused (422 hours.overlap)", s == 422 and b.get("c
 s, sch = call("PUT", "/api/v1/provider/schedule/districts", {"districts": ["Daun Penh", "Chamkar Mon"]}, prov)
 check("the provider sets two districts", s == 200 and len(sch["districts"]) == 2)
 
+s, _ = call("PUT", "/api/v1/provider/schedule/work-area", {"latitude": 11.5782, "longitude": 104.9004, "radiusKm": 5}, cust)
+check("a customer cannot set a work area (403)", s == 403)
+s, b = call("PUT", "/api/v1/provider/schedule/work-area", {"latitude": 11.5782, "longitude": 104.9004, "radiusKm": 25}, prov)
+check("25 km is too far (422 area.radius)", s == 422 and b.get("code") == "area.radius")
+s, sch = call("PUT", "/api/v1/provider/schedule/work-area", {"latitude": 11.5782, "longitude": 104.9004, "radiusKm": 5}, prov)
+check("the provider sets a base and 5 km", s == 200 and sch["workArea"] == {"latitude": 11.578, "longitude": 104.9, "radiusKm": 5})
+close, far = "latitude=11.585&longitude=104.91", "latitude=11.495&longitude=104.88"
+s, r = call("GET", f"/api/v1/providers?sort=distance&{close}")
+check("a search near the base finds them, about 1 km away", s == 200 and r["total"] == 1 and r["items"][0]["distanceKm"] == 1 and r["items"][0]["serves"] is True)
+s, r = call("GET", f"/api/v1/providers?sort=distance&{far}")
+check("a search 9 km away does not", s == 200 and r["total"] == 0)
+s, r = call("GET", f"/api/v1/providers?sort=distance&anywhere=true&{far}")
+check("unless it asks for anyone: then they are marked as not travelling there", s == 200 and r["items"][0]["serves"] is False)
+s, b = call("GET", "/api/v1/providers?latitude=11.5")
+check("half a place is refused (422)", s == 422)
+s, r = call("GET", f"/api/v1/providers/{P}/reach?{far}")
+check("the app can ask first: not in reach", s == 200 and r["serves"] is False and r["radiusKm"] == 5)
+s, r = call("GET", f"/api/v1/providers/{P}")
+check("the public profile shows the distance but not the base", s == 200 and r["radiusKm"] == 5 and "latitude" not in json.dumps(r).lower())
+
 # Pick a working day at least 2 days ahead (Phnom Penh time)
 _, n = call("GET", "/test/now")
 now = datetime.fromisoformat(n["now"])
@@ -78,6 +98,10 @@ check(f"a full day has 17 one-hour start times ({d})", s == 200 and len(slots) =
 book = {"serviceId": clean["id"], "addressLine": "[Street 1]", "addressDistrict": "Daun Penh", "problemDescription": "Two rooms", "latitude": 11.5563751, "longitude": 104.9282095}
 s, b = call("POST", "/api/v1/bookings", {**book, "preferredStart": iso(at(8, 15)), "preferredEnd": iso(at(9, 15))}, cust)
 check("a time off the 30-minute grid gets 409 booking.slot_unavailable", s == 409 and b.get("code") == "booking.slot_unavailable")
+s, b = call("POST", "/api/v1/bookings", {**book, "latitude": 11.495, "longitude": 104.88, "preferredStart": iso(at(9)), "preferredEnd": iso(at(10))}, cust)
+check("a pin outside the provider's 5 km is refused, whatever district is written (422 booking.outside_area)", s == 422 and b.get("code") == "booking.outside_area")
+s, b = call("POST", "/api/v1/bookings", {**book, "latitude": None, "longitude": None, "preferredStart": iso(at(9)), "preferredEnd": iso(at(10))}, cust)
+check("a provider with a base needs a pin (422 booking.pin_required)", s == 422 and b.get("code") == "booking.pin_required")
 s, bk = call("POST", "/api/v1/bookings", {**book, "preferredStart": iso(at(9)), "preferredEnd": iso(at(10))}, cust)
 check("the customer requests 09:00 (201, requested)", s == 201 and bk["status"] == "requested")
 bid = bk["id"]
