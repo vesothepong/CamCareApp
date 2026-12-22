@@ -83,7 +83,7 @@ internal static class ReviewChecks
             ReviewHandler.ShortName("Srey Pov Chan") == "Srey P." && ReviewHandler.ShortName("dara") == "dara"
             && ReviewHandler.ShortName("  ") == "CamCare customer" && ReviewHandler.ShortName(null) == "CamCare customer");
 
-        var profile = new DiscoveryHandler(m, m.Providers, m, m, m, store, clock).GetProfileAsync(provider, "en", ct).Result;
+        var profile = new DiscoveryHandler(m, m.Providers, m, m, m, store, new CamCare.Application.Features.Trust.ProviderPhotoLinks(new MemTrustStore(m, new MemUsers(), store), new MemStorage()), clock).GetProfileAsync(provider, "en", ct).Result;
         check("reviews: the provider page counts finished jobs and shows the newest reviews", () =>
             profile.IsSuccess && profile.Value!.CompletedJobs == 2 && profile.Value.RecentReviews.Count == 1 && profile.Value.RecentReviews[0].Rating == 5);
     }

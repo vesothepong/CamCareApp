@@ -115,7 +115,9 @@ namespace CamCare.Infrastructure
             services.AddSingleton<IPaymentRepository>(payments);
             services.AddSingleton<CamCare.Application.Features.Marketplace.IEarningsSource>(new MemEarnings(market, payments));
             services.AddSingleton<CamCare.Application.Features.MoneySafety.IMoneyStore>(new MemMoneyStore(market, payments, users));
-            services.AddSingleton<CamCare.Application.Features.Reviews.IReviewStore>(new MemReviews(market, users));
+            var reviews = new MemReviews(market, users);
+            services.AddSingleton<CamCare.Application.Features.Reviews.IReviewStore>(reviews);
+            services.AddSingleton<CamCare.Application.Features.Trust.ITrustStore>(new MemTrustStore(market, users, reviews));
             services.AddSingleton<CamCare.Application.Features.Admin.IAdminQueries>(new MemAdminQueries(market, users));
             services.AddSingleton<CamCare.Infrastructure.Payments.SimulatedKhqrGateway>();
             services.AddSingleton<IKhqrGateway>(sp => sp.GetRequiredService<CamCare.Infrastructure.Payments.SimulatedKhqrGateway>());
@@ -368,12 +370,14 @@ namespace CamCare.Infrastructure
     /// Reviews in memory, with the database's rules: one per booking, only of a completed booking by its customer
     /// (the trigger), and the provider's rating average and count refreshed after each one (the other trigger).
     /// </summary>
-    internal sealed class MemReviews(MemMarket market, MemUsers users) : CamCare.Application.Features.Reviews.IReviewStore
+    internal sealed class MemReviews(MemMarket market, MemUsers users) : CamCare.Application.Features.Reviews.IReviewStore, IMemReviewBook
     {
-        private readonly List<(Guid Id, CamCare.Application.Features.Reviews.NewReview Review)> _all = [];
+        public List<(Guid Id, CamCare.Application.Features.Reviews.NewReview Review)> All { get; } = [];
+
+        public Dictionary<Guid, (string Reason, Guid? By, DateTimeOffset At)> Hidden { get; } = [];
 
         public Task<CamCare.Application.Features.Reviews.MyReview?> FindForBookingAsync(Guid bookingId, CancellationToken ct) =>
-            Task.FromResult(_all.Where(r => r.Review.BookingId == bookingId)
+            Task.FromResult(All.Where(r => r.Review.BookingId == bookingId)
                 .Select(r => new CamCare.Application.Features.Reviews.MyReview(r.Review.Rating, r.Review.Comment, r.Review.CreatedAt)).FirstOrDefault());
 
         public Task<bool> AddAsync(CamCare.Application.Features.Reviews.NewReview review, CancellationToken ct)
@@ -384,22 +388,28 @@ namespace CamCare.Infrastructure
                 throw new InvalidOperationException("only the customer of a completed booking can review it");
             }
 
-            if (_all.Any(r => r.Review.BookingId == review.BookingId))
+            if (All.Any(r => r.Review.BookingId == review.BookingId))
             {
                 return Task.FromResult(false);
             }
 
-            _all.Add((Guid.NewGuid(), review));
-            var mine = _all.Where(r => r.Review.ProviderId == review.ProviderId).ToList();
-            var provider = market.Providers.All.First(p => p.Id == review.ProviderId);
-            typeof(ProviderApplication).GetProperty(nameof(ProviderApplication.RatingCount))!.SetValue(provider, mine.Count);
-            typeof(ProviderApplication).GetProperty(nameof(ProviderApplication.RatingAvg))!.SetValue(provider, Math.Round((decimal)mine.Average(r => r.Review.Rating), 2));
+            All.Add((Guid.NewGuid(), review));
+            Refresh(review.ProviderId);
             return Task.FromResult(true);
+        }
+
+        /// <summary>The rating trigger: average and count of the visible reviews.</summary>
+        public void Refresh(Guid providerId)
+        {
+            var mine = All.Where(r => r.Review.ProviderId == providerId && !Hidden.ContainsKey(r.Id)).ToList();
+            var provider = market.Providers.All.First(p => p.Id == providerId);
+            typeof(ProviderApplication).GetProperty(nameof(ProviderApplication.RatingCount))!.SetValue(provider, mine.Count);
+            typeof(ProviderApplication).GetProperty(nameof(ProviderApplication.RatingAvg))!.SetValue(provider, mine.Count == 0 ? 0m : Math.Round((decimal)mine.Average(r => r.Review.Rating), 2));
         }
 
         public Task<(IReadOnlyList<CamCare.Application.Features.Reviews.ReviewRecord> Items, int Total)> ListForProviderAsync(Guid providerId, int skip, int take, CancellationToken ct)
         {
-            var mine = _all.Where(r => r.Review.ProviderId == providerId).OrderByDescending(r => r.Review.CreatedAt).ThenBy(r => r.Id).ToList();
+            var mine = All.Where(r => r.Review.ProviderId == providerId && !Hidden.ContainsKey(r.Id)).OrderByDescending(r => r.Review.CreatedAt).ThenBy(r => r.Id).ToList();
             var items = mine.Skip(skip).Take(take).Select(r =>
             {
                 var booking = market.Bookings.First(b => b.Id == r.Review.BookingId);

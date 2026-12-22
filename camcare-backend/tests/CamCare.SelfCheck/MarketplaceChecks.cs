@@ -38,7 +38,8 @@ internal static class MarketplaceChecks
         CategoryAdminHandler Categories(ICurrentUser u) => new(u, m, m, m);
         ProviderServicesHandler Services(ICurrentUser u) => new(u, m, m, m);
         ScheduleHandler Schedule(ICurrentUser u) => new(u, m, m, m, clock);
-        DiscoveryHandler Discovery() => new(m, m.Providers, m, m, m, new MemReviewStore(m), clock);
+        var noReviews = new MemReviewStore(m);
+        DiscoveryHandler Discovery() => new(m, m.Providers, m, m, m, noReviews, new CamCare.Application.Features.Trust.ProviderPhotoLinks(new MemTrustStore(m, new MemUsers(), noReviews), new MemStorage()), clock);
         var alerts = new RecordingAlerts();
         RequestBookingHandler Request(ICurrentUser u) => new(u, m, m, m, m, m, alerts, clock);
         // The chat parts (Phase 8.4 to 8.6) share these stand-ins with the booking steps, so quotation cards land in the same chats.
@@ -605,8 +606,14 @@ internal sealed class MemBookingLabels(MemMarket market) : IBookingLabelSource
 }
 
 /// <summary>Reviews in memory with the database's rules (one per booking, completed bookings only), for the self-checks.</summary>
-internal sealed class MemReviewStore(MemMarket market) : CamCare.Application.Features.Reviews.IReviewStore
+internal sealed class MemReviewStore(MemMarket market) : CamCare.Application.Features.Reviews.IReviewStore, IMemReviewBook
 {
+    public Dictionary<Guid, (string Reason, Guid? By, DateTimeOffset At)> Hidden { get; } = [];
+
+    public void Refresh(Guid providerId)
+    {
+    }
+
     public List<(Guid Id, CamCare.Application.Features.Reviews.NewReview Review)> All { get; } = [];
 
     public Task<CamCare.Application.Features.Reviews.MyReview?> FindForBookingAsync(Guid bookingId, CancellationToken ct) =>
@@ -632,7 +639,7 @@ internal sealed class MemReviewStore(MemMarket market) : CamCare.Application.Fea
 
     public Task<(IReadOnlyList<CamCare.Application.Features.Reviews.ReviewRecord> Items, int Total)> ListForProviderAsync(Guid providerId, int skip, int take, CancellationToken ct)
     {
-        var mine = All.Where(r => r.Review.ProviderId == providerId).OrderByDescending(r => r.Review.CreatedAt).ToList();
+        var mine = All.Where(r => r.Review.ProviderId == providerId && !Hidden.ContainsKey(r.Id)).OrderByDescending(r => r.Review.CreatedAt).ToList();
         IReadOnlyList<CamCare.Application.Features.Reviews.ReviewRecord> items = mine.Skip(skip).Take(take)
             .Select(r => new CamCare.Application.Features.Reviews.ReviewRecord(r.Id, "Srey Pov Chan", r.Review.Rating, r.Review.Comment, "AC cleaning", "សម្អាតម៉ាស៊ីនត្រជាក់", r.Review.CreatedAt))
             .ToList();

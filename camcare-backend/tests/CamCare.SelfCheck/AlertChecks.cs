@@ -254,6 +254,14 @@ internal sealed class RecordingAlerts : IAlerts
     }
 
     public Task PayoutAsync(Guid providerId, decimal amount, string currency, string reference, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public List<(Guid UserId, ReportAlert Alert)> Reported { get; } = [];
+
+    public Task ReportAsync(Guid userId, ReportAlert alert, string bookingCode, Guid bookingId, CancellationToken cancellationToken)
+    {
+        Reported.Add((userId, alert));
+        return Task.CompletedTask;
+    }
 }
 
 internal sealed class BrokenStore : INotificationStore
