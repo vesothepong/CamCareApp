@@ -75,8 +75,9 @@ SELECT pg_temp.expect_true('T07 every status change is logged by the database',
   $q$SELECT count(*) = 4 FROM booking_status_history WHERE booking_id = 'b1b1b1b1-b1b1-b1b1-b1b1-b1b1b1b1b1b1'$q$);
 SELECT pg_temp.expect_error('T08 waiting for payment needs an agreed total',
   $b$UPDATE bookings SET status = 'payment_pending' WHERE id = 'b1b1b1b1-b1b1-b1b1-b1b1-b1b1b1b1b1b1';$b$);
-SELECT pg_temp.expect_error('T09 a wrong commission amount is rejected',
-  $b$UPDATE bookings SET subtotal = 85, total = 85, commission_rate = 12, commission_amount = 10.00
+-- Since 008 commission is on labour only, so it may be below rate x total, but never above it (12% of 85 is 10.20).
+SELECT pg_temp.expect_error('T09 a commission above the rate of the total is rejected',
+  $b$UPDATE bookings SET subtotal = 85, total = 85, commission_rate = 12, commission_amount = 10.50
      WHERE id = 'b1b1b1b1-b1b1-b1b1-b1b1-b1b1b1b1b1b1';$b$);
 
 -- ---------- Quotation rules ----------
