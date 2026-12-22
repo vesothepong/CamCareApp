@@ -14,6 +14,7 @@ import { adminApi, adminCategoriesKey, docTypeFallback, pendingKey, type Applica
 import { day, time, type Language } from '@/lib/format'
 import { displayPhone } from '@/lib/phone'
 import type { DocStatus, ProviderStatus } from '@/lib/provider'
+import { ProviderPhotosPanel } from '../trust/ProviderPhotosPanel'
 
 const statusKind: Record<ProviderStatus, PillKind> = { draft: 'ended', pending: 'waiting', verified: 'done', rejected: 'problem', suspended: 'problem' }
 const docKind: Record<DocStatus, PillKind> = { pending: 'waiting', approved: 'done', rejected: 'problem' }
@@ -121,6 +122,7 @@ export function ReviewPage() {
               </ul>
             </details>
           )}
+          <div className="mt-6"><ProviderPhotosPanel providerId={a.providerId} /></div>
         </section>
       </div>
 

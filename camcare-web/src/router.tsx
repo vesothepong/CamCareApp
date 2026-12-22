@@ -23,6 +23,9 @@ import { QuotationBuilderPage } from '@/pages/provider/quotations/QuotationBuild
 import { SetupPage } from '@/pages/provider/setup/SetupPage'
 import { ProviderGate } from '@/pages/provider/application/ProviderGate'
 import { NotFound } from '@/pages/NotFound'
+import { ProviderReviewsPage } from './pages/provider/reviews/ReviewsPage'
+import { AdminReportsPage } from './pages/admin/trust/ReportsPage'
+import { AdminReviewsPage } from './pages/admin/trust/ReviewsPage'
 
 /**
  * Every page of the web platform. /provider is for providers, /admin for admins who signed in with their
@@ -44,6 +47,7 @@ export const router = createBrowserRouter([
       { path: 'chat', element: <ChatPage />, children: [{ path: ':id', element: <ConversationPage /> }] },
       { path: 'services', element: <SetupPage /> },
       { path: 'earnings', element: <EarningsPage /> },
+      { path: 'reviews', element: <ProviderReviewsPage /> },
       { path: 'settings', element: <SettingsPage /> },
     ],
   },
@@ -59,6 +63,8 @@ export const router = createBrowserRouter([
       { path: 'payments', element: <AdminPaymentsPage /> },
       { path: 'money', element: <AdminMoneyPage /> },
       { path: 'users', element: <AdminUsersPage /> },
+      { path: 'reports', element: <AdminReportsPage /> },
+      { path: 'reviews', element: <AdminReviewsPage /> },
     ],
   },
   { path: '*', element: <NotFound /> },

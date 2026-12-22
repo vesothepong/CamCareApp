@@ -18,6 +18,7 @@ import { displayPhone } from '@/lib/phone'
 import { providerApi, type MyApplication } from '@/lib/provider'
 import { session, useSession, type Me } from '@/lib/session'
 import { myApplicationKey, useMyApplication } from '../application/useMyApplication'
+import { PhotosCard } from './PhotosCard'
 import { TelegramCard } from './TelegramCard'
 
 const maxBio = 2000
@@ -35,7 +36,7 @@ export function SettingsPage() {
       <div className="flex flex-col gap-5">
         {application.isPending ? <Skeleton className="h-72" />
           : application.isError ? <Card><ErrorState message={application.error.message} onRetry={() => void application.refetch()} /></Card>
-          : application.data ? <BusinessCard application={application.data} /> : null}
+          : application.data ? <><BusinessCard application={application.data} /><PhotosCard /></> : null}
         <PersonCard me={state.me} />
         <LanguageCard me={state.me} />
         <TelegramCard />

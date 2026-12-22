@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, CalendarClock, FileText, Hash, Lock, MapPin, MessageCircle, MessageSquareText, User, Wallet } from 'lucide-react'
+import { ArrowLeft, CalendarClock, FileText, Flag, Hash, Lock, MapPin, MessageCircle, MessageSquareText, User, Wallet } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
@@ -19,6 +19,8 @@ import { countdownText } from './BookingCard'
 import { useNow } from './hooks'
 import { QuotationSummary } from '../quotations/QuotationCard'
 import { MoneyPanel, useBookingMoney } from './MoneyPanel'
+import { ReportDialog } from '@/components/trust/ReportDialog'
+import { myReportsKey, providerReasons, trustApi } from '@/lib/trust'
 
 export function BookingDetailPage() {
   const { id = '' } = useParams()
@@ -144,6 +146,8 @@ function Detail({ booking }: { booking: Booking }) {
         </dl>
       </Card>
 
+      <ReportCustomer bookingId={booking.id} name={booking.otherPartyName ?? t('bookings.customer')} />
+
       <ReasonDialog kind="decline" open={dialog === 'decline'} onOpenChange={(o) => setDialog(o ? 'decline' : null)}
         onConfirm={(reason) => run('decline', { reason })} pending={action.isPending} error={action.error} />
       <ReasonDialog kind={paidCancel ? 'cancelPaid' : 'cancel'} open={dialog === 'cancel'} onOpenChange={(o) => setDialog(o ? 'cancel' : null)}
@@ -259,5 +263,33 @@ function MessageCustomer({ bookingId }: { bookingId: string }) {
       </Button>
       {open.error && <p role="alert" className="mt-2 text-[14px] text-danger">{open.error.message}</p>}
     </div>
+  )
+}
+
+/**
+ * For behaviour, not the job or the money (those are disputes): a customer who was abusive, not home, or asked to pay
+ * outside the app. Once reported, the page says so until an admin has looked.
+ */
+function ReportCustomer({ bookingId, name }: { bookingId: string; name: string }) {
+  const { t } = useTranslation()
+  const [open, setOpen] = useState(false)
+  const mine = useQuery({ queryKey: myReportsKey, queryFn: trustApi.myReports })
+  const report = mine.data?.find((r) => r.bookingId === bookingId && r.reviewId === null)
+  return (
+    <section aria-labelledby="report-customer" className="rounded-[var(--radius-card)] border border-border/70 bg-surface p-5 sm:p-6">
+      <h2 id="report-customer" className="text-[15px] font-semibold text-ink">{t('trust.customerProblem')}</h2>
+      {report?.status === 'open' ? (
+        <p role="status" className="mt-1 text-[14px] text-muted">{t('trust.alreadyReported')}</p>
+      ) : (
+        <>
+          <p className="mt-1 text-[14px] text-muted">{report ? t('trust.reportLookedAt') : t('trust.reportCustomerHint')}</p>
+          <Button variant="ghost" className="mt-3 text-danger hover:bg-danger-tint" onClick={() => setOpen(true)}>
+            <Flag aria-hidden />{t('trust.reportCustomer')}
+          </Button>
+        </>
+      )}
+      <ReportDialog open={open} onOpenChange={setOpen} subject={{ bookingId }} reasons={providerReasons}
+        title={t('trust.reportName', { name })} hint={t('trust.reportCustomerPrivacy')} />
+    </section>
   )
 }

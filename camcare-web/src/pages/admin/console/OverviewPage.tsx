@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { AlertTriangle, BadgeCheck, CheckCircle2, Clock, CreditCard, Hourglass, ShieldAlert, Store, UserPlus, Users } from 'lucide-react'
+import { AlertTriangle, BadgeCheck, CheckCircle2, Clock, CreditCard, Flag, Hourglass, ShieldAlert, Store, UserPlus, Users } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { PageHeader } from '@/components/layout/PageHeader'
@@ -24,7 +24,7 @@ export function AdminOverviewPage() {
         description={overview.data ? t('console.updated', { time: time(overview.data.generatedAt, language) }) : t('console.overviewDescription')} />
       {overview.isPending ? (
         <div className="flex flex-col gap-4">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">{[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-28" />)}</div>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">{[0, 1, 2, 3, 4, 5].map((i) => <Skeleton key={i} className="h-28" />)}</div>
           <Skeleton className="h-72" />
         </div>
       ) : overview.isError ? (
@@ -53,13 +53,14 @@ function Attention({ data }: { data: AdminOverview }) {
     { key: 'disputes', count: a.disputes, to: '/admin/money', icon: ShieldAlert },
     { key: 'confirm', count: a.awaitingConfirmation, to: '/admin/bookings?status=awaiting_confirmation', icon: Hourglass },
     { key: 'unpaid', count: a.paymentPending, to: '/admin/bookings?status=payment_pending', icon: CreditCard },
+    { key: 'reports', count: a.openReports, to: '/admin/reports', icon: Flag },
   ]
   return (
     <section aria-labelledby="attention-title">
       <h2 id="attention-title" className="mb-3 text-[17px] font-semibold text-ink">{t('console.attention')}</h2>
-      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
         {items.map((i) => {
-          const urgent = i.count > 0 && (i.key === 'late' || i.key === 'disputes')
+          const urgent = i.count > 0 && (i.key === 'late' || i.key === 'disputes' || i.key === 'reports')
           const busy = i.count > 0
           return (
             <li key={i.key}>

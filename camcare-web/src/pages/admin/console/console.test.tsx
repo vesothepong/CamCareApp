@@ -11,7 +11,7 @@ afterEach(() => vi.unstubAllGlobals())
 
 const days = Array.from({ length: 14 }, (_, i) => ({ day: `2026-12-${String(i + 3).padStart(2, '0')}`, currency: 'USD', paid: i === 13 ? 80 : i * 5, commission: i, bookings: i % 3 }))
 const overview: AdminOverview = {
-  attention: { pendingApplications: 2, lateRequests: 1, disputes: 0, awaitingConfirmation: 3, paymentPending: 0 },
+  attention: { pendingApplications: 2, lateRequests: 1, disputes: 0, awaitingConfirmation: 3, paymentPending: 0, openReports: 1 },
   bookingsByStatus: { requested: 4, paid: 2, completed: 10 },
   activeBookings: 6, bookingsToday: 3,
   money: [{ currency: 'USD', paidToday: 80, paid7Days: 300, paid30Days: 1200.5, commission30Days: 144.06, payments30Days: 31 }],
