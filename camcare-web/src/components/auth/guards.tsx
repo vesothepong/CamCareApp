@@ -17,7 +17,7 @@ export function RequireArea({ area, children }: { area: 'provider' | 'admin'; ch
 
   if (state.status === 'checking') return <FullPageSpinner label={t('auth.checking')} />
   if (state.status === 'signedOut') {
-    return <Navigate to={signIn} replace state={{ from: location.pathname + location.search, expired: state.reason === 'expired' }} />
+    return <Navigate to={signIn} replace state={{ from: location.pathname + location.search, expired: state.reason === 'expired', ended: state.reason }} />
   }
 
   const { me } = state

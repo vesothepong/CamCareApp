@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useLocation } from 'react-router'
+import { Link } from 'react-router'
 import { AuthLayout } from '@/components/auth/AuthLayout'
+import { EndedNotice } from '@/components/auth/EndedNotice'
 import { Button } from '@/components/ui/button'
 import { Field } from '@/components/ui/field'
 import { Spinner } from '@/components/ui/spinner'
@@ -11,8 +12,6 @@ import { session } from '@/lib/session'
 /** Admins: email and password, then the code from their authenticator app when the backend asks for it. */
 export function AdminSignIn() {
   const { t } = useTranslation()
-  const location = useLocation()
-  const expired = (location.state as { expired?: boolean } | null)?.expired
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [totp, setTotp] = useState('')
@@ -45,11 +44,7 @@ export function AdminSignIn() {
           <h1 className="text-[22px] font-semibold text-ink">{t('auth.adminTitle')}</h1>
           <p className="mt-1.5 text-[15px] text-muted">{t('auth.adminBody')}</p>
         </div>
-        {expired && (
-          <p role="status" className="rounded-[var(--radius-field)] bg-warning-tint px-3.5 py-2.5 text-[14px] text-warning">
-            {t('auth.expired')}
-          </p>
-        )}
+        <EndedNotice />
         <Field label={t('auth.email')} type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} autoFocus readOnly={needsTotp} />
         <Field
           label={t('auth.password')}

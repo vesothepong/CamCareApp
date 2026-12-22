@@ -13,7 +13,10 @@ export type Me = {
   mfaEnabled: boolean
 }
 
-export type SessionState = { status: 'checking' } | { status: 'signedOut'; reason?: 'expired' } | { status: 'signedIn'; me: Me }
+/** Why a signed-in person was signed out: the session ran out, an admin suspended the account, or it was deleted. */
+export type EndReason = 'expired' | 'suspended' | 'deleted'
+
+export type SessionState = { status: 'checking' } | { status: 'signedOut'; reason?: EndReason } | { status: 'signedIn'; me: Me }
 
 type Tokens = { accessToken: string; expiresInSeconds: number; isNewUser?: boolean | null }
 
@@ -32,7 +35,7 @@ class Session {
   constructor() {
     configureApi({
       accessToken: () => this.validAccessToken(),
-      onUnauthorized: () => this.end('expired'),
+      onUnauthorized: (code) => this.end(code === 'auth.account_suspended' ? 'suspended' : code === 'auth.account_deleted' ? 'deleted' : 'expired'),
     })
   }
 
@@ -84,6 +87,11 @@ class Session {
       // Signing out on this browser goes ahead even if the server could not be reached.
     }
     this.end()
+  }
+
+  /** After the account was deleted: the server already ended every session, so this only forgets it here. */
+  accountDeleted() {
+    this.end('deleted')
   }
 
   async reloadMe() {
@@ -147,7 +155,7 @@ class Session {
     return this.refreshing
   }
 
-  private end(reason?: 'expired') {
+  private end(reason?: EndReason) {
     const wasSignedIn = this.state.status === 'signedIn'
     this.accessToken = null
     this.expiresAt = 0

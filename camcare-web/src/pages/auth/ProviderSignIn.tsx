@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useLocation } from 'react-router'
+import { Link } from 'react-router'
 import { AuthLayout } from '@/components/auth/AuthLayout'
+import { EndedNotice } from '@/components/auth/EndedNotice'
 import { Button } from '@/components/ui/button'
 import { Field } from '@/components/ui/field'
 import { Spinner } from '@/components/ui/spinner'
@@ -19,14 +20,12 @@ const message = (e: unknown) => (e instanceof ApiError ? e.message : String(e))
 /** Providers sign in with email and password, create an account to apply, or reset a forgotten password by email. */
 export function ProviderSignIn() {
   const { t } = useTranslation()
-  const location = useLocation()
-  const expired = (location.state as { expired?: boolean } | null)?.expired
   const [mode, setMode] = useState<Mode>('signIn')
   const [email, setEmail] = useState('')
 
   return (
     <AuthLayout footer={<Link to="/admin/sign-in" className="inline-flex min-h-11 items-center font-medium text-primary-dark hover:underline">{t('auth.adminLink')}</Link>}>
-      {mode === 'signIn' && <SignInStep expired={expired} email={email} setEmail={setEmail} onMode={setMode} />}
+      {mode === 'signIn' && <SignInStep email={email} setEmail={setEmail} onMode={setMode} />}
       {mode === 'create' && <CreateStep email={email} setEmail={setEmail} onMode={setMode} />}
       {mode === 'forgot' && <ForgotStep email={email} setEmail={setEmail} onMode={setMode} />}
     </AuthLayout>
@@ -35,7 +34,7 @@ export function ProviderSignIn() {
 
 type StepProps = { email: string; setEmail: (email: string) => void; onMode: (mode: Mode) => void }
 
-function SignInStep({ expired, email, setEmail, onMode }: StepProps & { expired?: boolean }) {
+function SignInStep({ email, setEmail, onMode }: StepProps) {
   const { t } = useTranslation()
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -60,11 +59,7 @@ function SignInStep({ expired, email, setEmail, onMode }: StepProps & { expired?
         <h1 className="text-[22px] font-semibold text-ink">{t('auth.welcomeTitle')}</h1>
         <p className="mt-1.5 text-[15px] text-muted">{t('auth.welcomeBody')}</p>
       </div>
-      {expired && (
-        <p role="status" className="rounded-[var(--radius-field)] bg-warning-tint px-3.5 py-2.5 text-[14px] text-warning">
-          {t('auth.expired')}
-        </p>
-      )}
+      <EndedNotice />
       <Field label={t('auth.email')} type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} autoFocus />
       <div className="flex flex-col gap-1">
         <Field

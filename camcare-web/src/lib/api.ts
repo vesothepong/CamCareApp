@@ -36,7 +36,8 @@ type Hooks = {
   /** Returns a valid access token, or null when nobody is signed in. Set by the session in step 10.2. */
   accessToken: () => Promise<string | null>
   /** Called when a signed-in call gets 401: the session has ended. */
-  onUnauthorized: () => void
+  /** The API said the session is no longer valid; the code says why (auth.account_suspended, auth.account_deleted, …). */
+  onUnauthorized: (code: string) => void
 }
 
 const hooks: Hooks = {
@@ -88,8 +89,9 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
   }
 
   if (!response.ok) {
-    if (response.status === 401 && auth) hooks.onUnauthorized()
-    throw await problem(response)
+    const error = await problem(response)
+    if (response.status === 401 && auth) hooks.onUnauthorized(error.code)
+    throw error
   }
 
   if (response.status === 204) return undefined as T
@@ -98,7 +100,7 @@ export async function api<T>(path: string, options: Options = {}): Promise<T> {
 }
 
 /** The backend answers errors as ProblemDetails: { title, status, detail, code, errors }. */
-async function problem(response: Response): Promise<ApiError> {
+export async function problem(response: Response): Promise<ApiError> {
   type Problem = { title?: string; detail?: string; code?: string; errors?: Record<string, string[]> }
   let body: Problem = {}
   try {
