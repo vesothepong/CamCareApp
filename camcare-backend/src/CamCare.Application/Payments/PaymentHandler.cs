@@ -30,6 +30,7 @@ public sealed class PaymentHandler(
     IBookingRepository bookings,
     IPaymentRepository payments,
     PaymentConfirmer confirmer,
+    IKhqrGateway gateway,
     KhqrMerchant merchant,
     IAuditLog audit,
     IUnitOfWork unitOfWork,
@@ -72,14 +73,29 @@ public sealed class PaymentHandler(
             return Result.Ok(View(open, booking));
         }
 
+        if (open is not null)
+        {
+            // The code ran out. Look once more before replacing it: the customer may have paid it while Bakong did not
+            // answer, and must not be asked to pay twice.
+            try
+            {
+                if (await confirmer.ConfirmAsync(open, booking, cancellationToken) == ConfirmOutcome.Paid)
+                {
+                    return Result.Ok(View(open, booking));
+                }
+            }
+            catch (GatewayUnavailableException)
+            {
+                return CannotConfirm();
+            }
+        }
+
         var holdEnds = booking.StatusChangedAt + Booking.PaymentHold - SafetyMargin;
         var expiresAt = now + CodeLifetime < holdEnds ? now + CodeLifetime : holdEnds;
         if (expiresAt - now < TimeSpan.FromMinutes(1))
         {
             return Result.Fail<PaymentView>(ErrorKind.Conflict, "payment.hold_ending", "The time to pay for this booking has nearly run out. Ask the provider to book again.");
         }
-
-        open?.Fail();
 
         var code = Khqr.Build(new KhqrRequest(
             merchant.BakongAccountId,
@@ -94,6 +110,17 @@ public sealed class PaymentHandler(
             Guid.NewGuid().ToString("N")[..8].ToUpperInvariant(),
             now,
             expiresAt));
+
+        // Never hand out a code whose payment could not be confirmed (Bakong down, token wrong or expired): the customer
+        // would pay and the booking would stay unpaid.
+        try
+        {
+            await gateway.EnsureReadyAsync(cancellationToken);
+        }
+        catch (GatewayUnavailableException)
+        {
+            return CannotConfirm();
+        }
 
         var payment = Payment.StartKhqr(booking.Id, new Money(total, booking.Currency), code.Payload, code.Md5, expiresAt, now);
         await payments.AddAsync(payment, cancellationToken);
@@ -131,6 +158,10 @@ public sealed class PaymentHandler(
 
         return Result.Ok(View(payment, booking));
     }
+
+    private static Result<PaymentView> CannotConfirm() =>
+        Result.Fail<PaymentView>(ErrorKind.Unavailable, "payment.unavailable",
+            "Payments can't be confirmed right now, so please don't pay yet. If you already paid, your payment is safe: don't pay again. Try again in a few minutes.");
 
     private static PaymentView View(Payment p, Booking b) =>
         new(p.Id, b.Id, b.Code, p.Status, p.Amount, p.Currency,

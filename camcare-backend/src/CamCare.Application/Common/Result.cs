@@ -8,6 +8,9 @@ public enum ErrorKind
     NotFound,
     Conflict,
     TooManyRequests,
+
+    /// <summary>A service CamCare depends on does not answer right now.</summary>
+    Unavailable,
 }
 
 /// <summary>An expected failure. The code is stable and safe to show to clients.</summary>

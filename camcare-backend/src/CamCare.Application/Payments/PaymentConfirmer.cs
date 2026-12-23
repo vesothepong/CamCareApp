@@ -29,12 +29,14 @@ public sealed class PaymentConfirmer(
         }
 
         // The gateway is asked even after the code expired: a transfer made just before the end still counts.
-        var check = await gateway.CheckAsync(payment.QrMd5, cancellationToken);
+        // Only a real "not paid" after the end closes the payment.
+        var lastLook = !payment.IsOpen(clock.UtcNow);
+        var check = await gateway.CheckAsync(payment.QrMd5, lastLook, cancellationToken);
         var now = clock.UtcNow;
 
         if (!check.Paid)
         {
-            if (payment.IsOpen(now))
+            if (!lastLook || !check.Asked)
             {
                 return ConfirmOutcome.StillPending;
             }

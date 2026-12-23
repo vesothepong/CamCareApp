@@ -104,12 +104,81 @@ internal static class PaymentChecks
             Unavailable(() => Answering(HttpStatusCode.ServiceUnavailable).CheckAsync(md5, CancellationToken.None).GetAwaiter().GetResult()));
         var offline = new BakongKhqrGateway(new HttpClient(new FakeHttp(_ => throw new HttpRequestException("no network"))) { BaseAddress = new Uri(BakongKhqrGateway.DefaultBaseUrl) }, "t");
         check("no network is reported as 'Bakong unavailable'", () => Unavailable(() => offline.CheckAsync(md5, CancellationToken.None).GetAwaiter().GetResult()));
+
+        // ---- Bakong's daily limit ----
+        var ct = CancellationToken.None;
+        var limitClock = new MarketClock(new DateTimeOffset(2026, 12, 23, 2, 0, 0, TimeSpan.Zero));
+        var asked = new CountingGateway();
+        using var paced = new PacedKhqrGateway(asked, limitClock, 100);
+        paced.EnsureReadyAsync(ct).Wait();
+        for (var second = 0; second < 600; second += 3)
+        {
+            paced.CheckAsync(md5, false, ct).Wait();
+            limitClock.Advance(TimeSpan.FromSeconds(3));
+        }
+
+        paced.CheckAsync(md5, true, ct).Wait();
+        check("a code nobody pays, watched every 3 seconds for 10 minutes, costs at most 18 Bakong requests", () => asked.Count is >= 12 and <= 18 && paced.UsedToday == asked.Count);
+        check("between requests the answer is 'not asked', which never closes a payment", () => !paced.CheckAsync(new string('b', 32), false, ct).Result.Asked);
+        var other = new string('c', 32);
+        paced.CheckAsync(other, false, ct).Wait();
+        asked.PaidMd5 = other;
+        limitClock.Advance(TimeSpan.FromSeconds(15));
+        check("a payment is seen at the next request, and then remembered", () =>
+        {
+            var seen = paced.CheckAsync(other, false, ct).Result;
+            var count = asked.Count;
+            return seen.Paid && paced.CheckAsync(other, false, ct).Result.Paid && asked.Count == count;
+        });
+        check("a second code soon after costs nothing extra to give", () =>
+        {
+            var count = asked.Count;
+            paced.EnsureReadyAsync(ct).Wait();
+            return asked.Count == count;
+        });
+
+        var small = new CountingGateway();
+        using var tight = new PacedKhqrGateway(small, limitClock, 22);
+        tight.EnsureReadyAsync(ct).Wait();
+        tight.CheckAsync(md5, true, ct).Wait();
+        tight.CheckAsync(md5, true, ct).Wait();
+        check("with fewer than 20 requests left no new code is given, but waiting payments are still checked", () =>
+            Unavailable(() => { tight.EnsureReadyAsync(ct).GetAwaiter().GetResult(); return 0; }) && tight.CheckAsync(md5, true, ct).Result.Asked);
+        for (var i = tight.UsedToday; i < 22; i++) { tight.CheckAsync(md5, true, ct).Wait(); }
+        check("at the limit Bakong is not asked any more, and the payment stays pending", () =>
+            Unavailable(() => tight.CheckAsync(md5, true, ct).GetAwaiter().GetResult()) && small.Count == 22);
+        limitClock.Advance(TimeSpan.FromDays(1));
+        check("the next day it works again", () => { tight.EnsureReadyAsync(ct).Wait(); return tight.UsedToday == 1; });
+
+        var broken = new CountingGateway { Down = true };
+        using var waiting = new PacedKhqrGateway(broken, limitClock, 100);
+        for (var i = 0; i < 360; i++)
+        {
+            Unavailable(() => waiting.CheckAsync(md5, true, ct).GetAwaiter().GetResult());
+            limitClock.Advance(TimeSpan.FromSeconds(10));
+        }
+
+        check("a wrong token or an outage for an hour uses at most 16 requests", () => broken.Count is > 5 and <= 16);
     }
 
     private static bool Unavailable(Func<object> action)
     {
         try { action(); return false; }
         catch (GatewayUnavailableException) { return true; }
+    }
+}
+
+internal sealed class CountingGateway : IKhqrGateway
+{
+    public int Count { get; private set; }
+    public bool Down { get; init; }
+    public string? PaidMd5 { get; set; }
+
+    public Task<GatewayCheck> CheckAsync(string md5, CancellationToken cancellationToken)
+    {
+        Count++;
+        return Down ? throw new GatewayUnavailableException("test: refused")
+            : Task.FromResult(md5 == PaidMd5 ? new GatewayCheck(true, "h", 1m, "USD") : GatewayCheck.NotPaid);
     }
 }
 

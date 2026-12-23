@@ -26,6 +26,11 @@ public interface IPaymentRepository
 public sealed record GatewayCheck(bool Paid, string? TransactionRef, decimal? Amount, string? Currency, string? ToAccount = null, string? RawJson = null)
 {
     public static readonly GatewayCheck NotPaid = new(false, null, null, null);
+
+    /// <summary>The gateway was not asked this time (to spare its daily limit), so nothing new is known.</summary>
+    public static readonly GatewayCheck NotAsked = new(false, null, null, null) { Asked = false };
+
+    public bool Asked { get; private init; } = true;
 }
 
 /// <summary>The gateway could not answer (network, expired token, outage). The payment stays pending and is asked again later.</summary>
@@ -34,7 +39,16 @@ public sealed class GatewayUnavailableException(string message, Exception? inner
 /// <summary>Asks the payment network whether a KHQR code was paid. Implemented by the Bakong client.</summary>
 public interface IKhqrGateway
 {
+    /// <summary>An MD5 no code has, to see whether the gateway answers.</summary>
+    const string UnusedMd5 = "00000000000000000000000000000000";
+
     Task<GatewayCheck> CheckAsync(string md5, CancellationToken cancellationToken);
+
+    /// <summary>With lastLook the gateway is really asked, because the payment is closed when the answer is "not paid".</summary>
+    Task<GatewayCheck> CheckAsync(string md5, bool lastLook, CancellationToken cancellationToken) => CheckAsync(md5, cancellationToken);
+
+    /// <summary>Throws <see cref="GatewayUnavailableException"/> when a new payment could not be confirmed now.</summary>
+    Task EnsureReadyAsync(CancellationToken cancellationToken) => CheckAsync(UnusedMd5, cancellationToken);
 }
 
 /// <summary>Development only: pretends a customer paid a code, so the whole flow can be tried without real money.</summary>

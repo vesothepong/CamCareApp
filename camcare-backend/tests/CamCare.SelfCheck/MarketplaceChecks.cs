@@ -208,11 +208,15 @@ internal static class MarketplaceChecks
         var payments = new MemPayments(m);
         var merchant = new KhqrMerchant("camcare@devb", "CamCare", "Phnom Penh");
         var confirmer = new PaymentConfirmer(gateway, payments, merchant, m, m, alerts, clock);
-        PaymentHandler Pay(ICurrentUser u) => new(u, m, payments, confirmer, merchant, m, m, clock);
+        PaymentHandler Pay(ICurrentUser u) => new(u, m, payments, confirmer, gateway, merchant, m, m, clock);
         var due = m.Bookings.Single(b => b.Id == second.Id);
 
         check("the provider cannot start a payment", () => Pay(Provider(provider)).StartKhqrAsync(second.Id, ct).Result.Failure?.Code == "payment.customer_only");
         check("a stranger cannot see the booking to pay", () => Pay(Customer(stranger)).StartKhqrAsync(second.Id, ct).Result.Failure?.Kind == ErrorKind.NotFound);
+        gateway.Down = true;
+        check("no code is given while Bakong can't confirm payments, so nobody pays into the dark", () =>
+            Pay(Customer(customer)).StartKhqrAsync(second.Id, ct).Result.Failure is { Kind: ErrorKind.Unavailable, Code: "payment.unavailable" } && payments.Count == 0);
+        gateway.Down = false;
         var firstCode = Pay(Customer(customer)).StartKhqrAsync(second.Id, ct).Result.Value!;
         check("the KHQR code carries the booking total, the booking code and a valid CRC", () =>
         {
@@ -290,6 +294,24 @@ internal static class MarketplaceChecks
         check("the customer confirms and the booking is completed", () =>
             Life(Customer(customer)).ConfirmAsync(second.Id, ct).Result.Value!.Status == BookingStatus.Completed);
 
+        // Paid while Bakong did not answer: asking for a new code finds that payment instead of asking for the money twice.
+        clock.Set(start);
+        var darkPayments = new MemPayments(m);
+        var darkConfirmer = new PaymentConfirmer(gateway, darkPayments, merchant, m, m, alerts, clock);
+        var darkPay = new PaymentHandler(Customer(customer), m, darkPayments, darkConfirmer, gateway, merchant, m, m, clock);
+        var dark = Request(Customer(customer)).HandleAsync(Book(clean.Id, Local(tuesday, 15, 0, 60)), ct).Result.Value!;
+        Life(Provider(provider)).AcceptAsync(dark.Id, ct).Wait();
+        var darkCode = darkPay.StartKhqrAsync(dark.Id, ct).Result.Value!;
+        gateway.Report(darkCode.Md5!, darkCode.Amount, "USD");
+        gateway.Down = true;
+        clock.Advance(TimeSpan.FromMinutes(11));
+        check("a code that ran out while Bakong was down is not replaced", () =>
+            darkPay.StartKhqrAsync(dark.Id, ct).Result.Failure?.Code == "payment.unavailable" && m.Payments.Count(p => p.BookingId == dark.Id) == 1);
+        gateway.Down = false;
+        check("and once Bakong answers, the earlier payment counts and no second code is made", () =>
+            darkPay.StartKhqrAsync(dark.Id, ct).Result.Value is { Status: PaymentStatus.Succeeded, BookingStatus: BookingStatus.Paid } found
+            && found.Id == darkCode.Id && m.Payments.Count(p => p.BookingId == dark.Id) == 1);
+
         // ---- Quote-based path ----
         clock.Set(start);
         var quoteReq = Request(Customer(customer)).HandleAsync(Book(acService.Id, null) with { ProblemDescription = "AC leaks water" }, ct).Result.Value!;
@@ -363,7 +385,7 @@ internal static class MarketplaceChecks
         check("the provider's list shows their bookings only", () =>
         {
             var list = Life(Provider(provider)).ListAsync(asProvider: true, null, 1, 20, ct).Result.Value;
-            return list.Total == 4 && list.Items.All(b => b.ProviderId == provider);
+            return list.Total == 5 && list.Items.All(b => b.ProviderId == provider);
         });
         check("a page size over 50 is refused", () =>
             Discovery().SearchAsync(new ProviderSearchQuery(null, null, null, null, ProviderSort.Rating, 1, 51), ct).Result.Failure?.Kind == ErrorKind.Validation);

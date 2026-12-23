@@ -12,6 +12,7 @@ using CamCare.Application.Features.Auth;
 using CamCare.Application.Features.Bookings;
 using CamCare.Application.Features.Marketplace;
 using CamCare.Application.Features.Reviews;
+using CamCare.Application.Payments;
 using CamCare.Domain;
 using CamCare.Infrastructure.Alerts;
 using CamCare.Infrastructure.Auth;
@@ -156,7 +157,8 @@ public static class DependencyInjection
         {
             var baseUrl = configuration["Payments:Bakong:BaseUrl"] is { Length: > 0 } url ? url : BakongKhqrGateway.DefaultBaseUrl;
             var bakongHttp = new HttpClient { BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/"), Timeout = TimeSpan.FromSeconds(10) };
-            services.AddSingleton<IKhqrGateway>(new BakongKhqrGateway(bakongHttp, bakongToken));
+            var dailyLimit = int.TryParse(configuration["Payments:Bakong:DailyLimit"], out var limit) && limit > 0 ? limit : PacedKhqrGateway.DefaultDailyLimit;
+            services.AddSingleton<IKhqrGateway>(sp => new PacedKhqrGateway(new BakongKhqrGateway(bakongHttp, bakongToken), sp.GetRequiredService<IClock>(), dailyLimit));
         }
         else if (environment.IsDevelopment())
         {
