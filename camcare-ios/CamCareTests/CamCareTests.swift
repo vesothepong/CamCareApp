@@ -172,6 +172,20 @@ struct ChatTests {
         #expect(message.quotation?.versionNo == 2 && message.quotation?.status == .pending)
     }
 
+    @Test func aWaitingRefundKnowsWhetherItHasAnAccount() throws {
+        func money(_ account: String, state: String) throws -> BookingMoney {
+            try JSONCoding.decoder.decode(BookingMoney.self, from: Data("""
+            {"paidAmount":40,"currency":"USD","heldByCamCare":false,"cancellation":null,"canReport":false,"dispute":null,"refundAccount":\(account),
+            "refunds":[{"id":"0193b7a2-0000-7000-8000-000000000041","amount":40,"currency":"USD","state":"\(state)","createdAt":"2026-12-23T05:00:00Z","sentAt":null,"sentTo":null}]}
+            """.utf8))
+        }
+        let waiting = try money("null", state: "pending")
+        #expect(waiting.hasRefundToSend && waiting.refundAccount == nil)
+        let ready = try money(#"{"bankName":"ABA","accountName":"SOK DARA","accountNumberMasked":"•••• 3456","updatedAt":"2026-12-23T05:00:00Z"}"#, state: "pending")
+        #expect(ready.refundAccount?.accountNumberMasked == "•••• 3456")
+        #expect(try !money("null", state: "sent").hasRefundToSend)
+    }
+
     @Test func unknownMessageKindsDoNotBreakTheApp() throws {
         #expect(try JSONDecoder().decode(MessageKind.self, from: Data(#""voice""#.utf8)) == .unknown)
     }

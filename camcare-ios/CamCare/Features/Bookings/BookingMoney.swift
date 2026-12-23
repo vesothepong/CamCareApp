@@ -18,8 +18,17 @@ struct RefundItem: Codable, Hashable, Identifiable, Sendable {
     let state: String
     let createdAt: Date
     let sentAt: Date?
+    /// Where it went, masked ("ABA •••• 6789"), when the customer had given an account.
+    let sentTo: String?
 
     var isSent: Bool { state == "sent" }
+}
+
+/// Where the customer wants refunds sent. The server only ever shows the last digits.
+struct RefundAccount: Codable, Hashable, Sendable {
+    let bankName: String
+    let accountName: String
+    let accountNumberMasked: String
 }
 
 /// A problem the customer reported, and CamCare's decision once made.
@@ -45,6 +54,10 @@ struct BookingMoney: Codable, Hashable, Sendable {
     let canReport: Bool
     let refunds: [RefundItem]
     let dispute: ProblemReport?
+    /// Where a waiting refund goes; nil until the customer says.
+    let refundAccount: RefundAccount?
+
+    var hasRefundToSend: Bool { refunds.contains { !$0.isSent } }
 
     /// Statuses where a payment may exist, so the money is worth loading.
     static func worthLoading(_ status: BookingStatus) -> Bool {
@@ -58,6 +71,7 @@ struct BookingMoney: Codable, Hashable, Sendable {
 /// On a paid booking: that CamCare holds the money until the job is done, any refund, and any reported problem.
 struct BookingMoneyCard: View {
     let money: BookingMoney
+    let onChooseAccount: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -80,20 +94,50 @@ struct BookingMoneyCard: View {
                         Text("Refund of \(Format.money(refund.amount, refund.currency))").font(Fonts.headline).foregroundStyle(Palette.ink)
                         if refund.isSent, let sent = refund.sentAt {
                             Text("Sent back to you on \(CambodiaTime.day(sent)).").font(Fonts.caption).foregroundStyle(Palette.muted)
+                            if let account = refund.sentTo {
+                                Text("To \(account)").font(Fonts.caption).foregroundStyle(Palette.muted)
+                            }
                         } else {
-                            Text("CamCare will send it back to the account you paid from.")
+                            Text(money.refundAccount == nil ? "Tell us where to send it." : "CamCare will send it to your account below.")
                                 .font(Fonts.caption).foregroundStyle(Palette.muted)
                         }
                     }
                     Spacer(minLength: 0)
-                    StatusPill(text: refund.isSent ? String(localized: "Sent") : String(localized: "On its way"), kind: refund.isSent ? .done : .waiting)
+                    StatusPill(text: refund.isSent ? String(localized: "Sent") : waitingText, kind: refund.isSent ? .done : .waiting)
                 }
                 .accessibilityElement(children: .combine)
             }
+            if money.hasRefundToSend { refundAccount }
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .card()
+    }
+
+    private var waitingText: String {
+        money.refundAccount == nil ? String(localized: "Account needed") : String(localized: "On its way")
+    }
+
+    @ViewBuilder private var refundAccount: some View {
+        if let account = money.refundAccount {
+            HStack(spacing: 10) {
+                Image(systemName: "building.columns.fill").foregroundStyle(Palette.primary).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: "\(account.bankName) \(account.accountNumberMasked)").font(Fonts.label).foregroundStyle(Palette.ink)
+                    Text(verbatim: account.accountName).font(Fonts.caption).foregroundStyle(Palette.muted)
+                }
+                Spacer(minLength: 8)
+                Button("Change", action: onChooseAccount)
+                    .font(Fonts.label)
+                    .foregroundStyle(Palette.primaryDark)
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(Palette.page, in: .rect(cornerRadius: Metrics.fieldRadius))
+        } else {
+            Button("Add refund account", action: onChooseAccount).buttonStyle(.primary)
+        }
     }
 }
 

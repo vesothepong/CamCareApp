@@ -3716,16 +3716,6 @@
         }
       }
     },
-    "CamCare will send it back to the account you paid from." : {
-      "localizations" : {
-        "km" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "CamCare នឹងផ្ទេរប្រាក់នេះត្រឡប់ទៅគណនីដែលអ្នកបានបង់វិញ។"
-          }
-        }
-      }
-    },
     "Sent" : {
       "localizations" : {
         "km" : {
@@ -5132,6 +5122,176 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "មិនទាន់មានអ្នកផ្សេងធ្វើការងារនេះនៅទីនោះទេ។ ផ្ញើសារទៅសួរពួកគេ ឬសាកល្បងអាសយដ្ឋានផ្សេង។"
+          }
+        }
+      }
+    },
+    "To %@" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ទៅ %@"
+          }
+        }
+      }
+    },
+    "Tell us where to send it." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "សូមប្រាប់យើងពីគណនីដែលត្រូវផ្ញើទៅ។"
+          }
+        }
+      }
+    },
+    "CamCare will send it to your account below." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CamCare នឹងផ្ញើវាទៅគណនីរបស់អ្នកខាងក្រោម។"
+          }
+        }
+      }
+    },
+    "Account needed" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ត្រូវការគណនី"
+          }
+        }
+      }
+    },
+    "Add refund account" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បន្ថែមគណនីទទួលប្រាក់សងវិញ"
+          }
+        }
+      }
+    },
+    "CamCare sends your refund here. Check the number carefully: money sent to a wrong account is hard to get back." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CamCare ផ្ញើប្រាក់សងវិញរបស់អ្នកមកទីនេះ។ សូមពិនិត្យលេខឲ្យបានច្បាស់៖ ប្រាក់ដែលផ្ញើទៅគណនីខុស ពិបាកយកមកវិញ។"
+          }
+        }
+      }
+    },
+    "Bank or wallet" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ធនាគារ ឬកាបូបអេឡិចត្រូនិក"
+          }
+        }
+      }
+    },
+    "Other" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ផ្សេងទៀត"
+          }
+        }
+      }
+    },
+    "Name of your bank or wallet" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ឈ្មោះធនាគារ ឬកាបូបរបស់អ្នក"
+          }
+        }
+      }
+    },
+    "Name on the account" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ឈ្មោះលើគណនី"
+          }
+        }
+      }
+    },
+    "SOK DARA" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SOK DARA"
+          }
+        }
+      }
+    },
+    "000 123 456" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "000 123 456"
+          }
+        }
+      }
+    },
+    "Account number or Bakong ID" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "លេខគណនី ឬលេខសម្គាល់ Bakong"
+          }
+        }
+      }
+    },
+    "Now: %@. Type the full number to change it." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បច្ចុប្បន្ន៖ %@។ សូមវាយលេខពេញ ដើម្បីប្តូរ។"
+          }
+        }
+      }
+    },
+    "Save refund account" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "រក្សាទុកគណនី"
+          }
+        }
+      }
+    },
+    "Refund account" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "គណនីទទួលប្រាក់សងវិញ"
+          }
+        }
+      }
+    },
+    "Stored encrypted and kept for your next refund. The provider never sees it. CamCare never asks for your PIN or password." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "រក្សាទុកជាកូដសម្ងាត់ សម្រាប់ប្រាក់សងវិញលើកក្រោយផងដែរ។ អ្នកផ្តល់សេវាមិនឃើញវាទេ។ CamCare មិនដែលសុំលេខ PIN ឬពាក្យសម្ងាត់របស់អ្នកទេ។"
           }
         }
       }

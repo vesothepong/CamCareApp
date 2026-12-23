@@ -19,6 +19,7 @@ struct BookingDetailView: View {
     /// Paid bookings: what was paid, whether CamCare holds it, cancelling with a refund, refunds and a reported problem.
     @State private var money: BookingMoney?
     @State private var reporting = false
+    @State private var choosingAccount = false
     @State private var reportingProvider = false
     @State private var myReport: MyReport?
     /// After a request ended without a job: other providers of the same service nearby.
@@ -83,7 +84,7 @@ struct BookingDetailView: View {
                     YourReviewCard(review: review)
                 }
                 if let money, money.heldByCamCare || money.dispute != nil || !money.refunds.isEmpty {
-                    BookingMoneyCard(money: money)
+                    BookingMoneyCard(money: money) { choosingAccount = true }
                 }
                 providerCard
                 if let latest = quotation?.versions.last {
@@ -155,6 +156,14 @@ struct BookingDetailView: View {
                     money = reported
                     successes += 1
                     Task { await refresh() }
+                }
+            }
+        }
+        .sheet(isPresented: $choosingAccount) {
+            NavigationStack {
+                RefundAccountView(bookingId: booking.id, current: money?.refundAccount) { saved in
+                    money = saved
+                    successes += 1
                 }
             }
         }
