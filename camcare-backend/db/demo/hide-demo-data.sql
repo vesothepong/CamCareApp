@@ -5,8 +5,9 @@ UPDATE services SET is_active = false
   WHERE provider_id IN (SELECT id FROM users WHERE email LIKE '%@camcare.test');
 UPDATE provider_profiles SET status = 'suspended'
   WHERE status = 'verified' AND user_id IN (SELECT id FROM users WHERE email LIKE '%@camcare.test');
-UPDATE users SET status = 'deleted', deleted_at = now()
-  WHERE email LIKE '%@camcare.test' AND status <> 'deleted';
+-- Suspended, not deleted: deleting an account also empties its name and email, and the jobs still show them.
+UPDATE users SET status = 'suspended'
+  WHERE email LIKE '%@camcare.test' AND status = 'active';
 DELETE FROM refresh_tokens WHERE user_id IN (SELECT id FROM users WHERE email LIKE '%@camcare.test');
 COMMIT;
-SELECT 'Demo data hidden: ' || count(*) || ' accounts' AS result FROM users WHERE email LIKE '%@camcare.test' AND status = 'deleted';
+SELECT 'Demo data hidden: ' || count(*) || ' accounts' AS result FROM users WHERE email LIKE '%@camcare.test' AND status = 'suspended';
