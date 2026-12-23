@@ -49,6 +49,8 @@ export type PayoutItem = { id: string; amount: number; currency: string; referen
 export type ProviderPayouts = { account: PayoutAccount | null; balances: PayoutBalance[]; history: PayoutItem[]; schedule: string; nextPayoutOn: string }
 export type PayoutAccountBody = { type: PayoutAccountType; bankName: string; accountName: string; accountNumber: string }
 
+export type RefundAccount = { bankName: string; accountName: string; accountNumber: string; updatedAt: string }
+
 export type AdminRefund = {
   id: string
   bookingId: string
@@ -61,6 +63,8 @@ export type AdminRefund = {
   reason: string | null
   paymentReference: string | null
   createdAt: string
+  /** Where the customer wants it sent, in full; null until they tell us in the app. */
+  account: RefundAccount | null
 }
 
 export type AdminDispute = {

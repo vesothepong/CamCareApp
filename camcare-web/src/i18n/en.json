@@ -874,6 +874,7 @@
     "payoutsHelp": "Pay every Monday: what each provider earned on jobs finished more than 7 days ago, minus what was already paid.",
     "owedSince": "Owed since {{day}}",
     "paidWith": "Customer paid with {{reference}}",
+    "noRefundAccount": "No refund account yet. The customer can add one in the app, on this booking. You can also contact them.",
     "refundReference": "Refund transfer reference",
     "referenceHint": "From your bank or app, for example ABA 1234567.",
     "markSent": "Mark as sent",

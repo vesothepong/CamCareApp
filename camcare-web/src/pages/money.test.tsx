@@ -157,7 +157,8 @@ describe('provider booking with a reported problem', () => {
 
 describe('admin refunds and payouts', () => {
   const queue: AdminMoney = {
-    refunds: [{ id: 'r1', bookingId: 'b1', bookingCode: 'CC-1001', customerName: 'Srey Pov', customerPhone: '+85512800200', customerEmail: null, amount: 32, currency: 'USD', reason: 'Cancelled by the customer', paymentReference: 'demo-0001', createdAt: '2026-12-20T05:00:00Z' }],
+    refunds: [{ id: 'r1', bookingId: 'b1', bookingCode: 'CC-1001', customerName: 'Srey Pov', customerPhone: '+85512800200', customerEmail: null, amount: 32, currency: 'USD', reason: 'Cancelled by the customer', paymentReference: 'demo-0001', createdAt: '2026-12-20T05:00:00Z',
+      account: { bankName: 'ACLEDA', accountName: 'POV SREY', accountNumber: '999888777', updatedAt: '2026-12-20T06:00:00Z' } }],
     disputes: [{ id: 'd1', bookingId: 'b4', bookingCode: 'CC-1004', serviceTitle: 'Deep clean', customerName: 'Srey Pov', providerName: 'Sparkle Cleaners', total: 40, currency: 'USD', reason: 'The kitchen is not done.', providerResponse: null, createdAt: '2026-12-20T05:00:00Z' }],
     payouts: [{ providerId: 'p1', businessName: 'Sparkle Cleaners', phone: '+85512800100', lastPaidAt: null, balances: [{ currency: 'USD', earned: 69.6, paidOut: 0, available: 69.6, clearing: 0, owed: 0 }],
       account: { id: 'a1', type: 'bank', bankName: 'ABA', accountName: 'Sparkle Cleaners', accountNumber: '000123456', updatedAt: '2026-12-20T00:00:00Z' } }],
@@ -169,12 +170,19 @@ describe('admin refunds and payouts', () => {
     const refunds = await screen.findByRole('region', { name: 'Refunds to send (1)' })
     expect(within(refunds).getByText('$32.00')).toBeInTheDocument()
     expect(within(refunds).getByText('Srey Pov')).toBeInTheDocument()
+    expect(within(refunds).getByText('999888777')).toBeInTheDocument()
     const disputes = screen.getByRole('region', { name: 'Problems to decide (1)' })
     expect(within(disputes).getByText('The kitchen is not done.')).toBeInTheDocument()
     expect(within(disputes).getByText('No answer yet.')).toBeInTheDocument()
     const payouts = screen.getByRole('region', { name: 'Payouts this week (1)' })
     expect(within(payouts).getByText('000123456')).toBeInTheDocument()
     expect(within(payouts).getByText('$69.60')).toBeInTheDocument()
+  })
+
+  it('says when the customer has not given a refund account yet', async () => {
+    await admin({ 'GET /api/v1/admin/money': () => ({ status: 200, body: { ...queue, refunds: [{ ...queue.refunds[0], account: null }] } }) })
+    const refunds = await screen.findByRole('region', { name: 'Refunds to send (1)' })
+    expect(within(refunds).getByText(/No refund account yet/)).toBeInTheDocument()
   })
 
   it('marks a refund sent with its reference', async () => {

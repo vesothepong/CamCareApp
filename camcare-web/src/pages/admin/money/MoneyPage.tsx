@@ -80,6 +80,21 @@ function OtherError({ error, codes }: { error: unknown; codes: string[] }) {
   return error instanceof ApiError && !codes.includes(error.code) ? <p role="alert" className="text-[13px] font-medium text-danger">{error.message}</p> : null
 }
 
+/** The full account to send money to. */
+function SendTo({ bank, name, number }: { bank: string; name: string; number: string }) {
+  const { t } = useTranslation()
+  return (
+    <div className="mt-3 flex items-start gap-3 rounded-[var(--radius-field)] bg-page px-3.5 py-3">
+      <Landmark aria-hidden className="mt-0.5 size-5 shrink-0 text-primary" />
+      <dl className="grid gap-x-6 gap-y-1 text-[14px] sm:grid-cols-3">
+        <div><dt className="text-muted">{t('adminMoney.sendTo')}</dt><dd className="font-medium text-ink">{bank}</dd></div>
+        <div><dt className="text-muted">{t('payouts.accountName')}</dt><dd className="font-medium text-ink">{name}</dd></div>
+        <div><dt className="text-muted">{t('payouts.accountNumber')}</dt><dd className="font-mono font-medium break-all text-ink">{number}</dd></div>
+      </dl>
+    </div>
+  )
+}
+
 function RefundCard({ refund, language }: { refund: AdminRefund; language: Language }) {
   const { t } = useTranslation()
   const [reference, setReference] = useState('')
@@ -99,6 +114,11 @@ function RefundCard({ refund, language }: { refund: AdminRefund; language: Langu
         </div>
       </div>
       {refund.reason && <p className="mt-2 text-[14px] text-ink">{refund.reason}</p>}
+      {refund.account ? (
+        <SendTo bank={refund.account.bankName} name={refund.account.accountName} number={refund.account.accountNumber} />
+      ) : (
+        <p className="mt-3 rounded-[var(--radius-field)] bg-warning-tint px-3.5 py-3 text-[14px] font-medium text-warning">{t('adminMoney.noRefundAccount')}</p>
+      )}
       <div className="mt-3 flex flex-col gap-2 border-t border-border/70 pt-3 sm:flex-row sm:items-start">
         <Field className="flex-1" label={t('adminMoney.refundReference')} hint={t('adminMoney.referenceHint')} value={reference} maxLength={100}
           onChange={(e) => setReference(e.target.value)} error={errorFor(send.error, ['refund.reference'])} />
@@ -192,14 +212,7 @@ function PayeeCard({ payee, language }: { payee: Payee; language: Language }) {
         </div>
       </div>
       {payee.account ? (
-        <div className="mt-3 flex items-start gap-3 rounded-[var(--radius-field)] bg-page px-3.5 py-3">
-          <Landmark aria-hidden className="mt-0.5 size-5 shrink-0 text-primary" />
-          <dl className="grid gap-x-6 gap-y-1 text-[14px] sm:grid-cols-3">
-            <div><dt className="text-muted">{t('adminMoney.sendTo')}</dt><dd className="font-medium text-ink">{payee.account.bankName} ({t(`payouts.${payee.account.type}`)})</dd></div>
-            <div><dt className="text-muted">{t('payouts.accountName')}</dt><dd className="font-medium text-ink">{payee.account.accountName}</dd></div>
-            <div><dt className="text-muted">{t('payouts.accountNumber')}</dt><dd className="font-mono font-medium text-ink">{payee.account.accountNumber}</dd></div>
-          </dl>
-        </div>
+        <SendTo bank={`${payee.account.bankName} (${t(`payouts.${payee.account.type}`)})`} name={payee.account.accountName} number={payee.account.accountNumber} />
       ) : (
         <p className="mt-3 rounded-[var(--radius-field)] bg-warning-tint px-3.5 py-3 text-[14px] font-medium text-warning">{t('adminMoney.noAccount')}</p>
       )}
