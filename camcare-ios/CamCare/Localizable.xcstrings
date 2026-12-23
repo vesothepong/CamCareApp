@@ -4946,16 +4946,6 @@
         }
       }
     },
-    "%@ doesn't travel here. You can still use this place and see providers who do." : {
-      "localizations" : {
-        "km" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ មិនធ្វើដំណើរមកទីនេះទេ។ អ្នកនៅតែអាចប្រើទីតាំងនេះ ហើយមើលអ្នកផ្តល់សេវាដែលមក។"
-          }
-        }
-      }
-    },
     "Closest first" : {
       "localizations" : {
         "km" : {
@@ -5102,6 +5092,46 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "យកតាមសញ្ញាលើផែនទី។ ដើម្បីប្តូរ សូមរំកិលសញ្ញានៅលើផែនទី។"
+          }
+        }
+      }
+    },
+    "%@ doesn't travel here. You can still use this place to look for other providers." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ មិនធ្វើដំណើរមកទីនេះទេ។ អ្នកនៅតែអាចប្រើទីតាំងនេះ ដើម្បីស្វែងរកអ្នកផ្តល់សេវាផ្សេងទៀត។"
+          }
+        }
+      }
+    },
+    "See the provider who does" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មើលអ្នកផ្តល់សេវាដែលមក"
+          }
+        }
+      }
+    },
+    "See %lld providers who do" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មើលអ្នកផ្តល់សេវា %lld នាក់ដែលមក"
+          }
+        }
+      }
+    },
+    "Nobody else does this work there yet. Send them a message to ask, or try another address." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មិនទាន់មានអ្នកផ្សេងធ្វើការងារនេះនៅទីនោះទេ។ ផ្ញើសារទៅសួរពួកគេ ឬសាកល្បងអាសយដ្ឋានផ្សេង។"
           }
         }
       }

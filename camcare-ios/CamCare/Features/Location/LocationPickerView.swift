@@ -141,7 +141,7 @@ struct LocationPickerView: View {
     private var warning: String? {
         if !centre.isInPhnomPenh { return String(localized: "This place is outside Phnom Penh. CamCare works only in Phnom Penh.") }
         if let provider, let reach, !reach.serves {
-            return String(localized: "\(provider.name) doesn't travel here. You can still use this place and see providers who do.")
+            return String(localized: "\(provider.name) doesn't travel here. You can still use this place to look for other providers.")
         }
         switch problem {
         case .denied: return String(localized: "CamCare can't see your location. Move the map yourself, or allow location in Settings.")
