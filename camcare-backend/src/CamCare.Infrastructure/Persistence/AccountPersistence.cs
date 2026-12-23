@@ -47,6 +47,7 @@ internal sealed class AccountDeletionStore(AppDbContext db) : IAccountDeletionSt
         // Saved addresses go, and the address and map pin on their past bookings are removed (the district stays, for the numbers).
         await database.ExecuteSqlAsync($"UPDATE customer_profiles SET default_address_id = NULL WHERE user_id = {userId}", cancellationToken);
         await database.ExecuteSqlAsync($"DELETE FROM addresses WHERE customer_id = {userId}", cancellationToken);
+        await database.ExecuteSqlAsync($"DELETE FROM refund_accounts WHERE customer_id = {userId}", cancellationToken);
         await database.ExecuteSqlAsync($"UPDATE bookings SET address_line = 'Removed: account deleted', latitude = NULL, longitude = NULL WHERE customer_id = {userId}", cancellationToken);
 
         // A provider leaves search for good: services off, no bio, photos and documents removed, payout account emptied.

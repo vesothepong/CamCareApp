@@ -129,6 +129,17 @@ internal static class MoneyChecks
         check("a disputed booking is under review", () => EarningsHandler.StateOf(Line(BookingStatus.Disputed, 44m)) == EarningState.UnderReview);
         check("an account number shows only its last 4 digits", () => ProviderPayoutHandler.Mask("000123456789") == "•••• 6789");
 
+        // ---- Where a refund goes ----
+        string? Problem(string? bank, string? name, string? number) => AccountDetails.Check("refund", bank, name, number, allowBakongId: true).Problem?.Code;
+        check("a refund account needs a bank, a name and a number", () =>
+            Problem("", "Srey Pov", "000123456") == "refund.bank" && Problem("ABA", " ", "000123456") == "refund.name" && Problem("ABA", "Srey Pov", null) == "refund.number");
+        check("spaces and dashes in the number are dropped", () => AccountDetails.Check("refund", " ABA ", "Srey Pov", "000 123-456").Account == ("ABA", "Srey Pov", "000123456"));
+        check("a Bakong ID is accepted for a refund, not for a payout", () =>
+            AccountDetails.Check("refund", "Bakong", "Srey Pov", "srey-pov@aclb", allowBakongId: true).Account.Number == "srey-pov@aclb"
+            && AccountDetails.Check("payout", "Bakong", "Srey Pov", "srey_pov@aclb").Problem?.Code == "payout.number");
+        check("half a Bakong ID is refused", () => Problem("Bakong", "Srey Pov", "srey_pov@") == "refund.number" && Problem("Bakong", "Srey Pov", "a b@aclb") == "refund.number");
+        check("a Bakong ID is masked, keeping the bank", () => AccountDetails.Mask("srey_pov@aclb") == "sr•••@aclb");
+
         // ---- Payout days and money paid out too early ----
         DateOnly Next(int day, int hourUtc) => ProviderPayoutHandler.NextPayoutDay(new DateTimeOffset(2026, 12, day, hourUtc, 0, 0, TimeSpan.Zero));
         check("the next payout is the coming Monday", () => Next(22, 5) == new DateOnly(2026, 12, 28));
@@ -156,6 +167,7 @@ internal sealed class MemMoneyStore(MemMarket market, MemPayments payments, MemU
     public List<RefundRecord> Refunds { get; } = [];
     public List<DisputeRecord> Disputes { get; } = [];
     public Dictionary<Guid, PayoutAccountRecord> Accounts { get; } = [];
+    public Dictionary<Guid, RefundAccountRecord> RefundAccounts { get; } = [];
     public List<(Guid ProviderId, PayoutRecord Payout)> Payouts { get; } = [];
 
     public Task<Guid?> FindPaidPaymentIdAsync(Guid bookingId, CancellationToken ct) =>
@@ -173,7 +185,7 @@ internal sealed class MemMoneyStore(MemMarket market, MemPayments payments, MemU
     public Task<IReadOnlyList<RefundRecord>> ListRefundsAsync(Guid bookingId, CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<RefundRecord>>(Refunds.Where(r => r.BookingId == bookingId).OrderBy(r => r.CreatedAt).ToList());
 
-    public Task<bool> MarkRefundSentAsync(Guid refundId, string reference, Guid adminId, DateTimeOffset now, CancellationToken ct)
+    public Task<bool> MarkRefundSentAsync(Guid refundId, string reference, string? sentTo, Guid adminId, DateTimeOffset now, CancellationToken ct)
     {
         var i = Refunds.FindIndex(r => r.Id == refundId && r.State == RefundState.Pending);
         if (i < 0)
@@ -181,8 +193,16 @@ internal sealed class MemMoneyStore(MemMarket market, MemPayments payments, MemU
             return Task.FromResult(false);
         }
 
-        Refunds[i] = Refunds[i] with { State = RefundState.Sent, Reference = reference, SentAt = now };
+        Refunds[i] = Refunds[i] with { State = RefundState.Sent, Reference = reference, SentAt = now, SentTo = sentTo };
         return Task.FromResult(true);
+    }
+
+    public Task<RefundAccountRecord?> FindRefundAccountAsync(Guid customerId, CancellationToken ct) => Task.FromResult(RefundAccounts.GetValueOrDefault(customerId));
+
+    public Task SaveRefundAccountAsync(Guid customerId, string bankName, string accountName, string accountNumber, DateTimeOffset now, CancellationToken ct)
+    {
+        RefundAccounts[customerId] = new RefundAccountRecord(bankName, accountName, accountNumber, now);
+        return Task.CompletedTask;
     }
 
     public Task<decimal> RefundedSoFarAsync(Guid paymentId, CancellationToken ct) =>
@@ -194,7 +214,7 @@ internal sealed class MemMoneyStore(MemMarket market, MemPayments payments, MemU
             var b = market.Bookings.First(x => x.Id == r.BookingId);
             var u = users?.All.FirstOrDefault(x => x.Id == b.CustomerId);
             return new AdminRefundRow(r.Id, b.Id, b.Code, u?.DisplayName ?? "Customer", u?.Phone, u?.Email, r.Amount, r.Currency, r.Reason,
-                market.Payments.FirstOrDefault(p => p.Id == r.PaymentId)?.GatewayRef, r.CreatedAt);
+                market.Payments.FirstOrDefault(p => p.Id == r.PaymentId)?.GatewayRef, r.CreatedAt) { Account = RefundAccounts.GetValueOrDefault(b.CustomerId) };
         }).ToList());
 
     public Task<Guid?> OpenDisputeAsync(Guid bookingId, Guid openedBy, string reason, DateTimeOffset now, CancellationToken ct)

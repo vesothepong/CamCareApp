@@ -430,6 +430,15 @@ Table refunds {
   gateway_ref varchar(100)
   decided_by uuid [ref: > users.id]
   created_at timestamptz [not null, default: `now()`]
+  sent_to varchar(120)
+}
+
+Table refund_accounts {
+  customer_id uuid [pk, ref: - customer_profiles.user_id]
+  bank_name varchar(60) [not null]
+  account_name varchar(150) [not null]
+  protected_ref text [not null, note: 'encrypted, never logged']
+  updated_at timestamptz [not null, default: `now()`]
 }
 
 Table payout_accounts {

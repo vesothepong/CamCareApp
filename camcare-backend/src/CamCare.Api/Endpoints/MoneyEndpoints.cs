@@ -10,6 +10,8 @@ public sealed record ResponseBody(string Response);
 
 public sealed record PayoutAccountBody(PayoutAccountType Type, string BankName, string AccountName, string AccountNumber);
 
+public sealed record RefundAccountBody(string? BankName, string? AccountName, string? AccountNumber);
+
 public sealed record ReferenceBody(string Reference);
 
 public sealed record DisputeDecisionBody(DisputeDecision Decision, decimal? RefundAmount, string? Note);
@@ -17,7 +19,7 @@ public sealed record DisputeDecisionBody(DisputeDecision Decision, decimal? Refu
 public sealed record PayoutBody(Guid ProviderId, decimal Amount, string Currency, string Reference);
 
 /// <summary>
-/// Money safety: what cancelling would refund, reporting a problem, the provider's payout account, and the admin's queue
+/// Money safety: what cancelling would refund, where a refund goes, reporting a problem, the provider's payout account, and the admin's queue
 /// of refunds to send, problems to decide and payouts to make. Booking routes check inside that the caller takes part.
 /// </summary>
 public static class MoneyEndpoints
@@ -28,6 +30,9 @@ public static class MoneyEndpoints
 
         bookings.MapGet("/{id:guid}/money", async (Guid id, BookingMoneyHandler handler, CancellationToken ct) =>
             (await handler.GetAsync(id, ct)).ToOk()).RequireAuthorization().WithName("GetBookingMoney");
+
+        bookings.MapPost("/{id:guid}/refund-account", async (Guid id, RefundAccountBody body, BookingMoneyHandler handler, CancellationToken ct) =>
+            (await handler.SaveRefundAccountAsync(id, body.BankName, body.AccountName, body.AccountNumber, ct)).ToOk()).RequireAuthorization(Policies.Customer).WithName("SaveRefundAccount");
 
         bookings.MapPost("/{id:guid}/report", async (Guid id, ReportBody body, BookingMoneyHandler handler, CancellationToken ct) =>
             (await handler.ReportAsync(id, body.Reason ?? string.Empty, ct)).ToOk()).RequireAuthorization(Policies.Customer).WithName("ReportProblem");

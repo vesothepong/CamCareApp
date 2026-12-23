@@ -20,7 +20,11 @@ public enum RefundState { Pending, Sent }
 
 public sealed record RefundRecord(
     Guid Id, Guid BookingId, Guid PaymentId, decimal Amount, string Currency, string? Reason, RefundState State,
-    string? Reference, DateTimeOffset CreatedAt, DateTimeOffset? SentAt);
+    string? Reference, DateTimeOffset CreatedAt, DateTimeOffset? SentAt)
+{
+    /// <summary>Where it went, masked ("ABA •••• 6789"), when the customer had given an account.</summary>
+    public string? SentTo { get; init; }
+}
 
 public sealed record DisputeRecord(
     Guid Id, Guid BookingId, Guid OpenedBy, string Reason, bool IsOpen, DisputeDecision? Decision, decimal? RefundAmount,
@@ -29,11 +33,19 @@ public sealed record DisputeRecord(
 /// <param name="AccountNumber">The full number: only staff who send payouts, and the store itself, ever see it whole.</param>
 public sealed record PayoutAccountRecord(Guid Id, PayoutAccountType Type, string BankName, string AccountName, string AccountNumber, DateTimeOffset UpdatedAt);
 
+/// <summary>Where a customer wants refunds sent.</summary>
+/// <param name="AccountNumber">The full number (or a Bakong ID): only staff who send refunds, and the store itself, ever see it whole.</param>
+public sealed record RefundAccountRecord(string BankName, string AccountName, string AccountNumber, DateTimeOffset UpdatedAt);
+
 public sealed record PayoutRecord(Guid Id, decimal Amount, string Currency, string Reference, DateTimeOffset PaidAt);
 
 public sealed record AdminRefundRow(
     Guid Id, Guid BookingId, string BookingCode, string CustomerName, string? CustomerPhone, string? CustomerEmail,
-    decimal Amount, string Currency, string? Reason, string? PaymentReference, DateTimeOffset CreatedAt);
+    decimal Amount, string Currency, string? Reason, string? PaymentReference, DateTimeOffset CreatedAt)
+{
+    /// <summary>Where to send it; null while the customer has not given an account.</summary>
+    public RefundAccountRecord? Account { get; init; }
+}
 
 public sealed record AdminDisputeRow(
     Guid Id, Guid BookingId, string BookingCode, string ServiceTitle, string CustomerName, string ProviderName,
@@ -54,7 +66,11 @@ public interface IMoneyStore
     Task<IReadOnlyList<RefundRecord>> ListRefundsAsync(Guid bookingId, CancellationToken cancellationToken);
 
     /// <summary>Marks a pending refund sent. False when it was not pending any more (sent already by someone else).</summary>
-    Task<bool> MarkRefundSentAsync(Guid refundId, string reference, Guid adminId, DateTimeOffset now, CancellationToken cancellationToken);
+    Task<bool> MarkRefundSentAsync(Guid refundId, string reference, string? sentTo, Guid adminId, DateTimeOffset now, CancellationToken cancellationToken);
+
+    Task<RefundAccountRecord?> FindRefundAccountAsync(Guid customerId, CancellationToken cancellationToken);
+
+    Task SaveRefundAccountAsync(Guid customerId, string bankName, string accountName, string accountNumber, DateTimeOffset now, CancellationToken cancellationToken);
 
     /// <summary>What has been sent back of this payment so far.</summary>
     Task<decimal> RefundedSoFarAsync(Guid paymentId, CancellationToken cancellationToken);

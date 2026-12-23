@@ -15,7 +15,10 @@ namespace CamCare.Application.Features.MoneySafety;
 /// <summary>What cancelling now would mean for the money. Shown before the customer or provider confirms.</summary>
 public sealed record CancellationView(bool Allowed, decimal Refund, decimal ProviderKeeps, string Currency, DateTimeOffset? FreeUntil, string? NotAllowedReason);
 
-public sealed record RefundView(Guid Id, decimal Amount, string Currency, RefundState State, DateTimeOffset CreatedAt, DateTimeOffset? SentAt);
+/// <param name="SentTo">Where it went, masked. Only the customer sees it.</param>
+public sealed record RefundView(Guid Id, decimal Amount, string Currency, RefundState State, DateTimeOffset CreatedAt, DateTimeOffset? SentAt, string? SentTo);
+
+public sealed record RefundAccountView(string BankName, string AccountName, string AccountNumberMasked, DateTimeOffset UpdatedAt);
 
 public sealed record DisputeView(Guid Id, string Reason, bool IsOpen, DisputeDecision? Decision, decimal? RefundAmount, string? ProviderResponse, string? AdminNote, DateTimeOffset CreatedAt, DateTimeOffset? DecidedAt);
 
@@ -25,7 +28,11 @@ public sealed record DisputeView(Guid Id, string Reason, bool IsOpen, DisputeDec
 /// <param name="CanReport">True when the customer can report a problem now.</param>
 public sealed record BookingMoneyView(
     decimal? PaidAmount, string Currency, bool HeldByCamCare, CancellationView? Cancellation, bool CanReport,
-    IReadOnlyList<RefundView> Refunds, DisputeView? Dispute);
+    IReadOnlyList<RefundView> Refunds, DisputeView? Dispute)
+{
+    /// <summary>Where a refund still to be sent will go. Null for the provider, and until the customer gives an account.</summary>
+    public RefundAccountView? RefundAccount { get; init; }
+}
 
 /// <summary>
 /// Cancelling paid bookings with a refund, and reporting a problem. CamCare's rules: the customer cancels for free until
@@ -59,6 +66,9 @@ public sealed class BookingMoneyHandler(
         var refunds = paymentId is null ? [] : await money.ListRefundsAsync(bookingId, cancellationToken);
         var dispute = await money.FindDisputeForBookingAsync(bookingId, cancellationToken);
         var byProvider = booking!.ProviderId == userId;
+        var account = !byProvider && refunds.Any(r => r.State == RefundState.Pending)
+            ? await money.FindRefundAccountAsync(booking.CustomerId, cancellationToken)
+            : null;
 
         return Result.Ok(new BookingMoneyView(
             paymentId is null ? null : booking.Total,
@@ -66,8 +76,43 @@ public sealed class BookingMoneyHandler(
             paymentId is not null && booking.Status is BookingStatus.Paid or BookingStatus.InProgress or BookingStatus.AwaitingConfirmation or BookingStatus.Disputed,
             Preview(booking, byProvider, paymentId is not null, now),
             !byProvider && dispute is null && CanReport(booking, now),
-            refunds.Select(r => new RefundView(r.Id, r.Amount, r.Currency, r.State, r.CreatedAt, r.SentAt)).ToList(),
-            dispute is null ? null : ToView(dispute, byProvider)));
+            refunds.Select(r => new RefundView(r.Id, r.Amount, r.Currency, r.State, r.CreatedAt, r.SentAt, byProvider ? null : r.SentTo)).ToList(),
+            dispute is null ? null : ToView(dispute, byProvider))
+        {
+            RefundAccount = account is null ? null : new RefundAccountView(account.BankName, account.AccountName, AccountDetails.Mask(account.AccountNumber), account.UpdatedAt),
+        });
+    }
+
+    /// <summary>The customer says where a refund they are owed should go. It is kept for their next refund too.</summary>
+    public async Task<Result<BookingMoneyView>> SaveRefundAccountAsync(Guid bookingId, string? bankName, string? accountName, string? accountNumber, CancellationToken cancellationToken)
+    {
+        var (failure, booking, userId) = await LoadAsync(bookingId, cancellationToken);
+        if (failure is not null)
+        {
+            return Guard.Fail<BookingMoneyView>(failure);
+        }
+
+        if (booking!.CustomerId != userId)
+        {
+            return Result.Fail<BookingMoneyView>(ErrorKind.Forbidden, "booking.customer_only", "Only the customer can choose where the refund goes.");
+        }
+
+        // The number is only asked for when there is something to send.
+        if (!(await money.ListRefundsAsync(bookingId, cancellationToken)).Any(r => r.State == RefundState.Pending))
+        {
+            return Result.Fail<BookingMoneyView>(ErrorKind.Conflict, "refund.nothing_to_send", "There is no refund waiting to be sent for this booking.");
+        }
+
+        var (problem, account) = AccountDetails.Check("refund", bankName, accountName, accountNumber, allowBakongId: true);
+        if (problem is not null)
+        {
+            return Guard.Fail<BookingMoneyView>(problem);
+        }
+
+        await money.SaveRefundAccountAsync(userId, account.Bank, account.Name, account.Number, clock.UtcNow, cancellationToken);
+        await audit.RecordAsync(userId, "refund_account.saved", "booking", bookingId, cancellationToken);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return await GetAsync(bookingId, cancellationToken);
     }
 
     /// <summary>Cancels any booking: before payment as before, after payment with the refund rules.</summary>
@@ -243,6 +288,59 @@ public sealed class BookingMoneyHandler(
     }
 }
 
+/// <summary>The rules for a bank or wallet account someone gives CamCare to send money to.</summary>
+public static class AccountDetails
+{
+    /// <param name="prefix">Starts the error codes: "payout" gives payout.bank, payout.name and payout.number.</param>
+    /// <param name="allowBakongId">Also accepts a Bakong ID, such as name@aclb, instead of a number.</param>
+    public static (Failure? Problem, (string Bank, string Name, string Number) Account) Check(string prefix, string? bankName, string? accountName, string? accountNumber, bool allowBakongId = false)
+    {
+        var bank = (bankName ?? string.Empty).Trim();
+        var name = (accountName ?? string.Empty).Trim();
+        var typed = (accountNumber ?? string.Empty).Trim();
+        if (bank.Length is < 2 or > 60)
+        {
+            return (new Failure(ErrorKind.Validation, prefix + ".bank", "Choose your bank or wallet (for example ABA, Wing or ACLEDA)."), default);
+        }
+
+        if (name.Length is < 2 or > 150)
+        {
+            return (new Failure(ErrorKind.Validation, prefix + ".name", "Give the name on the account, as the bank shows it."), default);
+        }
+
+        if (allowBakongId && typed.Contains('@', StringComparison.Ordinal))
+        {
+            return IsBakongId(typed)
+                ? (null, (bank, name, typed))
+                : (new Failure(ErrorKind.Validation, prefix + ".number", "That Bakong ID doesn't look right. It looks like name@aclb."), default);
+        }
+
+        var number = new string(typed.Where(c => !char.IsWhiteSpace(c) && c != '-').ToArray());
+        return number.Length is < 6 or > 30 || !number.All(char.IsLetterOrDigit)
+            ? (new Failure(ErrorKind.Validation, prefix + ".number", "Give the account or wallet number: 6 to 30 letters and digits."), default)
+            : (null, (bank, name, number));
+    }
+
+    /// <summary>Shows only the last 4 characters, like "•••• 1234"; for a Bakong ID the first 2 and the bank, like "so•••@aclb".</summary>
+    public static string Mask(string number)
+    {
+        var at = number.IndexOf('@', StringComparison.Ordinal);
+        if (at > 0)
+        {
+            return number[..Math.Min(2, at)] + "•••" + number[at..];
+        }
+
+        return number.Length <= 4 ? number : "•••• " + number[^4..];
+    }
+
+    private static bool IsBakongId(string text)
+    {
+        var parts = text.Split('@');
+        return parts.Length == 2 && text.Length <= 50 && parts[0].Length >= 2 && parts[1].Length >= 2
+            && parts.All(p => p.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '.' or '-'));
+    }
+}
+
 public sealed record PayoutAccountView(PayoutAccountType Type, string BankName, string AccountName, string AccountNumberMasked, DateTimeOffset UpdatedAt);
 
 public sealed record PayoutBalance(string Currency, decimal Earned, decimal PaidOut, decimal Available)
@@ -298,31 +396,19 @@ public sealed class ProviderPayoutHandler(ICurrentUser user, IMoneyStore money, 
             return Result.Fail<ProviderPayoutsView>(ErrorKind.Forbidden, "auth.provider_required", "Only providers can do this.");
         }
 
-        var bank = (bankName ?? string.Empty).Trim();
-        var name = (accountName ?? string.Empty).Trim();
-        var number = new string((accountNumber ?? string.Empty).Where(c => !char.IsWhiteSpace(c) && c != '-').ToArray());
-        if (bank.Length is < 2 or > 60)
+        var (problem, account) = AccountDetails.Check("payout", bankName, accountName, accountNumber);
+        if (problem is not null)
         {
-            return Result.Fail<ProviderPayoutsView>(ErrorKind.Validation, "payout.bank", "Choose your bank or wallet (for example ABA, Wing or ACLEDA).");
+            return Guard.Fail<ProviderPayoutsView>(problem);
         }
 
-        if (name.Length is < 2 or > 150)
-        {
-            return Result.Fail<ProviderPayoutsView>(ErrorKind.Validation, "payout.name", "Give the name on the account, as the bank shows it.");
-        }
-
-        if (number.Length is < 6 or > 30 || !number.All(char.IsLetterOrDigit))
-        {
-            return Result.Fail<ProviderPayoutsView>(ErrorKind.Validation, "payout.number", "Give the account or wallet number: 6 to 30 letters and digits.");
-        }
-
-        await money.SavePayoutAccountAsync(providerId, type, bank, name, number, clock.UtcNow, cancellationToken);
+        await money.SavePayoutAccountAsync(providerId, type, account.Bank, account.Name, account.Number, clock.UtcNow, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return await GetAsync(cancellationToken);
     }
 
     /// <summary>Shows only the last 4 characters, like "•••• 1234".</summary>
-    public static string Mask(string number) => number.Length <= 4 ? number : "•••• " + number[^4..];
+    public static string Mask(string number) => AccountDetails.Mask(number);
 }
 
 public static class PayoutMath
@@ -415,9 +501,12 @@ public sealed class AdminMoneyHandler(
             return Guard.NotFound<AdminMoneyView>("refund");
         }
 
+        var toCustomer = (await bookings.FindAsync(refund.BookingId, cancellationToken))?.CustomerId;
+        var account = toCustomer is { } customerId ? await money.FindRefundAccountAsync(customerId, cancellationToken) : null;
+        var sentTo = account is null ? null : $"{account.BankName} {AccountDetails.Mask(account.AccountNumber)}";
         var now = clock.UtcNow;
         await unitOfWork.CheckpointAsync(cancellationToken);
-        if (!await money.MarkRefundSentAsync(refundId, checkedReference, adminId, now, cancellationToken))
+        if (!await money.MarkRefundSentAsync(refundId, checkedReference, sentTo, adminId, now, cancellationToken))
         {
             return Result.Fail<AdminMoneyView>(ErrorKind.Conflict, "refund.already_sent", "This refund was already marked as sent.");
         }

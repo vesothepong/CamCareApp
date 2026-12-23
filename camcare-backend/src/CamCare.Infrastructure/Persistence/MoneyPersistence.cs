@@ -11,6 +11,7 @@ namespace CamCare.Infrastructure.Persistence;
 internal sealed class MoneyStore(AppDbContext db, IDataProtectionProvider protection) : IMoneyStore
 {
     private readonly IDataProtector _accounts = protection.CreateProtector("CamCare.PayoutAccounts.v1");
+    private readonly IDataProtector _refundAccounts = protection.CreateProtector("CamCare.RefundAccounts.v1");
 
     public async Task<Guid?> FindPaidPaymentIdAsync(Guid bookingId, CancellationToken cancellationToken)
     {
@@ -35,7 +36,8 @@ internal sealed class MoneyStore(AppDbContext db, IDataProtectionProvider protec
     public async Task<RefundRecord?> FindRefundAsync(Guid refundId, CancellationToken cancellationToken) =>
         (await RefundsAsync(db.Database.SqlQuery<RefundRow>($"""
             SELECT r.id AS "Id", r.booking_id AS "BookingId", r.payment_id AS "PaymentId", r.amount AS "Amount", p.currency AS "Currency",
-                   r.reason AS "Reason", r.status::text AS "Status", r.gateway_ref AS "Reference", r.created_at AS "CreatedAt", r.sent_at AS "SentAt"
+                   r.reason AS "Reason", r.status::text AS "Status", r.gateway_ref AS "Reference", r.created_at AS "CreatedAt", r.sent_at AS "SentAt",
+                   r.sent_to AS "SentTo"
             FROM refunds r JOIN payments p ON p.id = r.payment_id
             WHERE r.id = {refundId}
             """), cancellationToken)) is [var refund, ..] ? refund : null;
@@ -43,15 +45,17 @@ internal sealed class MoneyStore(AppDbContext db, IDataProtectionProvider protec
     public Task<IReadOnlyList<RefundRecord>> ListRefundsAsync(Guid bookingId, CancellationToken cancellationToken) =>
         RefundsAsync(db.Database.SqlQuery<RefundRow>($"""
             SELECT r.id AS "Id", r.booking_id AS "BookingId", r.payment_id AS "PaymentId", r.amount AS "Amount", p.currency AS "Currency",
-                   r.reason AS "Reason", r.status::text AS "Status", r.gateway_ref AS "Reference", r.created_at AS "CreatedAt", r.sent_at AS "SentAt"
+                   r.reason AS "Reason", r.status::text AS "Status", r.gateway_ref AS "Reference", r.created_at AS "CreatedAt", r.sent_at AS "SentAt",
+                   r.sent_to AS "SentTo"
             FROM refunds r JOIN payments p ON p.id = r.payment_id
             WHERE r.booking_id = {bookingId}
             ORDER BY r.created_at
             """), cancellationToken);
 
-    public async Task<bool> MarkRefundSentAsync(Guid refundId, string reference, Guid adminId, DateTimeOffset now, CancellationToken cancellationToken) =>
+    public async Task<bool> MarkRefundSentAsync(Guid refundId, string reference, string? sentTo, Guid adminId, DateTimeOffset now, CancellationToken cancellationToken) =>
         await db.Database.ExecuteSqlAsync($"""
-            UPDATE refunds SET status = 'succeeded', gateway_ref = {reference}, sent_at = {now.ToUniversalTime()}, decided_by = COALESCE(decided_by, {adminId})
+            UPDATE refunds SET status = 'succeeded', gateway_ref = {reference}, sent_to = {sentTo}::text, sent_at = {now.ToUniversalTime()},
+                   decided_by = COALESCE(decided_by, {adminId})
             WHERE id = {refundId} AND status = 'pending'
             """, cancellationToken) == 1;
 
@@ -65,16 +69,47 @@ internal sealed class MoneyStore(AppDbContext db, IDataProtectionProvider protec
         var rows = await db.Database.SqlQuery<AdminRefundRowData>($"""
             SELECT r.id AS "Id", b.id AS "BookingId", b.code AS "BookingCode", u.display_name AS "CustomerName", u.phone AS "CustomerPhone",
                    u.email AS "CustomerEmail", r.amount AS "Amount", p.currency AS "Currency", r.reason AS "Reason",
-                   p.gateway_ref AS "PaymentReference", r.created_at AS "CreatedAt"
+                   p.gateway_ref AS "PaymentReference", r.created_at AS "CreatedAt", a.bank_name AS "BankName", a.account_name AS "AccountName",
+                   a.protected_ref AS "ProtectedRef", a.updated_at AS "AccountUpdatedAt"
             FROM refunds r
             JOIN payments p ON p.id = r.payment_id
             JOIN bookings b ON b.id = r.booking_id
             JOIN users u ON u.id = b.customer_id
+            LEFT JOIN refund_accounts a ON a.customer_id = b.customer_id
             WHERE r.status = 'pending'
             ORDER BY r.created_at
             """).ToListAsync(cancellationToken);
         return rows.Select(r => new AdminRefundRow(r.Id, r.BookingId, r.BookingCode, r.CustomerName, r.CustomerPhone, r.CustomerEmail,
-            r.Amount, r.Currency.Trim(), r.Reason, r.PaymentReference, r.CreatedAt)).ToList();
+            r.Amount, r.Currency.Trim(), r.Reason, r.PaymentReference, r.CreatedAt)
+        {
+            Account = r.ProtectedRef is null
+                ? null
+                : new RefundAccountRecord(r.BankName ?? string.Empty, r.AccountName ?? string.Empty, _refundAccounts.Unprotect(r.ProtectedRef), r.AccountUpdatedAt ?? r.CreatedAt),
+        }).ToList();
+    }
+
+    public async Task<RefundAccountRecord?> FindRefundAccountAsync(Guid customerId, CancellationToken cancellationToken)
+    {
+        var rows = await db.Database.SqlQuery<RefundAccountRow>($"""
+            SELECT bank_name AS "BankName", account_name AS "AccountName", protected_ref AS "ProtectedRef", updated_at AS "UpdatedAt"
+            FROM refund_accounts WHERE customer_id = {customerId}
+            """).ToListAsync(cancellationToken);
+        return rows.Count == 0
+            ? null
+            : new RefundAccountRecord(rows[0].BankName, rows[0].AccountName, _refundAccounts.Unprotect(rows[0].ProtectedRef), rows[0].UpdatedAt);
+    }
+
+    public Task SaveRefundAccountAsync(Guid customerId, string bankName, string accountName, string accountNumber, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var protectedRef = _refundAccounts.Protect(accountNumber);
+        var at = now.ToUniversalTime();
+        return db.Database.ExecuteSqlAsync($"""
+            INSERT INTO refund_accounts (customer_id, bank_name, account_name, protected_ref, updated_at)
+            VALUES ({customerId}, {bankName}, {accountName}, {protectedRef}, {at})
+            ON CONFLICT (customer_id) DO UPDATE
+            SET bank_name = excluded.bank_name, account_name = excluded.account_name,
+                protected_ref = excluded.protected_ref, updated_at = excluded.updated_at
+            """, cancellationToken);
     }
 
     public async Task<Guid?> OpenDisputeAsync(Guid bookingId, Guid openedBy, string reason, DateTimeOffset now, CancellationToken cancellationToken)
@@ -211,7 +246,7 @@ internal sealed class MoneyStore(AppDbContext db, IDataProtectionProvider protec
     private static async Task<IReadOnlyList<RefundRecord>> RefundsAsync(IQueryable<RefundRow> query, CancellationToken cancellationToken) =>
         (await query.ToListAsync(cancellationToken))
         .Select(r => new RefundRecord(r.Id, r.BookingId, r.PaymentId, r.Amount, r.Currency.Trim(), r.Reason,
-            r.Status == "succeeded" ? RefundState.Sent : RefundState.Pending, r.Reference, r.CreatedAt, r.SentAt))
+            r.Status == "succeeded" ? RefundState.Sent : RefundState.Pending, r.Reference, r.CreatedAt, r.SentAt) { SentTo = r.SentTo })
         .ToList();
 
     private static DisputeRecord? Dispute(List<DisputeRow> rows)
@@ -255,6 +290,19 @@ internal sealed class RefundRow
     public DateTimeOffset CreatedAt { get; set; }
 
     public DateTimeOffset? SentAt { get; set; }
+
+    public string? SentTo { get; set; }
+}
+
+internal sealed class RefundAccountRow
+{
+    public string BankName { get; set; } = string.Empty;
+
+    public string AccountName { get; set; } = string.Empty;
+
+    public string ProtectedRef { get; set; } = string.Empty;
+
+    public DateTimeOffset UpdatedAt { get; set; }
 }
 
 internal sealed class AdminRefundRowData
@@ -280,6 +328,14 @@ internal sealed class AdminRefundRowData
     public string? PaymentReference { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }
+
+    public string? BankName { get; set; }
+
+    public string? AccountName { get; set; }
+
+    public string? ProtectedRef { get; set; }
+
+    public DateTimeOffset? AccountUpdatedAt { get; set; }
 }
 
 internal sealed class DisputeRow

@@ -274,11 +274,11 @@ public static class AlertTexts
                 ? ("ការងាររួចរាល់៖ សូមបញ្ជាក់", $"{c.Other} បានបញ្ចប់ {c.Service}។ សូមបញ្ជាក់ប្រសិនបើអ្នកពេញចិត្ត ឬរាយការណ៍បញ្ហា។ វានឹងបញ្ជាក់ដោយស្វ័យប្រវត្តិក្រោយ 48 ម៉ោង។")
                 : ("Job done: please confirm", $"{c.Other} finished {c.Service}. Confirm if you're happy, or report a problem. It confirms by itself after 48 hours."),
             BookingAlert.CancelledByProvider => km
-                ? ($"ការកក់ត្រូវបានលុបចោល៖ {c.Service}", $"{c.Other} បានលុបចោល។ ប្រសិនបើអ្នកបានបង់ប្រាក់ អ្នកនឹងទទួលបានប្រាក់វិញទាំងស្រុង។")
-                : ($"Booking cancelled: {c.Service}", $"{c.Other} cancelled. If you paid, you get everything back."),
+                ? ($"ការកក់ត្រូវបានលុបចោល៖ {c.Service}", $"{c.Other} បានលុបចោល។ ប្រសិនបើអ្នកបានបង់ប្រាក់ អ្នកនឹងទទួលបានប្រាក់វិញទាំងស្រុង៖ សូមបើកការកក់ ដើម្បីពិនិត្យគណនីទទួលប្រាក់។")
+                : ($"Booking cancelled: {c.Service}", $"{c.Other} cancelled. If you paid, you get everything back: open the booking to check where we send it."),
             BookingAlert.RefundSent => km
-                ? ($"បានផ្ទេរប្រាក់សងវិញ៖ {amount}", "CamCare បានផ្ទេរប្រាក់ត្រឡប់ទៅគណនីដែលអ្នកបានបង់វិញ។")
-                : ($"Refund sent: {amount}", "CamCare sent it back to the account you paid from."),
+                ? ($"បានផ្ទេរប្រាក់សងវិញ៖ {amount}", "CamCare បានផ្ទេរប្រាក់ជូនអ្នកវិញហើយ។ សូមបើកការកក់ ដើម្បីមើលព័ត៌មានលម្អិត។")
+                : ($"Refund sent: {amount}", "CamCare sent your money back. Open the booking to see the details."),
             _ => km
                 ? ($"បញ្ហាត្រូវបានសម្រេច៖ {c.Service}", "CamCare បានសម្រេចរួចហើយ។ សូមមើលព័ត៌មាននៅលើទំព័រការកក់។")
                 : ($"Problem decided: {c.Service}", "CamCare made a decision. See the booking for details."),

@@ -12,7 +12,7 @@ public sealed record LegalDocument(string Kind, string Language, string Title, D
 /// </summary>
 public static class LegalDocuments
 {
-    public static readonly DateOnly Updated = new(2026, 12, 22);
+    public static readonly DateOnly Updated = new(2026, 12, 23);
 
     public static LegalDocument? Find(string kind, string? language)
     {
@@ -32,6 +32,7 @@ public static class LegalDocuments
             • Your account: your name, email, phone number and language. Your password is stored only as a secure hash, never as text.
             • Your bookings: the service, the date, the address of the job and its place on the map if you set one, what you wrote about the problem, prices, and the messages and photos you send in the chat.
             • Payments: amounts, status and references. Card and bank details are handled by the payment service (KHQR through your bank); CamCare does not see your card number.
+            • Refunds: when we owe you one, the bank or wallet account you tell us to send it to (stored encrypted, kept for your next refund).
             • Providers only: business details, the ID and certificate or reference you send to be verified, your photos, the base you work from (kept to about 100 metres) and how far you travel, and the bank or wallet account we pay you to (stored encrypted).
             • Reviews and reports you write.
             • Security records: when you sign in and from which network, kept to protect your account.
@@ -53,14 +54,14 @@ public static class LegalDocuments
             • Services that run CamCare for us: hosting, photo storage, email and Telegram for alerts. Alerts never contain your address, your phone number or your chat messages.
             """),
         new("Photos", "When you send a photo in the chat, or a provider adds a photo to their page, CamCare removes the hidden location data from it before it is stored."),
-        new("How long we keep it", "We keep your information while your account is open. When you delete your account, we remove your name, email, phone number, password, saved addresses, alerts, Telegram link and, for providers, photos, documents, work area and payout account. The address and its place on the map are removed from your past bookings too. We keep the bookings, payments and reviews themselves, without your name, because the law and the other person need them; they show \"Deleted user\" or \"Former customer\"."),
+        new("How long we keep it", "We keep your information while your account is open. When you delete your account, we remove your name, email, phone number, password, saved addresses, refund account, alerts, Telegram link and, for providers, photos, documents, work area and payout account. The address and its place on the map are removed from your past bookings too. We keep the bookings, payments and reviews themselves, without your name, because the law and the other person need them; they show \"Deleted user\" or \"Former customer\"."),
         new("Your choices", """
             • Change your name, phone number and language in your profile.
             • Turn Telegram alerts on or off at any time.
             • Delete your account in the app (Profile) or on the website (Settings).
             • Ask our support for a copy of the information we hold about you.
             """),
-        new("Security", "Passwords are hashed, sessions expire and can be ended, staff accounts need a second sign-in step, and payout account numbers are encrypted. No system is perfect: if you think someone else used your account, change your password and tell us."),
+        new("Security", "Passwords are hashed, sessions expire and can be ended, staff accounts need a second sign-in step, and payout and refund account numbers are encrypted. No system is perfect: if you think someone else used your account, change your password and tell us."),
         new("Children", "CamCare is for people aged 18 and over."),
         new("Changes", "If we change this policy in a way that matters, we will tell you in the app before it applies. The date at the top shows the latest version."),
         new("Contact", "Questions about your information go to CamCare support. You find the Telegram account and email under Help."),
@@ -73,6 +74,7 @@ public static class LegalDocuments
             • គណនីរបស់អ្នក៖ ឈ្មោះ អ៊ីមែល លេខទូរស័ព្ទ និងភាសា។ ពាក្យសម្ងាត់ត្រូវបានរក្សាទុកតែជាទម្រង់ hash ដែលមានសុវត្ថិភាព មិនមែនជាអក្សរទេ។
             • ការកក់របស់អ្នក៖ សេវា កាលបរិច្ឆេទ អាសយដ្ឋានការងារ និងទីតាំងលើផែនទីបើអ្នកបានកំណត់ អ្វីដែលអ្នកសរសេរអំពីបញ្ហា តម្លៃ និងសារ និងរូបថតដែលអ្នកផ្ញើក្នុងការជជែក។
             • ការបង់ប្រាក់៖ ចំនួនទឹកប្រាក់ ស្ថានភាព និងលេខយោង។ ព័ត៌មានកាត ឬធនាគារ ត្រូវបានគ្រប់គ្រងដោយសេវាបង់ប្រាក់ (KHQR តាមធនាគាររបស់អ្នក)។ CamCare មិនឃើញលេខកាតរបស់អ្នកទេ។
+            • ប្រាក់សងវិញ៖ នៅពេលយើងត្រូវសងប្រាក់អ្នក គណនីធនាគារ ឬកាបូបដែលអ្នកប្រាប់យើងឲ្យផ្ញើទៅ (រក្សាទុកជាកូដសម្ងាត់ សម្រាប់ប្រាក់សងវិញលើកក្រោយផងដែរ)។
             • សម្រាប់អ្នកផ្តល់សេវា៖ ព័ត៌មានអាជីវកម្ម អត្តសញ្ញាណប័ណ្ណ និងវិញ្ញាបនបត្រ ឬការបញ្ជាក់ដែលអ្នកផ្ញើដើម្បីផ្ទៀងផ្ទាត់ រូបថតរបស់អ្នក ទីតាំងមូលដ្ឋានដែលអ្នកធ្វើការ (ប្រហែល ១០០ ម៉ែត្រ) និងចម្ងាយដែលអ្នកធ្វើដំណើរ និងគណនីធនាគារ ឬកាបូបដែលយើងបង់ប្រាក់ឲ្យអ្នក (រក្សាទុកជាកូដសម្ងាត់)។
             • ការវាយតម្លៃ និងរបាយការណ៍ដែលអ្នកសរសេរ។
             • កំណត់ត្រាសុវត្ថិភាព៖ ពេលដែលអ្នកចូល និងពីបណ្តាញណា ដើម្បីការពារគណនីរបស់អ្នក។
@@ -126,7 +128,7 @@ public static class LegalDocuments
             • After paying, you can cancel for free until 3 hours before the job starts.
             • Later than that, the provider keeps 20% for keeping the time for you, and the rest is refunded.
             • If the provider cancels or does not come, you get all your money back.
-            Refunds go back by bank transfer, with the reference shown in the app.
+            Refunds are sent by bank transfer to the account you give us in the booking.
             """),
         new("When something goes wrong", "Use \"Report a problem\" on the booking. Your payment stays held while we look. The provider can give their side, and a CamCare admin decides: a full refund, part of it, or payment to the provider. For behaviour, such as rudeness or a safety worry, use \"Report\"; if you are in danger, call 117 first."),
         new("For providers", """
@@ -161,7 +163,7 @@ public static class LegalDocuments
             • បន្ទាប់ពីបង់ប្រាក់ អ្នកអាចលុបចោលដោយឥតគិតថ្លៃ រហូតដល់ 3 ម៉ោងមុនការងារចាប់ផ្តើម។
             • ក្រោយពេលនោះ អ្នកផ្តល់សេវារក្សា 20% សម្រាប់ការទុកពេលវេលាឲ្យអ្នក ហើយប្រាក់ដែលនៅសល់ត្រូវបានសងវិញ។
             • ប្រសិនបើអ្នកផ្តល់សេវាលុបចោល ឬមិនមក អ្នកទទួលបានប្រាក់ទាំងអស់មកវិញ។
-            ប្រាក់សងវិញត្រូវបានផ្ញើតាមការផ្ទេរប្រាក់ធនាគារ ជាមួយលេខយោងដែលបង្ហាញក្នុងកម្មវិធី។
+            ប្រាក់សងវិញត្រូវបានផ្ញើតាមការផ្ទេរប្រាក់ធនាគារ ទៅគណនីដែលអ្នកផ្តល់ឲ្យយើងក្នុងការកក់។
             """),
         new("នៅពេលមានបញ្ហា", "ប្រើ \"រាយការណ៍បញ្ហា\" នៅលើការកក់។ ការបង់ប្រាក់របស់អ្នកនៅតែត្រូវបានរក្សាទុក ខណៈយើងពិនិត្យ។ អ្នកផ្តល់សេវាអាចផ្តល់ការពន្យល់របស់ពួកគេ ហើយអ្នកគ្រប់គ្រង CamCare សម្រេច៖ សងប្រាក់ទាំងអស់ សងមួយផ្នែក ឬបង់ឲ្យអ្នកផ្តល់សេវា។ សម្រាប់អាកប្បកិរិយា ដូចជាការនិយាយមិនគួរសម ឬការព្រួយបារម្ភពីសុវត្ថិភាព សូមប្រើ \"រាយការណ៍\"។ ប្រសិនបើអ្នកមានគ្រោះថ្នាក់ សូមហៅលេខ 117 ជាមុនសិន។"),
         new("សម្រាប់អ្នកផ្តល់សេវា", """

@@ -128,6 +128,20 @@ q = admin_queue()
 r1 = next((r for r in q["refunds"] if r["bookingId"] == b1), None)
 check("the admin's queue lists the $40 refund with the customer's name and the payment reference",
       r1 and r1["amount"] == 40 and r1["customerName"] == "Money Customer" and r1["paymentReference"])
+
+def refund_account(bid, number="000 123 456", token=cust, bank="ABA"):
+    return call("POST", f"/api/v1/bookings/{bid}/refund-account", {"bankName": bank, "accountName": "Money Customer", "accountNumber": number}, token)
+
+check("no account given yet: the customer and the admin both see that it is missing", m["refundAccount"] is None and r1["account"] is None)
+s, e = refund_account(b1, "12")
+check("an account number that is too short is refused (422 refund.number)", s == 422 and e.get("code") == "refund.number")
+check("the provider can't choose where the refund goes (403)", refund_account(b1, token=prov)[0] == 403)
+check("nor can a stranger (404)", refund_account(b1, token=f"test.{uuid.uuid4()}.customer.otp")[0] == 404)
+s, m = refund_account(b1)
+check("the customer says where to send it; only the last 4 digits come back", s == 200 and m["refundAccount"]["accountNumberMasked"] == "•••• 3456" and "000123456" not in json.dumps(m))
+check("the provider doesn't see the customer's account", money(b1, prov)[1]["refundAccount"] is None and "3456" not in json.dumps(money(b1, prov)[1]))
+r1 = next(r for r in admin_queue()["refunds"] if r["bookingId"] == b1)
+check("the admin sees the full account to send to", r1["account"]["accountNumber"] == "000123456" and r1["account"]["bankName"] == "ABA" and r1["account"]["accountName"] == "Money Customer")
 s, e = call("POST", f"/api/v1/admin/refunds/{r1['id']}/sent", {"reference": " "}, admin)
 check("marking it sent needs the transfer reference (422 refund.reference)", s == 422 and e.get("code") == "refund.reference")
 s, q = call("POST", f"/api/v1/admin/refunds/{r1['id']}/sent", {"reference": "ABA 1234567"}, admin)
@@ -138,7 +152,10 @@ s, b = call("GET", f"/api/v1/bookings/{b1}", token=cust)
 s2, pay = call("GET", f"/api/v1/payments/{p1}", token=cust)
 check("the booking is now refunded and the payment marked refunded", b["status"] == "refunded" and pay["status"] == "refunded")
 m = money(b1)[1]
-check("the customer sees the refund as sent", m["refunds"][0]["state"] == "sent" and m["refunds"][0]["sentAt"])
+check("the customer sees the refund as sent, and to which account", m["refunds"][0]["state"] == "sent" and m["refunds"][0]["sentAt"] and m["refunds"][0]["sentTo"] == "ABA •••• 3456")
+check("the provider sees it was sent, not to where", money(b1, prov)[1]["refunds"][0]["sentTo"] is None)
+s, e = refund_account(b1)
+check("with nothing left to send, no account is asked for (409 refund.nothing_to_send)", s == 409 and e.get("code") == "refund.nothing_to_send")
 
 # ---------- 3. Late cancellation: the provider keeps 20% ----------
 b2, p2, start2 = book_paid()
@@ -149,6 +166,9 @@ call("POST", f"/api/v1/bookings/{b2}/cancel", {"reason": "Something came up"}, c
 e = earning(b2)
 check("the provider's earnings: $8 earned for the late cancellation (no commission on it)", e and e["state"] == "earned" and e["earnings"] == 8)
 r2 = next(r for r in admin_queue()["refunds"] if r["bookingId"] == b2)
+check("the next refund already has the saved account", r2["account"]["accountNumber"] == "000123456" and money(b2)[1]["refundAccount"]["bankName"] == "ABA")
+s, m = refund_account(b2, "money.customer@aclb", bank="Bakong")
+check("the customer changes it to a Bakong ID", s == 200 and m["refundAccount"]["accountNumberMasked"] == "mo•••@aclb")
 call("POST", f"/api/v1/admin/refunds/{r2['id']}/sent", {"reference": "Bakong 998877"}, admin)
 pay = call("GET", f"/api/v1/payments/{p2}", token=cust)[1]
 check("after sending $32 of $40 back, the payment is partially refunded", pay["status"] == "partially_refunded")

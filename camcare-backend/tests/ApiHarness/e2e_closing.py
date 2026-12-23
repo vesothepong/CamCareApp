@@ -133,7 +133,7 @@ check("support: anyone can see the Help contacts, with a t.me link", s == 200 an
 s, doc = call("GET", "/api/v1/legal/privacy?lang=km")
 check("legal: the privacy policy in Khmer, without signing in", s == 200 and doc["language"] == "km" and doc["title"] == "គោលការណ៍ឯកជនភាព" and len(doc["sections"]) >= 10)
 s, doc = call("GET", "/api/v1/legal/terms")
-check("legal: the terms in English by default, dated", s == 200 and doc["language"] == "en" and doc["updated"] == "2026-12-22")
+check("legal: the terms in English by default, dated", s == 200 and doc["language"] == "en" and doc["updated"] == "2026-12-23")
 s, _ = call("GET", "/api/v1/legal/cookies")
 check("legal: an unknown page is 404", s == 404)
 
