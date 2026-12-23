@@ -63,10 +63,16 @@ struct PlaceDescription: Equatable, Sendable {
     let street: String?
     let district: String?
 
-    /// Asks Apple Maps. Nil when there is no answer: the pin still works without it.
+    /// Asks Apple Maps, for 6 seconds at most. Nil when there is no answer: the pin still works without it.
     static func of(_ point: MapPoint) async -> PlaceDescription? {
         let location = CLLocation(latitude: point.latitude, longitude: point.longitude)
-        guard let place = try? await CLGeocoder().reverseGeocodeLocation(location, preferredLocale: Locale(identifier: "en_US")).first else { return nil }
+        let geocoder = CLGeocoder()
+        let limit = Task {
+            try? await Task.sleep(for: .seconds(6))
+            if !Task.isCancelled { geocoder.cancelGeocode() }
+        }
+        defer { limit.cancel() }
+        guard let place = try? await geocoder.reverseGeocodeLocation(location, preferredLocale: Locale(identifier: "en_US")).first else { return nil }
         let street = [place.subThoroughfare, place.thoroughfare].compactMap { $0 }.joined(separator: " ")
         return PlaceDescription(
             street: street.isEmpty ? nil : street,

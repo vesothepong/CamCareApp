@@ -56,7 +56,11 @@ struct LocationPickerView: View {
     private var map: some View {
         Map(position: $camera) { UserAnnotation() }
             .mapControls { MapCompass() }
-            .onMapCameraChange(frequency: .onEnd) { context in centre = MapPoint(context.region.center) }
+            .onMapCameraChange(frequency: .onEnd) { context in
+                // The map can report a tiny move by itself, for example when it is laid out again. That is not a new place.
+                let point = MapPoint(context.region.center)
+                if point.metres(to: centre) > 2 { centre = point }
+            }
             .overlay {
                 // The tip of the pin is the exact middle of the map.
                 Image(systemName: "mappin")
@@ -84,30 +88,38 @@ struct LocationPickerView: View {
                 .padding(16)
                 .accessibilityLabel(Text("Go to my location"))
             }
+            .overlay(alignment: .top) { warningBanner }
+    }
+
+    /// Lies over the map. Inside the panel it made the map smaller, which moved the map and started the search again.
+    @ViewBuilder private var warningBanner: some View {
+        if let warning {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(warning)
+                    .font(Fonts.app(13, .medium, relativeTo: .subheadline))
+                    .foregroundStyle(Palette.warning)
+                if problem == .denied, let settings = URL(string: UIApplication.openSettingsURLString) {
+                    Button("Open Settings") { openURL(settings) }
+                        .font(Fonts.app(14, .medium, relativeTo: .subheadline))
+                        .foregroundStyle(Palette.primaryDark)
+                        .frame(minHeight: 44)
+                }
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Palette.warningTint, in: .rect(cornerRadius: Metrics.fieldRadius))
+            .shadow(color: .black.opacity(0.15), radius: 6, y: 2)
+            .padding(12)
+        }
     }
 
     private var panel: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(headline).font(Fonts.headline).foregroundStyle(Palette.ink)
+                Text(headline).font(Fonts.headline).foregroundStyle(Palette.ink).lineLimit(1)
                 Text("Move the map until the pin is on your home.").font(Fonts.caption).foregroundStyle(Palette.muted)
             }
             .accessibilityElement(children: .combine)
-
-            if let warning {
-                Text(warning)
-                    .font(Fonts.app(13, .medium, relativeTo: .subheadline))
-                    .foregroundStyle(Palette.warning)
-                    .padding(12)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Palette.warningTint, in: .rect(cornerRadius: Metrics.fieldRadius))
-            }
-            if problem == .denied, let settings = URL(string: UIApplication.openSettingsURLString) {
-                Button("Open Settings") { openURL(settings) }
-                    .font(Fonts.app(14, .medium, relativeTo: .subheadline))
-                    .foregroundStyle(Palette.primaryDark)
-                    .frame(minHeight: 44)
-            }
 
             Button("Use this place") {
                 onPick(centre, place)
@@ -160,10 +172,17 @@ struct LocationPickerView: View {
         lookingUp = true
         try? await Task.sleep(for: .milliseconds(400))
         guard !Task.isCancelled else { return }
+        // The distance first: it needs only the pin, so the warning doesn't wait for the address.
+        if let provider {
+            let answer = await ProviderReach.check(provider.id, pin: centre, district: "")
+            guard !Task.isCancelled else { return }
+            reach = answer
+        }
         let found = await PlaceDescription.of(centre)
         guard !Task.isCancelled else { return }
-        if let provider {
-            let answer = await ProviderReach.check(provider.id, pin: centre, district: found?.district ?? "")
+        // Without a distance, the provider works by district, and that is known only now.
+        if let provider, reach?.radiusKm == nil, let district = found?.district {
+            let answer = await ProviderReach.check(provider.id, pin: centre, district: district)
             guard !Task.isCancelled else { return }
             reach = answer
         }
