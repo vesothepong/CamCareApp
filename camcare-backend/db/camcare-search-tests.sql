@@ -68,6 +68,7 @@ SELECT pg_temp.t('S21 near Toul Kork: closest first, a provider with districts o
 SELECT pg_temp.t('S22 Chamkar Doung is outside Alpha''s 5 km and inside Bravo''s 10 km; Charlie does not list Dangkao', (SELECT array_agg(business_name) = ARRAY['Bravo Cool'] FROM search_providers(NULL, 'Dangkao', NULL, NULL, 'distance', 20, 0, 11.495, 104.880)));
 SELECT pg_temp.t('S23 anywhere returns all three, with serves telling them apart', (SELECT count(*) = 3 AND count(*) FILTER (WHERE serves) = 1 FROM search_providers(NULL, 'Dangkao', NULL, NULL, 'distance', 20, 0, 11.495, 104.880, true)));
 SELECT pg_temp.t('S24 a radius of 21 km is refused', (SELECT count(*) = 1 FROM pg_constraint WHERE conrelid = 'provider_work_areas'::regclass AND pg_get_constraintdef(oid) LIKE '%radius_km%20%'));
+SELECT pg_temp.t('S25 without a place there is no distance, and nobody is left out', (SELECT count(*) = 3 AND count(distance) = 0 AND bool_and(serves) FROM search_providers(NULL, NULL, NULL, NULL, 'rating', 20, 0)));
 UPDATE categories SET is_active = false WHERE name_en = 'Home cleaning';
 SELECT pg_temp.t('S15 a retired category hides its services', (SELECT count(*) = 0 FROM search_providers(NULL, NULL, NULL, NULL, 'rating', 20, 0) WHERE business_name = 'Charlie Clean'));
 UPDATE provider_profiles SET status = 'suspended' WHERE user_id = 'a0000000-0000-0000-0000-00000000000a';

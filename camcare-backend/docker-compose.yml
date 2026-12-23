@@ -22,6 +22,7 @@ services:
       - ./db/migrations/011_accounts.sql:/docker-entrypoint-initdb.d/011-accounts.sql:ro
       - ./db/migrations/012_one_chat_and_map_pin.sql:/docker-entrypoint-initdb.d/012-one-chat-and-map-pin.sql:ro
       - ./db/migrations/013_work_area.sql:/docker-entrypoint-initdb.d/013-work-area.sql:ro
+      - ./db/migrations/014_distance_without_place.sql:/docker-entrypoint-initdb.d/014-distance-without-place.sql:ro
       - dbdata:/var/lib/postgresql/data
     ports:
       # Only this computer can reach the database (not other devices on the same Wi-Fi).
