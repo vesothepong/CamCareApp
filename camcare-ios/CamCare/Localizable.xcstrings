@@ -5076,16 +5076,6 @@
         }
       }
     },
-    "Provider: %@" : {
-      "localizations" : {
-        "km" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "អ្នកផ្តល់សេវា៖ %@"
-          }
-        }
-      }
-    },
     "So we know the provider travels there." : {
       "localizations" : {
         "km" : {
@@ -5102,6 +5092,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "មើលអ្នកផ្តល់សេវានៅជិតអ្នក"
+          }
+        }
+      }
+    },
+    "From the pin. To change it, move the pin on the map." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "យកតាមសញ្ញាលើផែនទី។ ដើម្បីប្តូរ សូមរំកិលសញ្ញានៅលើផែនទី។"
           }
         }
       }

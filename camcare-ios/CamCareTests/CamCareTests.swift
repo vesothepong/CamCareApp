@@ -210,6 +210,20 @@ struct LocationTests {
         #expect(PhnomPenh.district(in: ["Phnom Penh", nil]) == nil)
     }
 
+    @Test @MainActor func theDistrictFollowsThePin() {
+        let service = ServiceInfo(id: UUID(), providerId: UUID(), categoryId: UUID(), title: "AC cleaning", description: nil,
+                                  bookingType: .fixedPrice, basePrice: 15, currency: "USD", durationMinutes: 60)
+        let model = BookingFormModel(service: service)
+        let home = MapPoint(latitude: 11.578, longitude: 104.9)
+        model.fill(from: JobPlace(address: "House 13", district: "Sen Sok", pin: home)) // chosen by hand, but the pin is in Toul Kork
+        model.mapSays(district: "Toul Kork", at: home)
+        #expect(model.district == "Toul Kork" && model.mapDistrict == "Toul Kork")
+        model.mapSays(district: "Sen Sok", at: MapPoint(latitude: 11.585, longitude: 104.87)) // a late answer for another pin
+        #expect(model.district == "Toul Kork")
+        model.mapSays(district: nil, at: home) // the map doesn't know: the customer can choose
+        #expect(model.mapDistrict == nil && model.district == "Toul Kork")
+    }
+
     @Test func jobAddressIsKeptAndAShortMoveKeepsWhatWasWritten() throws {
         let defaults = try #require(UserDefaults(suiteName: "job-place-tests"))
         defaults.removePersistentDomain(forName: "job-place-tests")

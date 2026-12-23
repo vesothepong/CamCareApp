@@ -87,6 +87,12 @@ struct ProviderReach: Codable, Hashable, Sendable {
     let distanceKm: Int?
     let radiusKm: Int?
 
+    /// Why this address can be booked: "About 5 km away · Travels up to 8 km". Nil when the distance didn't decide.
+    var reason: String? {
+        guard serves, let away = Format.distance(distanceKm), let radiusKm else { return nil }
+        return "\(away) · \(String(localized: "Travels up to \(radiusKm) km"))"
+    }
+
     /// Nil when there is no answer: the server checks again when the booking is sent.
     static func check(_ providerId: UUID, pin: MapPoint, district: String) async -> ProviderReach? {
         try? await APIClient.shared.get("api/v1/providers/\(providerId.uuidString)/reach", query: [

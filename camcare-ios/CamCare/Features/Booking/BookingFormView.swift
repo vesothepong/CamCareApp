@@ -56,6 +56,11 @@ struct BookingFormView: View {
                 daySection
                 timeSection
                 addressSection
+                if let reason = reach?.reason {
+                    Label(reason, systemImage: "car.fill")
+                        .font(Fonts.caption)
+                        .foregroundStyle(Palette.muted)
+                }
                 if let reach, !reach.serves {
                     OutsideAreaCard(providerName: providerName, categoryId: service.categoryId)
                 }
@@ -108,6 +113,12 @@ struct BookingFormView: View {
             if model.address.isEmpty || model.district.isEmpty || model.pin == nil { editingAddress = true }
             await model.loadDays()
             await model.loadSlots()
+        }
+        .task(id: model.pin) {
+            // The district always comes from the pin, so the two can't name different places.
+            guard let pin = model.pin else { return }
+            let found = await PlaceDescription.of(pin)
+            if !Task.isCancelled { model.mapSays(district: found?.district, at: pin) }
         }
         .task(id: ReachQuestion(pin: model.pin, district: model.district)) {
             reach = nil
@@ -237,25 +248,30 @@ struct BookingFormView: View {
                 }
                 VStack(alignment: .leading, spacing: 6) {
                     Text("District").font(Fonts.label).foregroundStyle(Palette.ink)
-                    Menu {
-                        Picker("District", selection: $model.district) {
-                            ForEach(districts, id: \.self) { Text($0).tag($0) }
+                    if let district = model.mapDistrict {
+                        Text(district).font(Fonts.body).foregroundStyle(Palette.ink)
+                        Text("From the pin. To change it, move the pin on the map.").font(Fonts.caption).foregroundStyle(Palette.muted)
+                    } else {
+                        Menu {
+                            Picker("District", selection: $model.district) {
+                                ForEach(districts, id: \.self) { Text($0).tag($0) }
+                            }
+                        } label: {
+                            HStack {
+                                Text(model.district.isEmpty ? String(localized: "Choose a district") : model.district)
+                                    .font(Fonts.body)
+                                    .foregroundStyle(model.district.isEmpty ? Palette.muted : Palette.ink)
+                                Spacer()
+                                Image(systemName: "chevron.up.chevron.down").foregroundStyle(Palette.muted)
+                            }
+                            .padding(.horizontal, 14)
+                            .frame(minHeight: Metrics.controlHeight)
+                            .background(Palette.surface, in: .rect(cornerRadius: Metrics.fieldRadius))
+                            .overlay(RoundedRectangle(cornerRadius: Metrics.fieldRadius).stroke(Palette.border, lineWidth: 1.5))
                         }
-                    } label: {
-                        HStack {
-                            Text(model.district.isEmpty ? String(localized: "Choose a district") : model.district)
-                                .font(Fonts.body)
-                                .foregroundStyle(model.district.isEmpty ? Palette.muted : Palette.ink)
-                            Spacer()
-                            Image(systemName: "chevron.up.chevron.down").foregroundStyle(Palette.muted)
+                        if byDistrict {
+                            Text("\(providerName) works in these districts.").font(Fonts.caption).foregroundStyle(Palette.muted)
                         }
-                        .padding(.horizontal, 14)
-                        .frame(minHeight: Metrics.controlHeight)
-                        .background(Palette.surface, in: .rect(cornerRadius: Metrics.fieldRadius))
-                        .overlay(RoundedRectangle(cornerRadius: Metrics.fieldRadius).stroke(Palette.border, lineWidth: 1.5))
-                    }
-                    if byDistrict {
-                        Text("\(providerName) works in these districts.").font(Fonts.caption).foregroundStyle(Palette.muted)
                     }
                 }
             }
@@ -277,9 +293,6 @@ struct BookingFormView: View {
                     Button("Change on the map") { focusedField = nil; choosingPlace = true }
                         .foregroundStyle(Palette.primaryDark)
                     Spacer()
-                    if let away = Format.distance(reach?.distanceKm), reach?.serves == true {
-                        Text("Provider: \(away)").foregroundStyle(Palette.muted)
-                    }
                 }
                 .font(Fonts.app(14, .medium, relativeTo: .subheadline))
                 .buttonStyle(.plain)
@@ -527,6 +540,8 @@ final class BookingFormModel {
     var district = ""
     /// The exact place, set on the map. A booking needs it, to know that the provider travels there.
     var pin: MapPoint?
+    /// The district the map gives for the pin. Nil when the map doesn't know it: only then the customer chooses one.
+    private(set) var mapDistrict: String?
     var problem = ""
     private(set) var sending = false
     private(set) var error: String?
@@ -546,9 +561,17 @@ final class BookingFormModel {
     }
 
     func fill(from place: JobPlace) {
+        if place.pin != pin { mapDistrict = nil }
         address = place.address
         district = place.district
         pin = place.pin
+    }
+
+    /// The map's answer for a pin. It replaces a district chosen by hand; an answer for an earlier pin is ignored.
+    func mapSays(district found: String?, at point: MapPoint) {
+        guard point == pin else { return }
+        mapDistrict = found
+        if let found { district = found }
     }
 
     func dayState(_ day: Date) -> DayState {
