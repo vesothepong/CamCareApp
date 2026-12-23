@@ -164,6 +164,41 @@ INSERT INTO user_roles (user_id, role) VALUES ('de300000-0000-4000-8000-00030000
 INSERT INTO addresses (id, customer_id, label, line, district) VALUES ('de300000-0000-4000-8000-000400000003', 'de300000-0000-4000-8000-000300000003', 'Apartment', 'Street 516, building B, room 405', 'Toul Kork') ON CONFLICT (id) DO NOTHING;
 UPDATE customer_profiles SET default_address_id = 'de300000-0000-4000-8000-000400000003' WHERE user_id = 'de300000-0000-4000-8000-000300000003' AND default_address_id IS NULL;
 
+-- Provider: Sen Sok Plumbing
+INSERT INTO users (id, email, phone, password_hash, display_name, language, phone_verified_at) VALUES ('de300000-0000-4000-8000-000100000007', 'sensok.plumbing@camcare.test', '+85510000207', 'pbkdf2-sha512$210000$auctJFm1/6j+EJmNesWStA==$mhOO+2ESw0vgAEtI3oer3lBoisA4x5O4ev7GdSfbUd8=', 'Sen Sok Plumbing', 'km', now()) ON CONFLICT (id) DO NOTHING;
+INSERT INTO user_roles (user_id, role) VALUES ('de300000-0000-4000-8000-000100000007', 'provider') ON CONFLICT DO NOTHING;
+INSERT INTO provider_profiles (user_id, business_name, provider_type, bio, status, verified_at, avg_response_minutes) VALUES ('de300000-0000-4000-8000-000100000007', 'Sen Sok Plumbing', 'individual', 'Plumber in Sen Sok. Leaking taps, pipes and blocked drains, close to home.', 'verified', now(), 15) ON CONFLICT (user_id) DO NOTHING;
+INSERT INTO provider_categories (provider_id, category_id, status) VALUES ('de300000-0000-4000-8000-000100000007', (SELECT id FROM categories WHERE name_en = 'Plumbing'), 'approved') ON CONFLICT DO NOTHING;
+INSERT INTO provider_verifications (id, provider_id, status, decided_by, decision_note, decided_at) SELECT 'de300000-0000-4000-8000-000900000007', 'de300000-0000-4000-8000-000100000007', 'approved', r.user_id, 'Demo provider', now() FROM user_roles r WHERE r.role = 'admin' LIMIT 1 ON CONFLICT (id) DO NOTHING;
+DELETE FROM working_hours WHERE provider_id = 'de300000-0000-4000-8000-000100000007';
+INSERT INTO working_hours (provider_id, weekday, start_time, end_time) VALUES ('de300000-0000-4000-8000-000100000007', 1, '08:00', '17:00');
+INSERT INTO working_hours (provider_id, weekday, start_time, end_time) VALUES ('de300000-0000-4000-8000-000100000007', 2, '08:00', '17:00');
+INSERT INTO working_hours (provider_id, weekday, start_time, end_time) VALUES ('de300000-0000-4000-8000-000100000007', 3, '08:00', '17:00');
+INSERT INTO working_hours (provider_id, weekday, start_time, end_time) VALUES ('de300000-0000-4000-8000-000100000007', 4, '08:00', '17:00');
+INSERT INTO working_hours (provider_id, weekday, start_time, end_time) VALUES ('de300000-0000-4000-8000-000100000007', 5, '08:00', '17:00');
+INSERT INTO working_hours (provider_id, weekday, start_time, end_time) VALUES ('de300000-0000-4000-8000-000100000007', 6, '08:00', '17:00');
+INSERT INTO services (id, provider_id, category_id, title_en, title_km, description, booking_type, price_model, base_price, currency, duration_minutes) VALUES ('de300000-0000-4000-8000-000200000701', 'de300000-0000-4000-8000-000100000007', (SELECT id FROM categories WHERE name_en = 'Plumbing'), 'Fix a leaking tap or pipe', 'ជួសជុលក្បាលរ៉ូប៊ីណេ ឬទុយោលេចទឹក', 'Small parts included. Larger pipe work priced on site.', 'fixed_price', 'fixed', 9, 'USD', 60) ON CONFLICT (id) DO NOTHING;
+INSERT INTO services (id, provider_id, category_id, title_en, title_km, description, booking_type, price_model, base_price, currency, duration_minutes) VALUES ('de300000-0000-4000-8000-000200000702', 'de300000-0000-4000-8000-000100000007', (SELECT id FROM categories WHERE name_en = 'Plumbing'), 'Unblock a sink or drain', 'ដោះស្ទះលូទឹក', 'Kitchen sink, bathroom floor drain or basin.', 'fixed_price', 'fixed', 14, 'USD', 60) ON CONFLICT (id) DO NOTHING;
+INSERT INTO service_areas (provider_id, district) VALUES ('de300000-0000-4000-8000-000100000007', 'Sen Sok') ON CONFLICT DO NOTHING;
+
+-- Provider: Dangkao Water Works
+INSERT INTO users (id, email, phone, password_hash, display_name, language, phone_verified_at) VALUES ('de300000-0000-4000-8000-000100000008', 'dangkao.water@camcare.test', '+85510000208', 'pbkdf2-sha512$210000$auctJFm1/6j+EJmNesWStA==$mhOO+2ESw0vgAEtI3oer3lBoisA4x5O4ev7GdSfbUd8=', 'Dangkao Water Works', 'km', now()) ON CONFLICT (id) DO NOTHING;
+INSERT INTO user_roles (user_id, role) VALUES ('de300000-0000-4000-8000-000100000008', 'provider') ON CONFLICT DO NOTHING;
+INSERT INTO provider_profiles (user_id, business_name, provider_type, bio, status, verified_at, avg_response_minutes) VALUES ('de300000-0000-4000-8000-000100000008', 'Dangkao Water Works', 'individual', 'Plumber for houses and boreys in the south of the city.', 'verified', now(), 30) ON CONFLICT (user_id) DO NOTHING;
+INSERT INTO provider_categories (provider_id, category_id, status) VALUES ('de300000-0000-4000-8000-000100000008', (SELECT id FROM categories WHERE name_en = 'Plumbing'), 'approved') ON CONFLICT DO NOTHING;
+INSERT INTO provider_verifications (id, provider_id, status, decided_by, decision_note, decided_at) SELECT 'de300000-0000-4000-8000-000900000008', 'de300000-0000-4000-8000-000100000008', 'approved', r.user_id, 'Demo provider', now() FROM user_roles r WHERE r.role = 'admin' LIMIT 1 ON CONFLICT (id) DO NOTHING;
+DELETE FROM working_hours WHERE provider_id = 'de300000-0000-4000-8000-000100000008';
+INSERT INTO working_hours (provider_id, weekday, start_time, end_time) VALUES ('de300000-0000-4000-8000-000100000008', 1, '08:00', '17:00');
+INSERT INTO working_hours (provider_id, weekday, start_time, end_time) VALUES ('de300000-0000-4000-8000-000100000008', 2, '08:00', '17:00');
+INSERT INTO working_hours (provider_id, weekday, start_time, end_time) VALUES ('de300000-0000-4000-8000-000100000008', 3, '08:00', '17:00');
+INSERT INTO working_hours (provider_id, weekday, start_time, end_time) VALUES ('de300000-0000-4000-8000-000100000008', 4, '08:00', '17:00');
+INSERT INTO working_hours (provider_id, weekday, start_time, end_time) VALUES ('de300000-0000-4000-8000-000100000008', 5, '08:00', '17:00');
+INSERT INTO working_hours (provider_id, weekday, start_time, end_time) VALUES ('de300000-0000-4000-8000-000100000008', 6, '08:00', '17:00');
+INSERT INTO services (id, provider_id, category_id, title_en, title_km, description, booking_type, price_model, base_price, currency, duration_minutes) VALUES ('de300000-0000-4000-8000-000200000801', 'de300000-0000-4000-8000-000100000008', (SELECT id FROM categories WHERE name_en = 'Plumbing'), 'Fix a leaking tap or pipe', 'ជួសជុលក្បាលរ៉ូប៊ីណេ ឬទុយោលេចទឹក', 'Small parts included. Larger pipe work priced on site.', 'fixed_price', 'fixed', 8, 'USD', 60) ON CONFLICT (id) DO NOTHING;
+INSERT INTO services (id, provider_id, category_id, title_en, title_km, description, booking_type, price_model, base_price, currency, duration_minutes) VALUES ('de300000-0000-4000-8000-000200000802', 'de300000-0000-4000-8000-000100000008', (SELECT id FROM categories WHERE name_en = 'Plumbing'), 'Unblock a sink or drain', 'ដោះស្ទះលូទឹក', 'Kitchen sink, bathroom floor drain or basin.', 'fixed_price', 'fixed', 12, 'USD', 60) ON CONFLICT (id) DO NOTHING;
+INSERT INTO service_areas (provider_id, district) VALUES ('de300000-0000-4000-8000-000100000008', 'Dangkao') ON CONFLICT DO NOTHING;
+INSERT INTO service_areas (provider_id, district) VALUES ('de300000-0000-4000-8000-000100000008', 'Mean Chey') ON CONFLICT DO NOTHING;
+
 -- Where the demo providers work: a base and how far they travel.
 INSERT INTO provider_work_areas (provider_id, latitude, longitude, radius_km) VALUES
   ('de300000-0000-4000-8000-000100000001', 11.578, 104.9, 8),
@@ -171,7 +206,9 @@ INSERT INTO provider_work_areas (provider_id, latitude, longitude, radius_km) VA
   ('de300000-0000-4000-8000-000100000003', 11.568, 104.922, 5),
   ('de300000-0000-4000-8000-000100000004', 11.604, 104.905, 10),
   ('de300000-0000-4000-8000-000100000005', 11.53, 104.93, 7),
-  ('de300000-0000-4000-8000-000100000006', 11.585, 104.87, 8)
+  ('de300000-0000-4000-8000-000100000006', 11.585, 104.87, 8),
+  ('de300000-0000-4000-8000-000100000007', 11.592, 104.875, 4),
+  ('de300000-0000-4000-8000-000100000008', 11.505, 104.885, 4)
 ON CONFLICT (provider_id) DO NOTHING;
 
 -- Earlier versions of this script added jobs without chats. Remove those jobs so they can be redone with their chats.
