@@ -438,6 +438,7 @@ Table refund_accounts {
   bank_name varchar(60) [not null]
   account_name varchar(150) [not null]
   protected_ref text [not null, note: 'encrypted, never logged']
+  protected_khqr text [note: 'encrypted; null when the account was typed in']
   updated_at timestamptz [not null, default: `now()`]
 }
 

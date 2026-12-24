@@ -10,7 +10,7 @@ public sealed record ResponseBody(string Response);
 
 public sealed record PayoutAccountBody(PayoutAccountType Type, string BankName, string AccountName, string AccountNumber);
 
-public sealed record RefundAccountBody(string? BankName, string? AccountName, string? AccountNumber);
+public sealed record RefundAccountBody(string? BankName, string? AccountName, string? AccountNumber, string? Khqr);
 
 public sealed record ReferenceBody(string Reference);
 
@@ -32,7 +32,7 @@ public static class MoneyEndpoints
             (await handler.GetAsync(id, ct)).ToOk()).RequireAuthorization().WithName("GetBookingMoney");
 
         bookings.MapPost("/{id:guid}/refund-account", async (Guid id, RefundAccountBody body, BookingMoneyHandler handler, CancellationToken ct) =>
-            (await handler.SaveRefundAccountAsync(id, body.BankName, body.AccountName, body.AccountNumber, ct)).ToOk()).RequireAuthorization(Policies.Customer).WithName("SaveRefundAccount");
+            (await handler.SaveRefundAccountAsync(id, body.BankName, body.AccountName, body.AccountNumber, body.Khqr, ct)).ToOk()).RequireAuthorization(Policies.Customer).WithName("SaveRefundAccount");
 
         bookings.MapPost("/{id:guid}/report", async (Guid id, ReportBody body, BookingMoneyHandler handler, CancellationToken ct) =>
             (await handler.ReportAsync(id, body.Reason ?? string.Empty, ct)).ToOk()).RequireAuthorization(Policies.Customer).WithName("ReportProblem");

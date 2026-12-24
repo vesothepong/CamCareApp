@@ -1,5 +1,6 @@
 using CamCare.Application.Features.Marketplace;
 using CamCare.Application.Features.MoneySafety;
+using CamCare.Application.Payments;
 using CamCare.Domain;
 using CamCare.Domain.Bookings;
 using CamCare.Domain.Common;
@@ -140,6 +141,26 @@ internal static class MoneyChecks
         check("half a Bakong ID is refused", () => Problem("Bakong", "Srey Pov", "srey_pov@") == "refund.number" && Problem("Bakong", "Srey Pov", "a b@aclb") == "refund.number");
         check("a Bakong ID is masked, keeping the bank", () => AccountDetails.Mask("srey_pov@aclb") == "sr•••@aclb");
 
+        // ---- A refund account read from a KHQR ----
+        static string F(string tag, string value) => tag + value.Length.ToString("00", System.Globalization.CultureInfo.InvariantCulture) + value;
+        static string Signed(string body) => body + "6304" + Khqr.Crc16(body + "6304").ToString("X4", System.Globalization.CultureInfo.InvariantCulture);
+        static string Receive(string account, string extra = "", string kind = "11") =>
+            Signed(F("00", "01") + F("01", kind) + account + F("52", "5999") + F("53", "840") + extra + F("58", "KH") + F("59", "SREY POV") + F("60", "Phnom Penh"));
+        var person = F("29", F("00", "srey_pov@aclb") + F("01", "000123456") + F("02", "ACLEDA Bank"));
+        string? Refused(string text) => KhqrAccount.Read("refund", text).Problem?.Code;
+        check("a personal KHQR gives the name, bank and account number", () =>
+            KhqrAccount.Read("refund", " " + Receive(person) + "\n").Account is { AccountName: "SREY POV", BankName: "ACLEDA Bank", Number: "000123456" } a && a.Payload == Receive(person));
+        check("a KHQR with only a Bakong ID gives that", () => KhqrAccount.Read("refund", Receive(F("29", F("00", "srey_pov@aclb")))).Account is { BankName: "Bakong", Number: "srey_pov@aclb" });
+        check("a shop's merchant number is not taken for an account number", () =>
+            KhqrAccount.Read("refund", Receive(F("30", F("00", "shop@abaa") + F("01", "1234567") + F("02", "ABA Bank")))).Account is { BankName: "ABA Bank", Number: "shop@abaa" });
+        check("small letters in the check digits are fine", () => Refused(Receive(person)[..^4] + Receive(person)[^4..].ToLowerInvariant()) is null);
+        check("a KHQR with an amount, or for one payment, is refused", () =>
+            Refused(Receive(person, F("54", "40.00"))) == "refund.khqr" && Refused(Receive(person, kind: "12")) == "refund.khqr");
+        check("a changed KHQR, a link, and nonsense are refused without an error", () =>
+            Refused(Receive(person).Replace("000123456", "000123457", StringComparison.Ordinal)) == "refund.khqr"
+            && Refused("https://example.com/pay") == "refund.khqr" && Refused("000201") == "refund.khqr"
+            && Refused(Signed("000201xx99")) == "refund.khqr" && Refused(Receive(F("29", "00zz"))) == "refund.khqr");
+
         // ---- Payout days and money paid out too early ----
         DateOnly Next(int day, int hourUtc) => ProviderPayoutHandler.NextPayoutDay(new DateTimeOffset(2026, 12, day, hourUtc, 0, 0, TimeSpan.Zero));
         check("the next payout is the coming Monday", () => Next(22, 5) == new DateOnly(2026, 12, 28));
@@ -199,9 +220,9 @@ internal sealed class MemMoneyStore(MemMarket market, MemPayments payments, MemU
 
     public Task<RefundAccountRecord?> FindRefundAccountAsync(Guid customerId, CancellationToken ct) => Task.FromResult(RefundAccounts.GetValueOrDefault(customerId));
 
-    public Task SaveRefundAccountAsync(Guid customerId, string bankName, string accountName, string accountNumber, DateTimeOffset now, CancellationToken ct)
+    public Task SaveRefundAccountAsync(Guid customerId, string bankName, string accountName, string accountNumber, string? khqr, DateTimeOffset now, CancellationToken ct)
     {
-        RefundAccounts[customerId] = new RefundAccountRecord(bankName, accountName, accountNumber, now);
+        RefundAccounts[customerId] = new RefundAccountRecord(bankName, accountName, accountNumber, now) { Khqr = khqr };
         return Task.CompletedTask;
     }
 

@@ -24,6 +24,7 @@ services:
       - ./db/migrations/013_work_area.sql:/docker-entrypoint-initdb.d/013-work-area.sql:ro
       - ./db/migrations/014_distance_without_place.sql:/docker-entrypoint-initdb.d/014-distance-without-place.sql:ro
       - ./db/migrations/015_refund_accounts.sql:/docker-entrypoint-initdb.d/015-refund-accounts.sql:ro
+      - ./db/migrations/016_refund_khqr.sql:/docker-entrypoint-initdb.d/016-refund-khqr.sql:ro
       - dbdata:/var/lib/postgresql/data
     ports:
       # Only this computer can reach the database (not other devices on the same Wi-Fi).

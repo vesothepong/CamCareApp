@@ -4,6 +4,7 @@ using CamCare.Application.Features.Alerts;
 using CamCare.Application.Features.Bookings;
 using CamCare.Application.Features.Chat;
 using CamCare.Application.Features.Marketplace;
+using CamCare.Application.Payments;
 using CamCare.Domain;
 using CamCare.Domain.Auth;
 using CamCare.Domain.Bookings;
@@ -84,7 +85,8 @@ public sealed class BookingMoneyHandler(
     }
 
     /// <summary>The customer says where a refund they are owed should go. It is kept for their next refund too.</summary>
-    public async Task<Result<BookingMoneyView>> SaveRefundAccountAsync(Guid bookingId, string? bankName, string? accountName, string? accountNumber, CancellationToken cancellationToken)
+    /// <param name="khqr">The text of their KHQR. When given, the bank, name and number are read from it.</param>
+    public async Task<Result<BookingMoneyView>> SaveRefundAccountAsync(Guid bookingId, string? bankName, string? accountName, string? accountNumber, string? khqr, CancellationToken cancellationToken)
     {
         var (failure, booking, userId) = await LoadAsync(bookingId, cancellationToken);
         if (failure is not null)
@@ -103,13 +105,25 @@ public sealed class BookingMoneyHandler(
             return Result.Fail<BookingMoneyView>(ErrorKind.Conflict, "refund.nothing_to_send", "There is no refund waiting to be sent for this booking.");
         }
 
-        var (problem, account) = AccountDetails.Check("refund", bankName, accountName, accountNumber, allowBakongId: true);
+        KhqrAccount? scanned = null;
+        if (!string.IsNullOrWhiteSpace(khqr))
+        {
+            (var unreadable, scanned) = KhqrAccount.Read("refund", khqr);
+            if (unreadable is not null)
+            {
+                return Guard.Fail<BookingMoneyView>(unreadable);
+            }
+        }
+
+        var (problem, account) = scanned is null
+            ? AccountDetails.Check("refund", bankName, accountName, accountNumber, allowBakongId: true)
+            : AccountDetails.Check("refund", scanned.BankName, scanned.AccountName, scanned.Number, allowBakongId: true);
         if (problem is not null)
         {
             return Guard.Fail<BookingMoneyView>(problem);
         }
 
-        await money.SaveRefundAccountAsync(userId, account.Bank, account.Name, account.Number, clock.UtcNow, cancellationToken);
+        await money.SaveRefundAccountAsync(userId, account.Bank, account.Name, account.Number, scanned?.Payload, clock.UtcNow, cancellationToken);
         await audit.RecordAsync(userId, "refund_account.saved", "booking", bookingId, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return await GetAsync(bookingId, cancellationToken);

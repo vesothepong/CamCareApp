@@ -35,7 +35,11 @@ public sealed record PayoutAccountRecord(Guid Id, PayoutAccountType Type, string
 
 /// <summary>Where a customer wants refunds sent.</summary>
 /// <param name="AccountNumber">The full number (or a Bakong ID): only staff who send refunds, and the store itself, ever see it whole.</param>
-public sealed record RefundAccountRecord(string BankName, string AccountName, string AccountNumber, DateTimeOffset UpdatedAt);
+public sealed record RefundAccountRecord(string BankName, string AccountName, string AccountNumber, DateTimeOffset UpdatedAt)
+{
+    /// <summary>The customer's KHQR, for staff to scan; null when the account was typed in.</summary>
+    public string? Khqr { get; init; }
+}
 
 public sealed record PayoutRecord(Guid Id, decimal Amount, string Currency, string Reference, DateTimeOffset PaidAt);
 
@@ -70,7 +74,7 @@ public interface IMoneyStore
 
     Task<RefundAccountRecord?> FindRefundAccountAsync(Guid customerId, CancellationToken cancellationToken);
 
-    Task SaveRefundAccountAsync(Guid customerId, string bankName, string accountName, string accountNumber, DateTimeOffset now, CancellationToken cancellationToken);
+    Task SaveRefundAccountAsync(Guid customerId, string bankName, string accountName, string accountNumber, string? khqr, DateTimeOffset now, CancellationToken cancellationToken);
 
     /// <summary>What has been sent back of this payment so far.</summary>
     Task<decimal> RefundedSoFarAsync(Guid paymentId, CancellationToken cancellationToken);

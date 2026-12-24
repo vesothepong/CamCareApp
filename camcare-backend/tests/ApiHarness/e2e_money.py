@@ -1,6 +1,6 @@
 """Money safety: cancel a paid booking with a refund, report a problem, admin decisions, refunds sent, weekly payouts.
 Real HTTP against the harness (CamCare's rules: free cancel until 3 h before, then the provider keeps 20%)."""
-import json, uuid, urllib.request, urllib.error, urllib.parse
+import binascii, json, uuid, urllib.request, urllib.error, urllib.parse
 from datetime import datetime, timedelta, timezone
 
 BASE = "http://127.0.0.1:5099"
@@ -168,6 +168,7 @@ check("the provider's earnings: $8 earned for the late cancellation (no commissi
 r2 = next(r for r in admin_queue()["refunds"] if r["bookingId"] == b2)
 check("the next refund already has the saved account", r2["account"]["accountNumber"] == "000123456" and money(b2)[1]["refundAccount"]["bankName"] == "ABA")
 s, m = refund_account(b2, "money.customer@aclb", bank="Bakong")
+check("a typed account has no KHQR for the admin to scan", next(r for r in admin_queue()["refunds"] if r["bookingId"] == b2)["account"]["khqr"] is None)
 check("the customer changes it to a Bakong ID", s == 200 and m["refundAccount"]["accountNumberMasked"] == "mo•••@aclb")
 call("POST", f"/api/v1/admin/refunds/{r2['id']}/sent", {"reference": "Bakong 998877"}, admin)
 pay = call("GET", f"/api/v1/payments/{p2}", token=cust)[1]
@@ -181,6 +182,27 @@ check("the provider's own cancellation always refunds everything ($40)", m["canc
 s, c = call("POST", f"/api/v1/bookings/{b3}/cancel", {"reason": "My motorbike broke down"}, prov)
 check("the provider cancels 30 minutes before the job", s == 200 and c["status"] == "cancelled")
 check("the customer is owed the full $40", money(b3)[1]["refunds"][0]["amount"] == 40)
+
+
+def khqr(amount=None):
+    f = lambda tag, value: f"{tag}{len(value):02d}{value}"
+    text = f("00", "01") + f("01", "11") + f("29", f("00", "srey_pov@aclb") + f("01", "555666777") + f("02", "ACLEDA Bank")) + f("53", "840") \
+        + (f("54", amount) if amount else "") + f("58", "KH") + f("59", "SREY POV") + f("60", "Phnom Penh") + "6304"
+    return text + f"{binascii.crc_hqx(text.encode(), 0xFFFF):04X}"
+
+def by_khqr(text):
+    return call("POST", f"/api/v1/bookings/{b3}/refund-account", {"khqr": text}, cust)
+
+s, e = by_khqr("https://example.com/not-a-khqr")
+check("a QR that is not a KHQR is refused (422 refund.khqr)", s == 422 and e.get("code") == "refund.khqr")
+s, e = by_khqr(khqr("40.00"))
+check("a KHQR with a fixed amount is refused (422 refund.khqr)", s == 422 and e.get("code") == "refund.khqr")
+s, m = by_khqr(khqr())
+check("the customer gives their KHQR: name and bank are read from it, the code itself doesn't come back",
+      s == 200 and m["refundAccount"]["accountName"] == "SREY POV" and m["refundAccount"]["bankName"] == "ACLEDA Bank"
+      and m["refundAccount"]["accountNumberMasked"] == "•••• 6777" and "555666777" not in json.dumps(m) and "000201" not in json.dumps(m))
+r3 = next(r for r in admin_queue()["refunds"] if r["bookingId"] == b3)
+check("the admin gets the same KHQR to scan", r3["account"]["khqr"] == khqr() and r3["account"]["accountNumber"] == "555666777")
 
 # ---------- 5. A job in progress: no cancelling, but a problem can be reported ----------
 b4, p4, start4 = book_paid()

@@ -70,7 +70,7 @@ internal sealed class MoneyStore(AppDbContext db, IDataProtectionProvider protec
             SELECT r.id AS "Id", b.id AS "BookingId", b.code AS "BookingCode", u.display_name AS "CustomerName", u.phone AS "CustomerPhone",
                    u.email AS "CustomerEmail", r.amount AS "Amount", p.currency AS "Currency", r.reason AS "Reason",
                    p.gateway_ref AS "PaymentReference", r.created_at AS "CreatedAt", a.bank_name AS "BankName", a.account_name AS "AccountName",
-                   a.protected_ref AS "ProtectedRef", a.updated_at AS "AccountUpdatedAt"
+                   a.protected_ref AS "ProtectedRef", a.protected_khqr AS "ProtectedKhqr", a.updated_at AS "AccountUpdatedAt"
             FROM refunds r
             JOIN payments p ON p.id = r.payment_id
             JOIN bookings b ON b.id = r.booking_id
@@ -84,31 +84,38 @@ internal sealed class MoneyStore(AppDbContext db, IDataProtectionProvider protec
         {
             Account = r.ProtectedRef is null
                 ? null
-                : new RefundAccountRecord(r.BankName ?? string.Empty, r.AccountName ?? string.Empty, _refundAccounts.Unprotect(r.ProtectedRef), r.AccountUpdatedAt ?? r.CreatedAt),
+                : new RefundAccountRecord(r.BankName ?? string.Empty, r.AccountName ?? string.Empty, _refundAccounts.Unprotect(r.ProtectedRef), r.AccountUpdatedAt ?? r.CreatedAt)
+                {
+                    Khqr = r.ProtectedKhqr is null ? null : _refundAccounts.Unprotect(r.ProtectedKhqr),
+                },
         }).ToList();
     }
 
     public async Task<RefundAccountRecord?> FindRefundAccountAsync(Guid customerId, CancellationToken cancellationToken)
     {
         var rows = await db.Database.SqlQuery<RefundAccountRow>($"""
-            SELECT bank_name AS "BankName", account_name AS "AccountName", protected_ref AS "ProtectedRef", updated_at AS "UpdatedAt"
+            SELECT bank_name AS "BankName", account_name AS "AccountName", protected_ref AS "ProtectedRef", protected_khqr AS "ProtectedKhqr", updated_at AS "UpdatedAt"
             FROM refund_accounts WHERE customer_id = {customerId}
             """).ToListAsync(cancellationToken);
         return rows.Count == 0
             ? null
-            : new RefundAccountRecord(rows[0].BankName, rows[0].AccountName, _refundAccounts.Unprotect(rows[0].ProtectedRef), rows[0].UpdatedAt);
+            : new RefundAccountRecord(rows[0].BankName, rows[0].AccountName, _refundAccounts.Unprotect(rows[0].ProtectedRef), rows[0].UpdatedAt)
+            {
+                Khqr = rows[0].ProtectedKhqr is { } khqr ? _refundAccounts.Unprotect(khqr) : null,
+            };
     }
 
-    public Task SaveRefundAccountAsync(Guid customerId, string bankName, string accountName, string accountNumber, DateTimeOffset now, CancellationToken cancellationToken)
+    public Task SaveRefundAccountAsync(Guid customerId, string bankName, string accountName, string accountNumber, string? khqr, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var protectedRef = _refundAccounts.Protect(accountNumber);
+        var protectedKhqr = khqr is null ? null : _refundAccounts.Protect(khqr);
         var at = now.ToUniversalTime();
         return db.Database.ExecuteSqlAsync($"""
-            INSERT INTO refund_accounts (customer_id, bank_name, account_name, protected_ref, updated_at)
-            VALUES ({customerId}, {bankName}, {accountName}, {protectedRef}, {at})
+            INSERT INTO refund_accounts (customer_id, bank_name, account_name, protected_ref, protected_khqr, updated_at)
+            VALUES ({customerId}, {bankName}, {accountName}, {protectedRef}, {protectedKhqr}::text, {at})
             ON CONFLICT (customer_id) DO UPDATE
             SET bank_name = excluded.bank_name, account_name = excluded.account_name,
-                protected_ref = excluded.protected_ref, updated_at = excluded.updated_at
+                protected_ref = excluded.protected_ref, protected_khqr = excluded.protected_khqr, updated_at = excluded.updated_at
             """, cancellationToken);
     }
 
@@ -302,6 +309,8 @@ internal sealed class RefundAccountRow
 
     public string ProtectedRef { get; set; } = string.Empty;
 
+    public string? ProtectedKhqr { get; set; }
+
     public DateTimeOffset UpdatedAt { get; set; }
 }
 
@@ -334,6 +343,8 @@ internal sealed class AdminRefundRowData
     public string? AccountName { get; set; }
 
     public string? ProtectedRef { get; set; }
+
+    public string? ProtectedKhqr { get; set; }
 
     public DateTimeOffset? AccountUpdatedAt { get; set; }
 }
