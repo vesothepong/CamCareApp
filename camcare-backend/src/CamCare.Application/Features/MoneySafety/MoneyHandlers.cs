@@ -105,25 +105,13 @@ public sealed class BookingMoneyHandler(
             return Result.Fail<BookingMoneyView>(ErrorKind.Conflict, "refund.nothing_to_send", "There is no refund waiting to be sent for this booking.");
         }
 
-        KhqrAccount? scanned = null;
-        if (!string.IsNullOrWhiteSpace(khqr))
-        {
-            (var unreadable, scanned) = KhqrAccount.Read("refund", khqr);
-            if (unreadable is not null)
-            {
-                return Guard.Fail<BookingMoneyView>(unreadable);
-            }
-        }
-
-        var (problem, account) = scanned is null
-            ? AccountDetails.Check("refund", bankName, accountName, accountNumber, allowBakongId: true)
-            : AccountDetails.Check("refund", scanned.BankName, scanned.AccountName, scanned.Number, allowBakongId: true);
+        var (problem, account) = AccountDetails.Check("refund", bankName, accountName, accountNumber, khqr, allowBakongId: true);
         if (problem is not null)
         {
             return Guard.Fail<BookingMoneyView>(problem);
         }
 
-        await money.SaveRefundAccountAsync(userId, account.Bank, account.Name, account.Number, scanned?.Payload, clock.UtcNow, cancellationToken);
+        await money.SaveRefundAccountAsync(userId, account.Bank, account.Name, account.Number, account.Khqr, clock.UtcNow, cancellationToken);
         await audit.RecordAsync(userId, "refund_account.saved", "booking", bookingId, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return await GetAsync(bookingId, cancellationToken);
@@ -305,6 +293,26 @@ public sealed class BookingMoneyHandler(
 /// <summary>The rules for a bank or wallet account someone gives CamCare to send money to.</summary>
 public static class AccountDetails
 {
+    /// <summary>An account given as a KHQR (its bank, name and number are read from it), or typed in when there is no KHQR.</summary>
+    public static (Failure? Problem, (string Bank, string Name, string Number, string? Khqr) Account) Check(
+        string prefix, string? bankName, string? accountName, string? accountNumber, string? khqr, bool allowBakongId = false)
+    {
+        if (string.IsNullOrWhiteSpace(khqr))
+        {
+            var (problem, typed) = Check(prefix, bankName, accountName, accountNumber, allowBakongId);
+            return (problem, (typed.Bank, typed.Name, typed.Number, null));
+        }
+
+        var (unreadable, scanned) = KhqrAccount.Read(prefix, khqr);
+        if (scanned is null)
+        {
+            return (unreadable, default);
+        }
+
+        var (refused, account) = Check(prefix, scanned.BankName, scanned.AccountName, scanned.Number, allowBakongId: true);
+        return (refused, (account.Bank, account.Name, account.Number, scanned.Payload));
+    }
+
     /// <param name="prefix">Starts the error codes: "payout" gives payout.bank, payout.name and payout.number.</param>
     /// <param name="allowBakongId">Also accepts a Bakong ID, such as name@aclb, instead of a number.</param>
     public static (Failure? Problem, (string Bank, string Name, string Number) Account) Check(string prefix, string? bankName, string? accountName, string? accountNumber, bool allowBakongId = false)
@@ -403,20 +411,20 @@ public sealed class ProviderPayoutHandler(ICurrentUser user, IMoneyStore money, 
         return today.AddDays(((int)DayOfWeek.Monday - (int)today.DayOfWeek + 7) % 7);
     }
 
-    public async Task<Result<ProviderPayoutsView>> SaveAccountAsync(PayoutAccountType type, string bankName, string accountName, string accountNumber, CancellationToken cancellationToken)
+    public async Task<Result<ProviderPayoutsView>> SaveAccountAsync(PayoutAccountType type, string? bankName, string? accountName, string? accountNumber, string? khqr, CancellationToken cancellationToken)
     {
         if (user.UserId is not { } providerId || !user.IsInRole(Roles.Provider))
         {
             return Result.Fail<ProviderPayoutsView>(ErrorKind.Forbidden, "auth.provider_required", "Only providers can do this.");
         }
 
-        var (problem, account) = AccountDetails.Check("payout", bankName, accountName, accountNumber);
+        var (problem, account) = AccountDetails.Check("payout", bankName, accountName, accountNumber, khqr);
         if (problem is not null)
         {
             return Guard.Fail<ProviderPayoutsView>(problem);
         }
 
-        await money.SavePayoutAccountAsync(providerId, type, account.Bank, account.Name, account.Number, clock.UtcNow, cancellationToken);
+        await money.SavePayoutAccountAsync(providerId, type, account.Bank, account.Name, account.Number, account.Khqr, clock.UtcNow, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return await GetAsync(cancellationToken);
     }
@@ -454,7 +462,11 @@ public static class PayoutMath
     }
 }
 
-public sealed record PayeeView(Guid ProviderId, string BusinessName, string? Phone, PayoutAccountRecord? Account, IReadOnlyList<PayoutBalance> Balances, DateTimeOffset? LastPaidAt);
+public sealed record PayeeView(Guid ProviderId, string BusinessName, string? Phone, PayoutAccountRecord? Account, IReadOnlyList<PayoutBalance> Balances, DateTimeOffset? LastPaidAt)
+{
+    /// <summary>A KHQR to the provider's account with the first balance ready to pay inside; null when the account can't be paid by KHQR.</summary>
+    public string? PayKhqr { get; init; }
+}
 
 /// <summary>Everything that needs the admin's hand: refunds to send back, problems to decide, and the weekly payouts.</summary>
 public sealed record AdminMoneyView(IReadOnlyList<AdminRefundRow> Refunds, IReadOnlyList<AdminDisputeRow> Disputes, IReadOnlyList<PayeeView> Payouts);
@@ -478,17 +490,24 @@ public sealed class AdminMoneyHandler(
             return Guard.Fail<AdminMoneyView>(denied);
         }
 
-        var refunds = await money.ListRefundsToSendAsync(cancellationToken);
+        var now = clock.UtcNow;
+        var refunds = (await money.ListRefundsToSendAsync(cancellationToken))
+            .Select(r => r.Account is { } to ? r with { PayKhqr = KhqrTransfer.For(to.Khqr, to.AccountName, to.AccountNumber, r.Amount, r.Currency, now) } : r)
+            .ToList();
         var disputes = await money.ListOpenDisputesAsync(cancellationToken);
         var payees = new List<PayeeView>();
         foreach (var payee in await money.ListPayeesAsync(cancellationToken))
         {
             var history = await money.ListPayoutsAsync(payee.ProviderId, cancellationToken);
-            var balances = await PayoutMath.BalancesAsync(payee.ProviderId, earnings, history, clock.UtcNow, cancellationToken);
+            var balances = await PayoutMath.BalancesAsync(payee.ProviderId, earnings, history, now, cancellationToken);
             if (balances.Any(b => b.Available > 0))
             {
                 var account = await money.FindPayoutAccountAsync(payee.ProviderId, cancellationToken);
-                payees.Add(new PayeeView(payee.ProviderId, payee.BusinessName, payee.Phone, account, balances, payee.LastPaidAt));
+                var due = balances.First(b => b.Available > 0);
+                payees.Add(new PayeeView(payee.ProviderId, payee.BusinessName, payee.Phone, account, balances, payee.LastPaidAt)
+                {
+                    PayKhqr = account is null ? null : KhqrTransfer.For(account.Khqr, account.AccountName, account.AccountNumber, due.Available, due.Currency, now),
+                });
             }
         }
 

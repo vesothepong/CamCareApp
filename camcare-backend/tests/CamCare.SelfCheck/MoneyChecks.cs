@@ -153,6 +153,8 @@ internal static class MoneyChecks
         check("a KHQR with only a Bakong ID gives that", () => KhqrAccount.Read("refund", Receive(F("29", F("00", "srey_pov@aclb")))).Account is { BankName: "Bakong", Number: "srey_pov@aclb" });
         check("a shop's merchant number is not taken for an account number", () =>
             KhqrAccount.Read("refund", Receive(F("30", F("00", "shop@abaa") + F("01", "1234567") + F("02", "ABA Bank")))).Account is { BankName: "ABA Bank", Number: "shop@abaa" });
+        check("two account numbers in one field are not joined into a wrong one", () =>
+            KhqrAccount.Read("refund", Receive(F("29", F("00", "khqr_bank@tcab") + F("01", "111222333-444555666") + F("02", "Some Bank")))).Account is { Number: "khqr_bank@tcab" });
         check("small letters in the check digits are fine", () => Refused(Receive(person)[..^4] + Receive(person)[^4..].ToLowerInvariant()) is null);
         check("a KHQR with an amount, or for one payment, is refused", () =>
             Refused(Receive(person, F("54", "40.00"))) == "refund.khqr" && Refused(Receive(person, kind: "12")) == "refund.khqr");
@@ -160,6 +162,23 @@ internal static class MoneyChecks
             Refused(Receive(person).Replace("000123456", "000123457", StringComparison.Ordinal)) == "refund.khqr"
             && Refused("https://example.com/pay") == "refund.khqr" && Refused("000201") == "refund.khqr"
             && Refused(Signed("000201xx99")) == "refund.khqr" && Refused(Receive(F("29", "00zz"))) == "refund.khqr");
+
+        // ---- The amount put into the code staff scan ----
+        string? Pay(string? khqr, decimal amount = 10m, string currency = "USD", string number = "000123456", string name = "SREY POV", DateTimeOffset? at = null) =>
+            KhqrTransfer.For(khqr, name, number, amount, currency, at ?? now);
+        check("a $10 refund makes a valid KHQR for exactly 10.00 USD to the same account and name", () =>
+            Khqr.Parse(Pay(Receive(person))!) is var f && Khqr.HasValidCrc(Pay(Receive(person))!)
+            && f["01"] == "12" && f["54"] == "10.00" && f["53"] == "840" && f["29"] == Khqr.Parse(Receive(person))["29"] && f["59"] == "SREY POV");
+        check("it has started, and expires within a day", () =>
+            Khqr.Parse(Khqr.Parse(Pay(Receive(person))!)["99"]) is var t && long.Parse(t["00"], System.Globalization.CultureInfo.InvariantCulture) <= now.ToUnixTimeMilliseconds()
+            && long.Parse(t["01"], System.Globalization.CultureInfo.InvariantCulture) is var end && end > now.AddHours(22).ToUnixTimeMilliseconds() && end <= now.AddHours(24).ToUnixTimeMilliseconds());
+        check("a shop's KHQR keeps its shop field", () => Khqr.Parse(Pay(Receive(F("30", F("00", "shop@abaa") + F("01", "1234567"))))!).ContainsKey("30"));
+        check("a typed Bakong ID also gets a code with the amount; a plain number can't", () =>
+            Khqr.Parse(Khqr.Parse(Pay(null, number: "srey_pov@aclb")!)["29"])["00"] == "srey_pov@aclb" && Pay(null) is null);
+        check("riel has no decimals; an amount the code can't hold exactly gives no code", () =>
+            Khqr.Parse(Pay(Receive(person), 41000m, "KHR")!)["54"] == "41000" && Pay(Receive(person), 10.5m, "KHR") is null && Pay(Receive(person), 0.001m) is null);
+        check("a long or Khmer name can't break the code", () =>
+            Khqr.HasValidCrc(Pay(Receive(person), name: new string('A', 90))!) && Pay(Receive(person), name: "ស្រី ពៅ") is null);
 
         // ---- Payout days and money paid out too early ----
         DateOnly Next(int day, int hourUtc) => ProviderPayoutHandler.NextPayoutDay(new DateTimeOffset(2026, 12, day, hourUtc, 0, 0, TimeSpan.Zero));
@@ -291,9 +310,9 @@ internal sealed class MemMoneyStore(MemMarket market, MemPayments payments, MemU
 
     public Task<PayoutAccountRecord?> FindPayoutAccountAsync(Guid providerId, CancellationToken ct) => Task.FromResult(Accounts.GetValueOrDefault(providerId));
 
-    public Task SavePayoutAccountAsync(Guid providerId, PayoutAccountType type, string bankName, string accountName, string accountNumber, DateTimeOffset now, CancellationToken ct)
+    public Task SavePayoutAccountAsync(Guid providerId, PayoutAccountType type, string bankName, string accountName, string accountNumber, string? khqr, DateTimeOffset now, CancellationToken ct)
     {
-        Accounts[providerId] = new PayoutAccountRecord(Accounts.TryGetValue(providerId, out var old) ? old.Id : Guid.NewGuid(), type, bankName, accountName, accountNumber, now);
+        Accounts[providerId] = new PayoutAccountRecord(Accounts.TryGetValue(providerId, out var old) ? old.Id : Guid.NewGuid(), type, bankName, accountName, accountNumber, now) { Khqr = khqr };
         return Task.CompletedTask;
     }
 

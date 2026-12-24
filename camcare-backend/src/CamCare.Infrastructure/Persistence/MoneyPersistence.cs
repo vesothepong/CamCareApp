@@ -191,7 +191,7 @@ internal sealed class MoneyStore(AppDbContext db, IDataProtectionProvider protec
     {
         var rows = await db.Database.SqlQuery<PayoutAccountRow>($"""
             SELECT id AS "Id", type::text AS "Type", bank_name AS "BankName", account_name AS "AccountName",
-                   protected_ref AS "ProtectedRef", updated_at AS "UpdatedAt"
+                   protected_ref AS "ProtectedRef", protected_khqr AS "ProtectedKhqr", updated_at AS "UpdatedAt"
             FROM payout_accounts WHERE provider_id = {providerId}
             """).ToListAsync(cancellationToken);
         if (rows.Count == 0)
@@ -201,20 +201,24 @@ internal sealed class MoneyStore(AppDbContext db, IDataProtectionProvider protec
 
         var r = rows[0];
         return new PayoutAccountRecord(r.Id, r.Type == "wallet" ? PayoutAccountType.Wallet : PayoutAccountType.Bank, r.BankName, r.AccountName,
-            _accounts.Unprotect(r.ProtectedRef), r.UpdatedAt);
+            _accounts.Unprotect(r.ProtectedRef), r.UpdatedAt)
+        {
+            Khqr = r.ProtectedKhqr is null ? null : _accounts.Unprotect(r.ProtectedKhqr),
+        };
     }
 
-    public Task SavePayoutAccountAsync(Guid providerId, PayoutAccountType type, string bankName, string accountName, string accountNumber, DateTimeOffset now, CancellationToken cancellationToken)
+    public Task SavePayoutAccountAsync(Guid providerId, PayoutAccountType type, string bankName, string accountName, string accountNumber, string? khqr, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var kind = type == PayoutAccountType.Wallet ? "wallet" : "bank";
         var protectedRef = _accounts.Protect(accountNumber);
+        var protectedKhqr = khqr is null ? null : _accounts.Protect(khqr);
         var at = now.ToUniversalTime();
         return db.Database.ExecuteSqlAsync($"""
-            INSERT INTO payout_accounts (provider_id, type, bank_name, account_name, protected_ref, created_at, updated_at)
-            VALUES ({providerId}, {kind}::payout_account_type, {bankName}, {accountName}, {protectedRef}, {at}, {at})
+            INSERT INTO payout_accounts (provider_id, type, bank_name, account_name, protected_ref, protected_khqr, created_at, updated_at)
+            VALUES ({providerId}, {kind}::payout_account_type, {bankName}, {accountName}, {protectedRef}, {protectedKhqr}::text, {at}, {at})
             ON CONFLICT (provider_id) DO UPDATE
             SET type = excluded.type, bank_name = excluded.bank_name, account_name = excluded.account_name,
-                protected_ref = excluded.protected_ref, updated_at = excluded.updated_at
+                protected_ref = excluded.protected_ref, protected_khqr = excluded.protected_khqr, updated_at = excluded.updated_at
             """, cancellationToken);
     }
 
@@ -412,6 +416,8 @@ internal sealed class PayoutAccountRow
     public string AccountName { get; set; } = string.Empty;
 
     public string ProtectedRef { get; set; } = string.Empty;
+
+    public string? ProtectedKhqr { get; set; }
 
     public DateTimeOffset UpdatedAt { get; set; }
 }

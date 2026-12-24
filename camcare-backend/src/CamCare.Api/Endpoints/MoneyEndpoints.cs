@@ -8,7 +8,7 @@ public sealed record ReportBody(string Reason);
 
 public sealed record ResponseBody(string Response);
 
-public sealed record PayoutAccountBody(PayoutAccountType Type, string BankName, string AccountName, string AccountNumber);
+public sealed record PayoutAccountBody(PayoutAccountType Type, string? BankName, string? AccountName, string? AccountNumber, string? Khqr);
 
 public sealed record RefundAccountBody(string? BankName, string? AccountName, string? AccountNumber, string? Khqr);
 
@@ -46,7 +46,7 @@ public static class MoneyEndpoints
             (await handler.GetAsync(ct)).ToOk()).WithName("GetMyPayouts");
 
         provider.MapPut("/payout-account", async (PayoutAccountBody body, ProviderPayoutHandler handler, CancellationToken ct) =>
-            (await handler.SaveAccountAsync(body.Type, body.BankName, body.AccountName, body.AccountNumber, ct)).ToOk()).WithName("SavePayoutAccount");
+            (await handler.SaveAccountAsync(body.Type, body.BankName, body.AccountName, body.AccountNumber, body.Khqr, ct)).ToOk()).WithName("SavePayoutAccount");
 
         var admin = v1.MapGroup("/admin").WithTags("Admin").RequireAuthorization(Policies.AdminWithMfa);
 

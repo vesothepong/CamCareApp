@@ -204,6 +204,11 @@ check("the customer gives their KHQR: name and bank are read from it, the code i
 r3 = next(r for r in admin_queue()["refunds"] if r["bookingId"] == b3)
 check("the admin gets the same KHQR to scan", r3["account"]["khqr"] == khqr() and r3["account"]["accountNumber"] == "555666777")
 
+def valid_for(code, amount):
+    return code and f"54{len(amount):02d}{amount}58" in code and code[-4:] == f"{binascii.crc_hqx(code[:-4].encode(), 0xFFFF):04X}"
+
+check("and a code with the $40.00 already inside", valid_for(r3["payKhqr"], "40.00") and "srey_pov@aclb" in r3["payKhqr"])
+
 # ---------- 5. A job in progress: no cancelling, but a problem can be reported ----------
 b4, p4, start4 = book_paid()
 advance_to(start4)
@@ -295,6 +300,10 @@ check("the provider sees $69.60 paid out, $0 available, and the payout in their 
       round(usd["paidOut"], 2) == 69.6 and usd["available"] == 0 and po["history"][0]["reference"] == "ABA 20261221-01")
 s, _ = call("PUT", "/api/v1/provider/payout-account", {"type": "wallet", "bankName": "Wing", "accountName": "Money Test", "accountNumber": "012345678"}, prov)
 check("the provider can change to a Wing wallet", s == 200)
+s, e = call("PUT", "/api/v1/provider/payout-account", {"type": "bank", "khqr": khqr("5.00")}, prov)
+check("a provider's KHQR with a fixed amount is refused (422 payout.khqr)", s == 422 and e.get("code") == "payout.khqr")
+s, po2 = call("PUT", "/api/v1/provider/payout-account", {"type": "bank", "khqr": khqr()}, prov)
+check("the provider gives their KHQR; only the last 4 digits come back", s == 200 and po2["account"]["accountNumberMasked"] == "•••• 6777" and "000201" not in json.dumps(po2))
 check("the next payout date is a Monday, today or within a week", datetime.fromisoformat(po["nextPayoutOn"]).weekday() == 0)
 
 # ---------- 9. Held for 7 days, while the customer can still report a problem ----------
@@ -327,6 +336,8 @@ call("POST", f"/test/advance/{7 * 24 * 60 + 5}")
 usd = usd_balance()
 s, e = call("POST", f"/api/v1/bookings/{b8}/report", {"reason": "Too late to report this problem now."}, cust)
 check("after 7 days the $35.20 is ready to pay out, and the customer can no longer report", round(usd["available"], 2) == 35.2 and usd["clearing"] == 0 and s >= 400)
+payee = next(p for p in admin_queue()["payouts"] if p["providerId"] == pid)
+check("the admin gets the provider's KHQR with the $35.20 already inside", valid_for(payee["payKhqr"], "35.20"))
 check("the admin can pay it now", pay(35.2, "ABA 20261230-01")[0] == 200 and usd_balance()["available"] == 0)
 
 # ---------- 10. The monthly statement ----------

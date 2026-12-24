@@ -55,7 +55,7 @@ public static class Khqr
             .Append(Field("01", "12"))                       // 12 = dynamic code, used once with an amount
             .Append(Field("29", account))                    // individual Bakong account
             .Append(Field("52", "5999"))                     // merchant category: other services
-            .Append(Field("53", request.Currency == "USD" ? UsdCode : KhrCode))
+            .Append(Field("53", CurrencyCode(request.Currency)))
             .Append(Field("54", FormatAmount(request.Amount, request.Currency)))
             .Append(Field("58", "KH"))
             .Append(Field("59", request.MerchantName))
@@ -154,7 +154,7 @@ public static class Khqr
         }
     }
 
-    private static string Field(string tag, string value)
+    internal static string Field(string tag, string value)
     {
         if (value.Length > 99)
         {
@@ -164,7 +164,9 @@ public static class Khqr
         return tag + value.Length.ToString("00", CultureInfo.InvariantCulture) + value;
     }
 
-    private static string Millis(DateTimeOffset at) => at.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture);
+    internal static string CurrencyCode(string currency) => currency == "USD" ? UsdCode : KhrCode;
+
+    internal static string Millis(DateTimeOffset at) => at.ToUnixTimeMilliseconds().ToString(CultureInfo.InvariantCulture);
 
     private static string Md5Hex(string payload)
     {

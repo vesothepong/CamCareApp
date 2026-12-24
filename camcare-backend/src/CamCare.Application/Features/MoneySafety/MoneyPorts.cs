@@ -31,7 +31,11 @@ public sealed record DisputeRecord(
     string? ProviderResponse, DateTimeOffset? ProviderRespondedAt, string? AdminNote, DateTimeOffset CreatedAt, DateTimeOffset? DecidedAt);
 
 /// <param name="AccountNumber">The full number: only staff who send payouts, and the store itself, ever see it whole.</param>
-public sealed record PayoutAccountRecord(Guid Id, PayoutAccountType Type, string BankName, string AccountName, string AccountNumber, DateTimeOffset UpdatedAt);
+public sealed record PayoutAccountRecord(Guid Id, PayoutAccountType Type, string BankName, string AccountName, string AccountNumber, DateTimeOffset UpdatedAt)
+{
+    /// <summary>The provider's KHQR, for staff to scan; null when the account was typed in.</summary>
+    public string? Khqr { get; init; }
+}
 
 /// <summary>Where a customer wants refunds sent.</summary>
 /// <param name="AccountNumber">The full number (or a Bakong ID): only staff who send refunds, and the store itself, ever see it whole.</param>
@@ -49,6 +53,9 @@ public sealed record AdminRefundRow(
 {
     /// <summary>Where to send it; null while the customer has not given an account.</summary>
     public RefundAccountRecord? Account { get; init; }
+
+    /// <summary>A KHQR to that account with this refund's amount inside; null when the account can't be paid by KHQR.</summary>
+    public string? PayKhqr { get; init; }
 }
 
 public sealed record AdminDisputeRow(
@@ -98,7 +105,7 @@ public interface IMoneyStore
 
     Task<PayoutAccountRecord?> FindPayoutAccountAsync(Guid providerId, CancellationToken cancellationToken);
 
-    Task SavePayoutAccountAsync(Guid providerId, PayoutAccountType type, string bankName, string accountName, string accountNumber, DateTimeOffset now, CancellationToken cancellationToken);
+    Task SavePayoutAccountAsync(Guid providerId, PayoutAccountType type, string bankName, string accountName, string accountNumber, string? khqr, DateTimeOffset now, CancellationToken cancellationToken);
 
     Task AddPayoutAsync(Guid providerId, Guid accountId, decimal amount, string currency, string reference, Guid adminId, DateTimeOffset now, CancellationToken cancellationToken);
 

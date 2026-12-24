@@ -44,7 +44,13 @@ public sealed record KhqrAccount(string BankName, string AccountName, string Num
             return Refuse("That KHQR has no account CamCare can read. Try another QR, or type the account.");
         }
 
-        var number = person ? new string(account.GetValueOrDefault("01", string.Empty).Where(char.IsAsciiLetterOrDigit).ToArray()) : string.Empty;
+        // Some banks put a riel and a dollar account here ("111-222"). That is not one number, so the Bakong ID is used.
+        var number = person ? account.GetValueOrDefault("01", string.Empty).Replace(" ", string.Empty, StringComparison.Ordinal) : string.Empty;
+        if (!number.All(char.IsAsciiLetterOrDigit))
+        {
+            number = string.Empty;
+        }
+
         var bank = account.GetValueOrDefault("02", string.Empty).Trim();
         return (null, new KhqrAccount(bank.Length is < 2 or > 60 ? "Bakong" : bank, name, number.Length is < 6 or > 30 ? bakongId : number, payload));
 
@@ -58,7 +64,7 @@ public sealed record KhqrAccount(string BankName, string AccountName, string Num
         fields.TryGetValue("54", out var text) && !(decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out var amount) && amount == 0);
 
     /// <summary>The fields up to the first one that can't be read: unlike <see cref="Khqr.Parse"/>, a stranger's code never throws.</summary>
-    private static Dictionary<string, string> Fields(string text)
+    internal static Dictionary<string, string> Fields(string text)
     {
         var fields = new Dictionary<string, string>(StringComparer.Ordinal);
         var i = 0;

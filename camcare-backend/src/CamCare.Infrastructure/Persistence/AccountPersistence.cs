@@ -62,7 +62,7 @@ internal sealed class AccountDeletionStore(AppDbContext db) : IAccountDeletionSt
 
         // An account that was paid before keeps its row for the payout records, without the number or the name.
         await database.ExecuteSqlAsync($"""
-            UPDATE payout_accounts SET account_name = 'Removed', bank_name = '', protected_ref = 'removed', updated_at = {at} WHERE provider_id = {userId}
+            UPDATE payout_accounts SET account_name = 'Removed', bank_name = '', protected_ref = 'removed', protected_khqr = NULL, updated_at = {at} WHERE provider_id = {userId}
             """, cancellationToken);
         var photos = await database.SqlQuery<string>($"""DELETE FROM provider_photos WHERE provider_id = {userId} RETURNING file_key AS "Value" """).ToListAsync(cancellationToken);
         var documents = await database.SqlQuery<string>($"""DELETE FROM provider_documents WHERE provider_id = {userId} RETURNING file_key AS "Value" """).ToListAsync(cancellationToken);

@@ -449,6 +449,7 @@ Table payout_accounts {
   account_name varchar(150) [not null]
   protected_ref varchar(255) [not null, note: 'encrypted or tokenized, never logged']
   created_at timestamptz [not null, default: `now()`]
+  protected_khqr text [note: 'encrypted; null when the account was typed in']
 }
 
 Table payouts {
