@@ -113,20 +113,30 @@ public sealed class ProviderApplication : Entity
     /// <summary>The provider profile has the same id as its user account.</summary>
     public static ProviderApplication Start(Guid userId, string businessName, ProviderType type, string? bio, DateTimeOffset now)
     {
+        var application = new ProviderApplication { Id = userId, CreatedAt = now };
+        application.SetDetails(businessName, type, bio, now);
+        return application;
+    }
+
+    /// <summary>
+    /// The name, type and description, as sent with the application. They can change until an admin approves it; after
+    /// that only the description can (<see cref="UpdateBio"/>), because an admin checked the rest.
+    /// </summary>
+    public void SetDetails(string businessName, ProviderType type, string? bio, DateTimeOffset now)
+    {
+        if (Status is ProviderStatus.Verified or ProviderStatus.Suspended)
+        {
+            throw new DomainException("provider.already_decided", "An approved application cannot be changed.");
+        }
+
         if (string.IsNullOrWhiteSpace(businessName) || businessName.Trim().Length > 150)
         {
             throw new DomainException("provider.business_name", "Give a business name of up to 150 characters.");
         }
 
-        return new ProviderApplication
-        {
-            Id = userId,
-            BusinessName = businessName.Trim(),
-            Type = type,
-            Bio = bio?.Trim(),
-            CreatedAt = now,
-            UpdatedAt = now,
-        };
+        BusinessName = businessName.Trim();
+        Type = type;
+        UpdateBio(bio, now);
     }
 
     public void Submit(IEnumerable<ApplicationDocument> documents, IEnumerable<Guid> categoryIds, IReadOnlyCollection<string> requiredDocTypes, DateTimeOffset now)
@@ -136,14 +146,43 @@ public sealed class ProviderApplication : Entity
             throw new DomainException("provider.cannot_submit", $"An application in status {Status} cannot be submitted.");
         }
 
+        Replace(documents.ToList(), kept: [], categoryIds.Distinct().ToList(), requiredDocTypes, now);
+        _verifications.Add(new ProviderVerification(Id, now));
+        Move(ProviderStatus.Pending, now);
+    }
+
+    /// <summary>
+    /// The applicant corrects an application that is still waiting. Documents not sent again stay; a new one replaces the
+    /// old one of its type. It keeps its place in the queue. Answers the file keys that are no longer used.
+    /// </summary>
+    public IReadOnlyList<string> Change(IEnumerable<ApplicationDocument> documents, IEnumerable<Guid> categoryIds, IReadOnlyCollection<string> requiredDocTypes, DateTimeOffset now)
+    {
+        if (Status != ProviderStatus.Pending)
+        {
+            throw new DomainException("provider.already_decided", "Only an application that is still waiting can be changed.");
+        }
+
         var docs = documents.ToList();
-        var categories = categoryIds.Distinct().ToList();
+        var waiting = _documents.Where(d => d.Status == DocStatus.Pending).ToList();
+        var dropped = waiting.Where(d => docs.Any(n => n.DocType == d.DocType) || !requiredDocTypes.Contains(d.DocType)).ToList();
+        Replace(docs, waiting.Except(dropped).Select(d => d.DocType).ToList(), categoryIds.Distinct().ToList(), requiredDocTypes, now);
+        foreach (var doc in dropped)
+        {
+            _documents.Remove(doc);
+        }
+
+        UpdatedAt = now;
+        return dropped.Select(d => d.FileKey).Where(key => docs.All(n => n.FileKey != key)).ToList();
+    }
+
+    private void Replace(List<ApplicationDocument> docs, List<string> kept, List<Guid> categories, IReadOnlyCollection<string> requiredDocTypes, DateTimeOffset now)
+    {
         if (categories.Count == 0)
         {
             throw new DomainException("provider.categories", "Choose at least one category.");
         }
 
-        var missing = requiredDocTypes.Where(required => docs.All(d => d.DocType != required)).ToList();
+        var missing = requiredDocTypes.Where(required => !kept.Contains(required) && docs.All(d => d.DocType != required)).ToList();
         if (missing.Count > 0)
         {
             throw new DomainException("provider.documents_missing", $"Missing documents: {string.Join(", ", missing)}.");
@@ -159,13 +198,11 @@ public sealed class ProviderApplication : Entity
             _documents.Add(new ProviderDocument(Id, doc.DocType, doc.FileKey, now));
         }
 
+        _categories.RemoveAll(link => !categories.Contains(link.CategoryId));
         foreach (var categoryId in categories.Where(c => _categories.All(link => link.CategoryId != c)))
         {
             _categories.Add(new ProviderCategoryLink { ProviderId = Id, CategoryId = categoryId });
         }
-
-        _verifications.Add(new ProviderVerification(Id, now));
-        Move(ProviderStatus.Pending, now);
     }
 
     public void Approve(Guid adminId, string? note, DateTimeOffset now)

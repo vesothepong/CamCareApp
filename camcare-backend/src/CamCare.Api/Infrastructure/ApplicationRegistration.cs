@@ -63,6 +63,7 @@ public static class ApplicationRegistration
         services.AddScoped<UploadProviderDocumentHandler>();
         services.AddScoped<GetMyApplicationHandler>();
         services.AddScoped<RequiredDocumentsHandler>();
+        services.AddScoped<ChangeProviderApplicationHandler>();
         services.AddScoped<DecideProviderApplicationHandler>();
         services.AddScoped<ApplicationReviewHandler>();
         services.AddScoped<UpdateProviderProfileHandler>();
@@ -70,6 +71,7 @@ public static class ApplicationRegistration
         services.AddScoped<CamCare.Application.Features.Admin.AdminListsHandler>();
         services.AddScoped<CamCare.Application.Features.Admin.SetUserStatusHandler>();
         services.AddScoped<ListPendingApplicationsHandler>();
+        services.AddScoped<ListDecidedApplicationsHandler>();
 
         // Step 2, trust: photos, reports and review moderation.
         services.AddScoped<CamCare.Application.Features.Trust.ProviderPhotoLinks>();

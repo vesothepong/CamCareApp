@@ -188,6 +188,9 @@ internal sealed class AdminQueries(AppDbContext db) : IAdminQueries
         CreatedAt = u.CreatedAt,
     };
 
+    /// <summary>"%search%" with the search's own % and _ taken literally.</summary>
+    internal static string Like(string search) => Patterns(search).Like;
+
     /// <summary>"%search%" for names and codes; a local number like 012 345 678 also matches its stored +85512345678.</summary>
     private static (string Like, string Phone) Patterns(string search)
     {

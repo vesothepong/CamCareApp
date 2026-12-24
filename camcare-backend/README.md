@@ -135,9 +135,13 @@ The web platform's application form uses three routes besides `POST /provider/ap
 | `POST /provider/documents` | One document as multipart/form-data: `file` (JPEG or PNG photo up to 5 MB, or PDF up to 8 MB) and `docType`. Photos are cleaned like chat photos (no hidden location). Stored privately under `provider-docs/{user}/…`; answers `{ fileKey, docType, contentType, size }` |
 | `GET /provider/application` | The person's own application: status, what was sent, each document's review status, and the admin's reason after a rejection. 404 `provider.no_application` before applying |
 
-An application may only list files under its own applicant's folder (`provider.document_unknown` otherwise), so nobody can attach another person's ID. `tests/ApiHarness/e2e_provider_application.py` checks the whole path over HTTP (15 checks), including reject, fix and send again.
+An application may only list files under its own applicant's folder (`provider.document_unknown` otherwise), so nobody can attach another person's ID. `tests/ApiHarness/e2e_provider_application.py` checks the whole path over HTTP (28 checks), including reject, fix and send again.
 
 **Quotation status on booking lists (Phase 10.5).** Booking list and detail answers also carry `quotationStatus` for quote-based bookings (`pending`, `revision_requested`, `accepted`, …). When a customer asks for a new price the booking stays `quoted`, so this field is how the provider's list knows the next step is theirs.
+
+**Changing a waiting application.** `PUT /api/v1/provider/application` takes the same body as sending one, but `documents` lists only new files: the others stay, and a replaced file is deleted. It works only while the application is `pending` (409 `provider.already_decided` afterwards) and keeps its place in the queue. The review answer carries `version` and `changedAt`; the decision sends `version` back, and 409 `provider.changed` means the applicant changed it in the meantime.
+
+**Decided applications.** `GET /api/v1/admin/provider-applications/decided?status=approved|rejected&q=&page=&pageSize=` lists the history, latest decision first, with who decided and the reason. Suspended providers stay under `approved`.
 
 **Reviewing an application (Phase 10.9).** `GET /api/v1/admin/provider-applications/{providerId}` (admin with a second factor) answers everything needed to decide:
 - the applicant's name, phone and email;

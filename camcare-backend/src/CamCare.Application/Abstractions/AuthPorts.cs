@@ -92,6 +92,10 @@ public interface IRefreshTokenRepository
 
 public sealed record PendingApplicationSummary(Guid ProviderId, string BusinessName, ProviderType Type, DateTimeOffset SubmittedAt, int DocumentCount);
 
+/// <summary>One decided application in the admin's history. A provider suspended later still counts as approved.</summary>
+public sealed record DecidedApplicationSummary(
+    Guid ProviderId, string BusinessName, ProviderType Type, ProviderStatus Status, DateTimeOffset? SubmittedAt, DateTimeOffset? DecidedAt, string? DecidedBy, string? Note);
+
 public interface IProviderApplicationRepository
 {
     Task<ProviderApplication?> FindAsync(Guid providerUserId, CancellationToken cancellationToken);
@@ -99,6 +103,9 @@ public interface IProviderApplicationRepository
     Task AddAsync(ProviderApplication application, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<PendingApplicationSummary>> ListPendingAsync(CancellationToken cancellationToken);
+
+    /// <summary>Approved or rejected applications, the latest decision first, searched by business name.</summary>
+    Task<(IReadOnlyList<DecidedApplicationSummary> Items, int Total)> ListDecidedAsync(bool approved, string? search, int page, int pageSize, CancellationToken cancellationToken);
 
     Task<int> CountActiveCategoriesAsync(IReadOnlyCollection<Guid> categoryIds, CancellationToken cancellationToken);
 

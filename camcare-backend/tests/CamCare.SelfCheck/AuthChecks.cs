@@ -453,6 +453,59 @@ internal static class AuthChecks
             var allowed = new ListPendingApplicationsHandler(new TestUser(Guid.NewGuid(), [Roles.Admin], [AuthMethods.Mfa]), w.Providers).HandleAsync(default).GetAwaiter().GetResult();
             return denied.Failure?.Kind == ErrorKind.Forbidden && allowed.Value!.Count == 1;
         });
+        check("provider: a waiting application can be changed; documents not sent again stay, a replaced file is deleted", () =>
+        {
+            var w = new World();
+            var user = w.AddCustomer();
+            w.Submit(user.Id, ["national_id", "certificate_or_reference"]);
+            var app = w.Providers.All[0];
+            var storage = new MemStorage();
+            var oldId = app.Documents.Single(d => d.DocType == "national_id").FileKey;
+            storage.PutAsync(oldId, [1], "application/pdf", default).GetAwaiter().GetResult();
+            var newId = $"{ProviderDocumentFiles.Prefix(user.Id)}{Guid.NewGuid():N}.pdf";
+            var changed = w.Change(user.Id, storage, "Vuthy Cooling", new ApplicationDocument("national_id", newId));
+            return changed.Value?.Status == ProviderStatus.Pending && app.BusinessName == "Vuthy Cooling" && app.Verifications.Count == 1
+                && app.Documents.Count == 2 && app.Documents.Single(d => d.DocType == "national_id").FileKey == newId && !storage.Files.ContainsKey(oldId);
+        });
+        check("provider: an approved application cannot be changed", () =>
+        {
+            var w = new World();
+            var user = w.AddCustomer();
+            w.Submit(user.Id, ["national_id", "certificate_or_reference"]);
+            w.Decide(new TestUser(Guid.NewGuid(), [Roles.Admin], [AuthMethods.Mfa]), user.Id, true);
+            var app = w.Providers.All[0];
+            return w.Change(user.Id, new MemStorage(), "Someone Else").Failure?.Code == "provider.already_decided" && app.BusinessName == "Vuthy Air Care"
+                && Throws(() => app.SetDetails("Someone Else", ProviderType.Company, null, DateTimeOffset.UtcNow), "provider.already_decided");
+        });
+        check("provider: an admin cannot decide on a version they have not read", () =>
+        {
+            var w = new World();
+            var user = w.AddCustomer();
+            w.Submit(user.Id, ["national_id", "certificate_or_reference"]);
+            var admin = new TestUser(Guid.NewGuid(), [Roles.Admin], [AuthMethods.Mfa]);
+            var seen = w.Providers.All[0].UpdatedAt;
+            w.Clock.Advance(TimeSpan.FromMinutes(1));
+            w.Change(user.Id, new MemStorage(), "Vuthy Cooling");
+            var stale = w.Decide(admin, user.Id, true, null, seen);
+            var fresh = w.Decide(admin, user.Id, true, null, w.Providers.All[0].UpdatedAt);
+            return stale.Failure?.Code == "provider.changed" && fresh.Value?.Status == ProviderStatus.Verified;
+        });
+        check("provider: a decided application leaves the queue and stays in the admin's history", () =>
+        {
+            var w = new World();
+            var user = w.AddCustomer();
+            w.Submit(user.Id, ["national_id", "certificate_or_reference"]);
+            var admin = new TestUser(Guid.NewGuid(), [Roles.Admin], [AuthMethods.Mfa]);
+            var history = new ListDecidedApplicationsHandler(admin, w.Providers);
+            var before = history.HandleAsync(false, null, null, null, default).GetAwaiter().GetResult().Value!.Total;
+            w.Providers.All[0].Reject(admin.UserId!.Value, "The ID photo is blurry.", DateTimeOffset.UtcNow);
+            var rejected = history.HandleAsync(false, null, null, null, default).GetAwaiter().GetResult().Value!;
+            var approved = history.HandleAsync(true, null, null, null, default).GetAwaiter().GetResult().Value!;
+            var other = history.HandleAsync(false, "no such name", null, null, default).GetAwaiter().GetResult().Value!;
+            var denied = new ListDecidedApplicationsHandler(new TestUser(Guid.NewGuid(), [Roles.Admin], []), w.Providers).HandleAsync(false, null, null, null, default).GetAwaiter().GetResult();
+            return before == 0 && rejected.Total == 1 && rejected.Items[0].Note == "The ID photo is blurry." && approved.Total == 0 && other.Total == 0
+                && denied.Failure?.Kind == ErrorKind.Forbidden;
+        });
     }
 
     private const string AdminEmail = "sokha.admin@camcare.com";
@@ -532,6 +585,16 @@ internal sealed class MemProviders : IProviderApplicationRepository
     public Task<IReadOnlyList<PendingApplicationSummary>> ListPendingAsync(CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<PendingApplicationSummary>>(All.Where(a => a.Status == ProviderStatus.Pending)
             .Select(a => new PendingApplicationSummary(a.Id, a.BusinessName, a.Type, a.Verifications[^1].SubmittedAt, a.Documents.Count)).ToList());
+    public Task<(IReadOnlyList<DecidedApplicationSummary> Items, int Total)> ListDecidedAsync(bool approved, string? search, int page, int pageSize, CancellationToken ct)
+    {
+        var found = All.Where(a => approved ? a.Status is ProviderStatus.Verified or ProviderStatus.Suspended : a.Status == ProviderStatus.Rejected)
+            .Where(a => search is null || a.BusinessName.Contains(search, StringComparison.OrdinalIgnoreCase))
+            .Select(a => (a, last: a.Verifications.LastOrDefault(v => v.DecidedAt != null)))
+            .OrderByDescending(x => x.last?.DecidedAt ?? x.a.UpdatedAt).ToList();
+        return Task.FromResult<(IReadOnlyList<DecidedApplicationSummary>, int)>((found.Skip((page - 1) * pageSize).Take(pageSize)
+            .Select(x => new DecidedApplicationSummary(x.a.Id, x.a.BusinessName, x.a.Type, x.a.Status, x.last?.SubmittedAt, x.last?.DecidedAt, x.last is null ? null : "Admin", x.last?.DecisionNote)).ToList(), found.Count));
+    }
+
     public Task<int> CountActiveCategoriesAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct) => Task.FromResult(ids.Count(id => id == CategoryId));
     public Task<IReadOnlyCollection<string>> RequiredDocTypesAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct) =>
         Task.FromResult<IReadOnlyCollection<string>>(["national_id", "certificate_or_reference"]);
@@ -634,6 +697,10 @@ internal sealed class World
             new SubmitProviderApplicationCommand("Vuthy Air Care", ProviderType.Individual, null,
                 docTypes.Select(t => new ApplicationDocument(t, $"{ProviderDocumentFiles.Prefix(userId)}{Guid.NewGuid():N}.pdf")).ToList(), categories ?? [MemProviders.CategoryId]), default).GetAwaiter().GetResult();
 
-    public Result<ApplicationStatusView> Decide(ICurrentUser actor, Guid providerId, bool approve, string? reason = null) =>
-        new DecideProviderApplicationHandler(actor, Providers, Audit, Uow, Clock).HandleAsync(new DecideProviderApplicationCommand(providerId, approve, reason), default).GetAwaiter().GetResult();
+    public Result<ApplicationStatusView> Decide(ICurrentUser actor, Guid providerId, bool approve, string? reason = null, DateTimeOffset? seen = null) =>
+        new DecideProviderApplicationHandler(actor, Providers, Audit, Uow, Clock).HandleAsync(new DecideProviderApplicationCommand(providerId, approve, reason, seen), default).GetAwaiter().GetResult();
+
+    public Result<ApplicationStatusView> Change(Guid userId, IFileStorage storage, string name, params ApplicationDocument[] documents) =>
+        new ChangeProviderApplicationHandler(new TestUser(userId), Providers, storage, Audit, Uow, Clock).HandleAsync(
+            new SubmitProviderApplicationCommand(name, ProviderType.Individual, null, documents, [MemProviders.CategoryId]), default).GetAwaiter().GetResult();
 }

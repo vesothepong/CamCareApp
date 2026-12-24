@@ -12,7 +12,7 @@ public sealed record DocumentBody(string DocType, string FileKey);
 
 public sealed record SubmitApplicationBody(string BusinessName, ProviderType Type, string? Bio, List<DocumentBody> Documents, List<Guid> CategoryIds);
 
-public sealed record DecisionBody(bool Approve, string? Reason);
+public sealed record DecisionBody(bool Approve, string? Reason, DateTimeOffset? Version = null);
 
 public sealed record UpdateProviderProfileBody(string? Bio);
 
@@ -36,6 +36,20 @@ public static class ProviderAndAdminEndpoints
             .RequireAuthorization(Policies.Customer)
             .WithTags("Providers")
             .WithName("SubmitProviderApplication");
+
+        // Correcting an application that is still waiting. Only new documents are sent; the others stay.
+        v1.MapPut("/provider/application", async (SubmitApplicationBody body, ChangeProviderApplicationHandler handler, CancellationToken ct) =>
+            {
+                var errors = Validate(body, minDocuments: 0);
+                return errors.Count > 0
+                    ? Results.ValidationProblem(errors)
+                    : (await handler.HandleAsync(
+                        new SubmitProviderApplicationCommand(body.BusinessName, body.Type, body.Bio, body.Documents.Select(d => new ApplicationDocument(d.DocType, d.FileKey)).ToList(), body.CategoryIds),
+                        ct)).ToOk();
+            })
+            .RequireAuthorization(Policies.Customer)
+            .WithTags("Providers")
+            .WithName("ChangeProviderApplication");
 
         // The application form (web platform, step 10.3): documents first, then the application that lists them.
         v1.MapPost("/provider/documents", async (IFormFile? file, [FromForm] string? docType, UploadProviderDocumentHandler handler, CancellationToken ct) =>
@@ -100,6 +114,17 @@ public static class ProviderAndAdminEndpoints
             return result.IsSuccess ? Results.Ok(result.Value) : result.Failure!.ToProblem();
         }).RequireAuthorization(Policies.AdminWithMfa).WithName("ListPendingApplications");
 
+        // The history behind the queue: what was approved or rejected, newest decision first.
+        admin.MapGet("/provider-applications/decided", async (string? status, string? q, int? page, int? pageSize, ListDecidedApplicationsHandler handler, CancellationToken ct) =>
+        {
+            if (status is not ("approved" or "rejected"))
+            {
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["status"] = ["Use 'approved' or 'rejected'."] });
+            }
+
+            return (await handler.HandleAsync(status == "approved", q, page, pageSize, ct)).ToOk();
+        }).RequireAuthorization(Policies.AdminWithMfa).WithName("ListDecidedApplications");
+
         admin.MapGet("/provider-applications/{providerId:guid}", async (Guid providerId, ApplicationReviewHandler handler, CancellationToken ct) =>
         {
             var result = await handler.HandleAsync(providerId, ct);
@@ -108,14 +133,14 @@ public static class ProviderAndAdminEndpoints
 
         admin.MapPost("/provider-applications/{providerId:guid}/decision", async (Guid providerId, DecisionBody body, DecideProviderApplicationHandler handler, CancellationToken ct) =>
         {
-            var result = await handler.HandleAsync(new DecideProviderApplicationCommand(providerId, body.Approve, body.Reason), ct);
+            var result = await handler.HandleAsync(new DecideProviderApplicationCommand(providerId, body.Approve, body.Reason, body.Version), ct);
             return result.IsSuccess ? Results.Ok(result.Value) : result.Failure!.ToProblem();
         }).RequireAuthorization(Policies.AdminWithMfa).WithName("DecideProviderApplication");
 
         return v1;
     }
 
-    private static Dictionary<string, string[]> Validate(SubmitApplicationBody body)
+    private static Dictionary<string, string[]> Validate(SubmitApplicationBody body, int minDocuments = 1)
     {
         var errors = new Dictionary<string, string[]>();
         if (string.IsNullOrWhiteSpace(body.BusinessName) || body.BusinessName.Length > 150)
@@ -123,9 +148,9 @@ public static class ProviderAndAdminEndpoints
             errors[nameof(body.BusinessName)] = ["Give a business name of up to 150 characters."];
         }
 
-        if (body.Documents is null || body.Documents.Count is 0 or > 10 || body.Documents.Any(d => string.IsNullOrWhiteSpace(d.DocType) || d.DocType.Length > 30 || string.IsNullOrWhiteSpace(d.FileKey) || d.FileKey.Length > 255))
+        if (body.Documents is null || body.Documents.Count > 10 || body.Documents.Count < minDocuments || body.Documents.Any(d => string.IsNullOrWhiteSpace(d.DocType) || d.DocType.Length > 30 || string.IsNullOrWhiteSpace(d.FileKey) || d.FileKey.Length > 255))
         {
-            errors[nameof(body.Documents)] = ["Send between 1 and 10 documents, each with a type and a file."];
+            errors[nameof(body.Documents)] = [$"Send between {minDocuments} and 10 documents, each with a type and a file."];
         }
 
         if (body.CategoryIds is null || body.CategoryIds.Count is 0 or > 20)

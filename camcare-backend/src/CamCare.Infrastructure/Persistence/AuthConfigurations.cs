@@ -124,7 +124,10 @@ internal sealed class ProviderApplicationConfiguration : IEntityTypeConfiguratio
         builder.Property(x => x.RatingCount).HasColumnName("rating_count").ReadOnlyColumn();
         builder.Property(x => x.AvgResponseMinutes).HasColumnName("avg_response_minutes").ReadOnlyColumn();
         builder.Property(x => x.CreatedAt).HasColumnName("created_at");
-        builder.Property(x => x.UpdatedAt).HasColumnName("updated_at");
+
+        // An applicant's correction and an admin's decision can happen at the same moment: the second one to save is refused
+        // (409), so nobody approves details they have not read.
+        builder.Property(x => x.UpdatedAt).HasColumnName("updated_at").IsConcurrencyToken();
 
         builder.HasMany(x => x.Documents).WithOne().HasForeignKey(x => x.ProviderId);
         builder.Navigation(x => x.Documents).HasField("_documents").UsePropertyAccessMode(PropertyAccessMode.Field);

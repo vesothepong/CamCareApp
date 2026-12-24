@@ -97,22 +97,45 @@ check("an admin opens the application: who applied, what they offer, and both do
       s == 200 and rv["status"] == "pending" and rv["businessName"] == "Dara Water Pumps" and rv["phone"]
       and rv["categoryIds"] == [cat["id"]] and len(rv["documents"]) == 2 and all(d["current"] and d["url"] for d in rv["documents"])
       and [d["isPdf"] for d in sorted(rv["documents"], key=lambda d: d["docType"])] == [True, False] and len(rv["history"]) == 1)
+
+# While it waits, the applicant may correct it; the admin then decides on the new version only
+import time; time.sleep(5.2)
+seen = rv["version"]
+s, better_id = upload("national_id", PDF, dara, "id2.pdf", "application/pdf")
+s, b = call("PUT", "/api/v1/provider/application", {**application, "businessName": "Dara Pumps", "documents": [{"docType": "national_id", "fileKey": better_id["fileKey"]}]}, dara)
+s2, rv = call("GET", f"/api/v1/admin/provider-applications/{mine['providerId']}", token=admin)
+check("a waiting application can be changed with one new document; the other one stays",
+      s == 200 and b["status"] == "pending" and rv["businessName"] == "Dara Pumps" and len(rv["documents"]) == 2 and all(d["current"] for d in rv["documents"])
+      and len(rv["history"]) == 1 and rv["changedAt"] and all(d["isPdf"] for d in rv["documents"]))
+s, b = call("POST", f"/api/v1/admin/provider-applications/{mine['providerId']}/decision", {"approve": True, "version": seen}, admin)
+check("approving the version from before the change is refused (409 provider.changed)", s == 409 and b.get("code") == "provider.changed")
 s, _ = call("GET", f"/api/v1/admin/provider-applications/{mine['providerId']}", token=dara)
 check("the applicant cannot open the admin review (403)", s == 403)
 s, _ = call("GET", f"/api/v1/admin/provider-applications/{uuid.uuid4()}", token=admin)
 check("an unknown application is 404", s == 404)
-s, b = call("POST", f"/api/v1/admin/provider-applications/{mine['providerId']}/decision", {"approve": False, "reason": "The ID photo is blurry."}, admin)
+s, b = call("POST", f"/api/v1/admin/provider-applications/{mine['providerId']}/decision", {"approve": False, "reason": "The ID photo is blurry.", "version": rv["version"]}, admin)
 check("an admin rejects it with a reason", s == 200 and b["status"] == "rejected")
 s, mine = call("GET", "/api/v1/provider/application", token=dara)
 check("the applicant sees the reason, so they can fix it", mine["status"] == "rejected" and mine["decisionNote"] == "The ID photo is blurry.")
 
+s, old = call("GET", "/api/v1/admin/provider-applications/decided?status=rejected", token=admin)
+row = next((x for x in old["items"] if x["providerId"] == mine["providerId"]), None)
+s2, queue = call("GET", "/api/v1/admin/provider-applications", token=admin)
+check("a rejected application leaves the queue and is in the history with the reason and the date",
+      s == 200 and row and row["status"] == "rejected" and row["note"] == "The ID photo is blurry." and row["decidedAt"]
+      and all(x["providerId"] != mine["providerId"] for x in queue))
+s, _ = call("GET", "/api/v1/admin/provider-applications/decided?status=rejected", token=dara)
+s2, _ = call("GET", "/api/v1/admin/provider-applications/decided?status=other", token=admin)
+check("the history is for admins only (403), and an unknown status is refused (400)", s == 403 and s2 == 400)
+
 s, new_id = upload("national_id", PDF, dara, "id-scan.pdf", "application/pdf")
 application["documents"][0]["fileKey"] = new_id["fileKey"]
+application["businessName"] = "Dara Water Pumps & Pipes"
 s, b = call("POST", "/api/v1/provider/application", application, dara)
 s, mine = call("GET", "/api/v1/provider/application", token=dara)
 id_now = next(d for d in mine["documents"] if d["docType"] == "national_id")
 check("after a fix it can be sent again: pending, the new ID counts, and the old reason is gone",
-      b["status"] == "pending" and mine["status"] == "pending" and id_now["status"] == "pending" and mine["decisionNote"] is None)
+      b["status"] == "pending" and mine["status"] == "pending" and mine["businessName"] == "Dara Water Pumps & Pipes" and id_now["status"] == "pending" and mine["decisionNote"] is None)
 s, rv = call("GET", f"/api/v1/admin/provider-applications/{mine['providerId']}", token=admin)
 current = [d for d in rv["documents"] if d["current"]]
 check("the admin sees the new documents to decide on, the rejected ones as history, and the earlier reason",
@@ -123,6 +146,12 @@ check("the admin sees the new documents to decide on, the rejected ones as histo
 s, b = call("POST", f"/api/v1/admin/provider-applications/{mine['providerId']}/decision", {"approve": True}, admin)
 s, mine = call("GET", "/api/v1/provider/application", token=dara)
 check("once approved the applicant is verified", mine["status"] == "verified" and mine["verifiedAt"])
+s, b = call("PUT", "/api/v1/provider/application", {**application, "businessName": "Someone Else", "documents": []}, dara)
+check("after approval it can no longer be changed (409 provider.already_decided)", s == 409 and b.get("code") == "provider.already_decided")
+s, ok = call("GET", "/api/v1/admin/provider-applications/decided?status=approved", token=admin)
+s, old = call("GET", "/api/v1/admin/provider-applications/decided?status=rejected", token=admin)
+check("the history moves it from rejected to approved",
+      any(x["providerId"] == mine["providerId"] for x in ok["items"]) and all(x["providerId"] != mine["providerId"] for x in old["items"]))
 
 # Settings (Phase 10.11): the description can change without a new review
 prov_tok = f"test.{mine['providerId']}.customer+provider.otp"

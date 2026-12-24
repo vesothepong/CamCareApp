@@ -24,7 +24,9 @@ public sealed record ApplicationReviewView(
     IReadOnlyList<Guid> CategoryIds,
     IReadOnlyList<ReviewDocumentView> Documents,
     IReadOnlyList<ReviewDecisionView> History,
-    DateTimeOffset? SubmittedAt);
+    DateTimeOffset? SubmittedAt,
+    DateTimeOffset? ChangedAt,
+    DateTimeOffset Version);
 
 /// <summary>
 /// An admin opens one application to review it (UC-17). Identity documents are private, so every opening is written to
@@ -39,6 +41,10 @@ public sealed class ApplicationReviewHandler(
     IUnitOfWork unitOfWork)
 {
     public static readonly TimeSpan LinkLifetime = TimeSpan.FromMinutes(10);
+
+    /// <summary>When a waiting application was corrected after sending. Sending itself also touches the row, a moment apart.</summary>
+    private static DateTimeOffset? ChangedAt(Domain.Providers.ProviderApplication application, Domain.Providers.ProviderVerification? latest) =>
+        application.Status == ProviderStatus.Pending && latest is not null && application.UpdatedAt - latest.SubmittedAt > TimeSpan.FromSeconds(5) ? application.UpdatedAt : null;
 
     public async Task<Result<ApplicationReviewView>> HandleAsync(Guid providerId, CancellationToken cancellationToken)
     {
@@ -87,6 +93,8 @@ public sealed class ApplicationReviewHandler(
             application.Categories.Select(c => c.CategoryId).ToList(),
             documents,
             history.Select(v => new ReviewDecisionView(v.Status, v.DecisionNote, v.SubmittedAt, v.DecidedAt)).ToList(),
-            latest?.SubmittedAt));
+            latest?.SubmittedAt,
+            ChangedAt(application, latest),
+            application.UpdatedAt));
     }
 }

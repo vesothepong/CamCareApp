@@ -266,6 +266,8 @@ namespace CamCare.Infrastructure
         public Task<ProviderApplication?> FindAsync(Guid id, CancellationToken ct) => market.Providers.FindAsync(id, ct);
         public Task AddAsync(ProviderApplication a, CancellationToken ct) => market.Providers.AddAsync(a, ct);
         public Task<IReadOnlyList<PendingApplicationSummary>> ListPendingAsync(CancellationToken ct) => market.Providers.ListPendingAsync(ct);
+        public Task<(IReadOnlyList<DecidedApplicationSummary> Items, int Total)> ListDecidedAsync(bool approved, string? search, int page, int pageSize, CancellationToken ct) =>
+            market.Providers.ListDecidedAsync(approved, search, page, pageSize, ct);
         public Task<int> CountActiveCategoriesAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct) =>
             Task.FromResult(market.Categories.Count(c => c.IsActive && ids.Contains(c.Id)));
         public Task<IReadOnlyCollection<string>> RequiredDocTypesAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct) =>

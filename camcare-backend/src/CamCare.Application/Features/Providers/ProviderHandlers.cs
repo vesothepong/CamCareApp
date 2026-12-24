@@ -1,5 +1,6 @@
 using CamCare.Application.Abstractions;
 using CamCare.Application.Common;
+using CamCare.Application.Features.Admin;
 using CamCare.Domain;
 using CamCare.Domain.Auth;
 using CamCare.Domain.Providers;
@@ -55,6 +56,11 @@ public sealed class SubmitProviderApplicationHandler(
             application = ProviderApplication.Start(userId, command.BusinessName, command.Type, command.Bio, now);
             await applications.AddAsync(application, cancellationToken);
         }
+        else if (application.Status == ProviderStatus.Rejected)
+        {
+            // Sending a rejected application again also brings the corrected name, type and description.
+            application.SetDetails(command.BusinessName, command.Type, command.Bio, now);
+        }
 
         var required = await applications.RequiredDocTypesAsync(categories, cancellationToken);
         application.Submit(command.Documents, categories, required, now);
@@ -66,7 +72,73 @@ public sealed class SubmitProviderApplicationHandler(
     }
 }
 
-public sealed record DecideProviderApplicationCommand(Guid ProviderId, bool Approve, string? Reason);
+/// <summary>
+/// The applicant corrects an application that an admin has not decided yet. Documents that are not sent again stay as
+/// they were. Once it is decided this is refused: nobody can swap a name or an ID after an admin checked it.
+/// </summary>
+public sealed class ChangeProviderApplicationHandler(
+    ICurrentUser current,
+    IProviderApplicationRepository applications,
+    IFileStorage storage,
+    IAuditLog audit,
+    IUnitOfWork unitOfWork,
+    IClock clock)
+{
+    public async Task<Result<ApplicationStatusView>> HandleAsync(SubmitProviderApplicationCommand command, CancellationToken cancellationToken)
+    {
+        if (current.UserId is not { } userId)
+        {
+            return Result.Fail<ApplicationStatusView>(ErrorKind.Unauthorized, "auth.required", "Sign in first.");
+        }
+
+        var application = await applications.FindAsync(userId, cancellationToken);
+        if (application is null)
+        {
+            return Result.Fail<ApplicationStatusView>(ErrorKind.NotFound, "provider.no_application", "You have not applied yet.");
+        }
+
+        if (application.Status != ProviderStatus.Pending)
+        {
+            return Result.Fail<ApplicationStatusView>(ErrorKind.Conflict, "provider.already_decided", "An admin has already decided this application, so it can no longer be changed.");
+        }
+
+        if (command.Documents.Any(d => !ProviderDocumentFiles.BelongsTo(d.FileKey, userId)))
+        {
+            return Result.Fail<ApplicationStatusView>(ErrorKind.Validation, "provider.document_unknown", "Upload each document again, then save.");
+        }
+
+        var categories = command.CategoryIds.Distinct().ToList();
+        if (categories.Count == 0 || await applications.CountActiveCategoriesAsync(categories, cancellationToken) != categories.Count)
+        {
+            return Result.Fail<ApplicationStatusView>(ErrorKind.Validation, "provider.category_unknown", "Choose categories from the list.");
+        }
+
+        var now = clock.UtcNow;
+        var required = await applications.RequiredDocTypesAsync(categories, cancellationToken);
+        application.SetDetails(command.BusinessName, command.Type, command.Bio, now);
+        var unused = application.Change(command.Documents, categories, required, now);
+        await audit.RecordAsync(userId, "provider.application_changed", "provider", userId, cancellationToken);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+
+        // Replaced identity documents are not kept. After the save: a file left behind is harmless, a missing one is not.
+        foreach (var key in unused)
+        {
+            try
+            {
+                await storage.DeleteAsync(key, CancellationToken.None);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Best effort; nothing refers to the file any more.
+            }
+        }
+
+        return Result.Ok(new ApplicationStatusView(userId, application.Status));
+    }
+}
+
+/// <param name="SeenVersion">The version of the application the admin was reading, from the review page.</param>
+public sealed record DecideProviderApplicationCommand(Guid ProviderId, bool Approve, string? Reason, DateTimeOffset? SeenVersion = null);
 
 /// <summary>An admin with a second factor approves or rejects an application (use case UC-17).</summary>
 public sealed class DecideProviderApplicationHandler(
@@ -88,6 +160,12 @@ public sealed class DecideProviderApplicationHandler(
         if (application is null)
         {
             return Result.Fail<ApplicationStatusView>(ErrorKind.NotFound, "provider.not_found", "That application does not exist.");
+        }
+
+        // The applicant may correct a waiting application, so an admin only decides on the version they read.
+        if (command.SeenVersion is { } seen && application.Status == ProviderStatus.Pending && seen != application.UpdatedAt)
+        {
+            return Result.Fail<ApplicationStatusView>(ErrorKind.Conflict, "provider.changed", "The applicant changed this application while you were reading it. Check the new version, then decide.");
         }
 
         var now = clock.UtcNow;
@@ -116,6 +194,22 @@ public sealed class ListPendingApplicationsHandler(ICurrentUser current, IProvid
         }
 
         return Result.Ok(await applications.ListPendingAsync(cancellationToken));
+    }
+}
+
+/// <summary>The admin's history of applications: approved or rejected ones, so a decision can be looked up later.</summary>
+public sealed class ListDecidedApplicationsHandler(ICurrentUser current, IProviderApplicationRepository applications)
+{
+    public async Task<Result<AdminPage<DecidedApplicationSummary>>> HandleAsync(bool approved, string? search, int? page, int? pageSize, CancellationToken cancellationToken)
+    {
+        if (!AdminGuard.IsAdmin(current))
+        {
+            return AdminGuard.Denied<AdminPage<DecidedApplicationSummary>>();
+        }
+
+        var (number, size) = AdminGuard.Paging(page, pageSize);
+        var (items, total) = await applications.ListDecidedAsync(approved, AdminGuard.Search(search), number, size, cancellationToken);
+        return Result.Ok(new AdminPage<DecidedApplicationSummary>(items, total, number, size));
     }
 }
 

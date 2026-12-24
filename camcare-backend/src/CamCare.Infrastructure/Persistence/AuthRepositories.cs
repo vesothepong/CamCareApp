@@ -76,6 +76,49 @@ internal sealed class ProviderApplicationRepository(AppDbContext db) : IProvider
                 a.Documents.Count))
             .ToListAsync(cancellationToken);
 
+    public async Task<(IReadOnlyList<DecidedApplicationSummary> Items, int Total)> ListDecidedAsync(bool approved, string? search, int page, int pageSize, CancellationToken cancellationToken)
+    {
+        var decided = db.ProviderApplications.AsNoTracking()
+            .Where(a => db.Users.Any(u => u.Id == a.Id && u.Status != CamCare.Domain.UserStatus.Deleted));
+        decided = approved
+            ? decided.Where(a => a.Status == CamCare.Domain.ProviderStatus.Verified || a.Status == CamCare.Domain.ProviderStatus.Suspended)
+            : decided.Where(a => a.Status == CamCare.Domain.ProviderStatus.Rejected);
+        if (search is not null)
+        {
+            var like = AdminQueries.Like(search);
+            decided = decided.Where(a => EF.Functions.ILike(a.BusinessName, like));
+        }
+
+        var total = await decided.CountAsync(cancellationToken);
+        var rows = await decided
+            .OrderByDescending(a => a.Verifications.Max(v => v.DecidedAt) ?? a.VerifiedAt ?? a.UpdatedAt)
+            .ThenBy(a => a.Id)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(a => new { a.Id, a.BusinessName, a.Type, a.Status, a.VerifiedAt })
+            .ToListAsync(cancellationToken);
+
+        // One more query for the latest decision of each row on this page, with the admin's name.
+        var ids = rows.Select(r => r.Id).ToList();
+        var decisions = await db.Set<ProviderVerification>().AsNoTracking()
+            .Where(v => ids.Contains(v.ProviderId) && v.DecidedAt != null)
+            .Select(v => new
+            {
+                v.ProviderId,
+                v.SubmittedAt,
+                v.DecidedAt,
+                v.DecisionNote,
+                Admin = db.Users.Where(u => u.Id == v.DecidedBy).Select(u => u.DisplayName).FirstOrDefault(),
+            })
+            .ToListAsync(cancellationToken);
+
+        return (rows.Select(r =>
+        {
+            var last = decisions.Where(d => d.ProviderId == r.Id).OrderByDescending(d => d.DecidedAt).FirstOrDefault();
+            return new DecidedApplicationSummary(r.Id, r.BusinessName, r.Type, r.Status, last?.SubmittedAt, last?.DecidedAt ?? r.VerifiedAt, last?.Admin, last?.DecisionNote);
+        }).ToList(), total);
+    }
+
     public Task<int> CountActiveCategoriesAsync(IReadOnlyCollection<Guid> categoryIds, CancellationToken cancellationToken) =>
         db.Categories.CountAsync(c => categoryIds.Contains(c.Id) && c.IsActive, cancellationToken);
 
