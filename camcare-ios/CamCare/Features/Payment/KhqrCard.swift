@@ -10,16 +10,14 @@ struct KhqrCard: View {
     var width: CGFloat = 270
 
     private let ink = Color(hex: 0x1E2230)
+    private let red = Color(hex: 0xD3222F)
 
     var body: some View {
         VStack(spacing: 0) {
-            Text(verbatim: "KHQR")
-                .font(Fonts.app(18, .semibold, relativeTo: .headline))
-                .tracking(0.5)
-                .foregroundStyle(.white)
+            lettering
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 12)
-                .background(Palette.primary)
+                .background(red)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: name)
                     .font(Fonts.app(14, .medium, relativeTo: .subheadline))
@@ -54,6 +52,18 @@ struct KhqrCard: View {
         .shadow(color: Color(hex: 0x28468C).opacity(0.16), radius: 16, y: 8)
     }
 
+    /// The official KHQR lettering, once khqr-logo.png (in white) is added to Resources; until then plain text.
+    @ViewBuilder private var lettering: some View {
+        if let logo = UIImage(named: "khqr-logo") {
+            Image(uiImage: logo).resizable().scaledToFit().frame(height: 24)
+        } else {
+            Text(verbatim: "KHQR")
+                .font(Fonts.app(18, .semibold, relativeTo: .headline))
+                .tracking(0.5)
+                .foregroundStyle(.white)
+        }
+    }
+
     /// The official logo, once khqr-center.png is added to Resources; until then the currency sign.
     @ViewBuilder private var centre: some View {
         let side = width * 0.15
@@ -64,7 +74,7 @@ struct KhqrCard: View {
                 .font(.system(size: side * (currency == "KHR" ? 0.7 : 0.5), weight: .bold))
                 .foregroundStyle(.white)
                 .frame(width: side - 6, height: side - 6)
-                .background(Palette.primary, in: .circle)
+                .background(red, in: .circle)
                 .padding(3)
                 .background(.white, in: .circle)
         }
