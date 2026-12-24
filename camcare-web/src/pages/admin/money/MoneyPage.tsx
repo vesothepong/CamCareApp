@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { ChoiceCard } from '@/components/ui/choice'
 import { Field } from '@/components/ui/field'
-import { Qr } from '@/components/ui/qr'
+import { KhqrCard } from '@/components/ui/khqr-card'
 import { Spinner } from '@/components/ui/spinner'
 import { ErrorState, Skeleton } from '@/components/ui/states'
 import { TextareaField } from '@/components/ui/textarea'
@@ -96,6 +96,38 @@ function SendTo({ bank, name, number }: { bank: string; name: string; number: st
   )
 }
 
+/**
+ * The KHQR to scan, with the amount already inside. If a bank app doesn't accept it, the person's own code is one
+ * click away; then the amount is typed.
+ */
+function ScanToPay({ code, plain, name, amount, currency, language }: {
+  code: string | null; plain: string | null; name: string; amount: number; currency: string; language: Language
+}) {
+  const { t } = useTranslation()
+  const [usePlain, setUsePlain] = useState(false)
+  if (!code) return null
+  const withoutAmount = usePlain && plain !== null
+  const total = money(amount, currency, language)
+  return (
+    <div className="mt-4 flex flex-wrap items-center gap-x-8 gap-y-4">
+      <KhqrCard code={withoutAmount ? plain : code} name={name} label={t('adminMoney.khqrOf', { name })}
+        {...(withoutAmount ? {} : { amount, currency })} />
+      <div className="min-w-48 flex-1">
+        <ol className="list-decimal space-y-1.5 pl-5 text-[14px] text-ink">
+          <li>{t('adminMoney.khqrScan')}</li>
+          <li>{t('adminMoney.khqrName', { name })}</li>
+          <li>{t(withoutAmount ? 'adminMoney.khqrAmount' : 'adminMoney.khqrAmountInside', { amount: total })}</li>
+        </ol>
+        {plain && (
+          <Button variant="ghost" size="sm" className="mt-2 min-h-11" onClick={() => setUsePlain(!usePlain)}>
+            {t(withoutAmount ? 'adminMoney.khqrWithAmount' : 'adminMoney.khqrPlain')}
+          </Button>
+        )}
+      </div>
+    </div>
+  )
+}
+
 function RefundCard({ refund, language }: { refund: AdminRefund; language: Language }) {
   const { t } = useTranslation()
   const [reference, setReference] = useState('')
@@ -118,16 +150,7 @@ function RefundCard({ refund, language }: { refund: AdminRefund; language: Langu
       {refund.account ? (
         <>
           <SendTo bank={refund.account.bankName} name={refund.account.accountName} number={refund.account.accountNumber} />
-          {refund.account.khqr && (
-            <div className="mt-3 flex flex-wrap items-center gap-4">
-              <Qr text={refund.account.khqr} label={t('adminMoney.khqrOf', { name: refund.account.accountName })} className="size-52 shrink-0 rounded-[var(--radius-field)] border border-border" />
-              <ol className="min-w-48 flex-1 list-decimal space-y-1 pl-5 text-[14px] text-ink">
-                <li>{t('adminMoney.khqrScan')}</li>
-                <li>{t('adminMoney.khqrName', { name: refund.account.accountName })}</li>
-                <li>{t('adminMoney.khqrAmount', { amount: money(refund.amount, refund.currency, language) })}</li>
-              </ol>
-            </div>
-          )}
+          <ScanToPay code={refund.payKhqr} plain={refund.account.khqr} name={refund.account.accountName} amount={refund.amount} currency={refund.currency} language={language} />
         </>
       ) : (
         <p className="mt-3 rounded-[var(--radius-field)] bg-warning-tint px-3.5 py-3 text-[14px] font-medium text-warning">{t('adminMoney.noRefundAccount')}</p>
@@ -225,7 +248,14 @@ function PayeeCard({ payee, language }: { payee: Payee; language: Language }) {
         </div>
       </div>
       {payee.account ? (
-        <SendTo bank={`${payee.account.bankName} (${t(`payouts.${payee.account.type}`)})`} name={payee.account.accountName} number={payee.account.accountNumber} />
+        <>
+          <SendTo bank={`${payee.account.bankName} (${t(`payouts.${payee.account.type}`)})`} name={payee.account.accountName} number={payee.account.accountNumber} />
+          {first && Number(amount) === first.available ? (
+            <ScanToPay code={payee.payKhqr} plain={payee.account.khqr} name={payee.account.accountName} amount={first.available} currency={first.currency} language={language} />
+          ) : payee.payKhqr && first && (
+            <p className="mt-3 text-[14px] text-muted">{t('adminMoney.khqrFullOnly', { amount: money(first.available, first.currency, language) })}</p>
+          )}
+        </>
       ) : (
         <p className="mt-3 rounded-[var(--radius-field)] bg-warning-tint px-3.5 py-3 text-[14px] font-medium text-warning">{t('adminMoney.noAccount')}</p>
       )}

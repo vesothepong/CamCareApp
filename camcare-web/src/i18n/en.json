@@ -832,7 +832,16 @@
     "owed": "CamCare has paid you {{amount}} more than you have earned so far, because a job was refunded or is under review. You don't need to send anything back: any refunded amount comes off your next earnings.",
     "showAll": "Show all {{count}} payouts",
     "showFewer": "Show fewer",
-    "clearing": "{{amount}} more from jobs finished in the last 7 days. It is held while the customer can still report a problem, then it is ready to pay out."
+    "clearing": "{{amount}} more from jobs finished in the last 7 days. It is held while the customer can still report a problem, then it is ready to pay out.",
+    "khqrUpload": "Upload your KHQR",
+    "khqrFast": "Fastest: the name and bank fill in by themselves.",
+    "khqrHow": "Use a screenshot of the QR you receive money with, without an amount.",
+    "khqrOr": "or type the account",
+    "khqrYours": "Your KHQR",
+    "khqrCheck": "Is this your name? Your payouts go to this account.",
+    "khqrChange": "Use another account",
+    "khqrNotFound": "No QR code found in that picture. Use a clear screenshot that shows the whole QR.",
+    "khqrOther": "That QR code isn't a KHQR. Use the QR your bank app shows to receive money."
   },
   "money": {
     "title": "Money for this booking",
@@ -910,7 +919,11 @@
     "amount": "Amount ({{currency}})",
     "payoutReference": "Payout transfer reference",
     "recordPayout": "Record payout",
-    "exports": "CSV exports"
+    "exports": "CSV exports",
+    "khqrAmountInside": "The amount, {{amount}}, is already filled in. Check it and send.",
+    "khqrPlain": "Not working? Show the code without an amount",
+    "khqrWithAmount": "Show the code with the amount",
+    "khqrFullOnly": "The KHQR is made for the full {{amount}}. Enter that amount to see it."
   },
   "alerts": {
     "title": "Alerts",

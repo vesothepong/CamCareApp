@@ -1,8 +1,11 @@
 import QRCode from 'qrcode'
 
-/** A QR code drawn as one sharp shape on white, with the empty border scanners need. */
+/**
+ * A QR code drawn as one sharp shape on white, with the empty border scanners need. Level Q can still be read with a
+ * quarter of it hidden, which leaves plenty of room for a small mark in the centre.
+ */
 export function Qr({ text, label, className }: { text: string; label: string; className?: string }) {
-  const { size, data } = QRCode.create(text, { errorCorrectionLevel: 'M' }).modules
+  const { size, data } = QRCode.create(text, { errorCorrectionLevel: 'Q' }).modules
   const border = 4
   let path = ''
   data.forEach((dark, i) => {

@@ -47,7 +47,8 @@ export type PayoutAccount = { type: PayoutAccountType; bankName: string; account
 export type PayoutBalance = { currency: string; earned: number; paidOut: number; available: number; clearing: number; owed: number }
 export type PayoutItem = { id: string; amount: number; currency: string; reference: string; paidAt: string }
 export type ProviderPayouts = { account: PayoutAccount | null; balances: PayoutBalance[]; history: PayoutItem[]; schedule: string; nextPayoutOn: string }
-export type PayoutAccountBody = { type: PayoutAccountType; bankName: string; accountName: string; accountNumber: string }
+/** Typed in, or read by the server from a KHQR. */
+export type PayoutAccountBody = { type: PayoutAccountType; bankName: string; accountName: string; accountNumber: string } | { type: PayoutAccountType; khqr: string }
 
 /** `khqr`: the text of the customer's own KHQR, when they gave it, for the admin to scan. */
 export type RefundAccount = { bankName: string; accountName: string; accountNumber: string; updatedAt: string; khqr: string | null }
@@ -66,6 +67,8 @@ export type AdminRefund = {
   createdAt: string
   /** Where the customer wants it sent, in full; null until they tell us in the app. */
   account: RefundAccount | null
+  /** A KHQR to that account with the refund's amount inside; null when the account can't be paid by KHQR. */
+  payKhqr: string | null
 }
 
 export type AdminDispute = {
@@ -83,13 +86,15 @@ export type AdminDispute = {
 }
 
 /** The admin sees the full account number: it is what they send the money to. */
-export type FullPayoutAccount = { id: string; type: PayoutAccountType; bankName: string; accountName: string; accountNumber: string; updatedAt: string }
+export type FullPayoutAccount = { id: string; type: PayoutAccountType; bankName: string; accountName: string; accountNumber: string; updatedAt: string; khqr: string | null }
 
 export type Payee = {
   providerId: string
   businessName: string
   phone: string | null
   account: FullPayoutAccount | null
+  /** A KHQR with the first balance ready to pay inside; null when the account can't be paid by KHQR. */
+  payKhqr: string | null
   balances: PayoutBalance[]
   lastPaidAt: string | null
 }

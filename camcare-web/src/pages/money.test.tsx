@@ -158,10 +158,10 @@ describe('provider booking with a reported problem', () => {
 describe('admin refunds and payouts', () => {
   const queue: AdminMoney = {
     refunds: [{ id: 'r1', bookingId: 'b1', bookingCode: 'CC-1001', customerName: 'Srey Pov', customerPhone: '+85512800200', customerEmail: null, amount: 32, currency: 'USD', reason: 'Cancelled by the customer', paymentReference: 'demo-0001', createdAt: '2026-12-20T05:00:00Z',
-      account: { bankName: 'ACLEDA', accountName: 'POV SREY', accountNumber: '999888777', updatedAt: '2026-12-20T06:00:00Z', khqr: null } }],
+      account: { bankName: 'ACLEDA', accountName: 'POV SREY', accountNumber: '999888777', updatedAt: '2026-12-20T06:00:00Z', khqr: null }, payKhqr: null }],
     disputes: [{ id: 'd1', bookingId: 'b4', bookingCode: 'CC-1004', serviceTitle: 'Deep clean', customerName: 'Srey Pov', providerName: 'Sparkle Cleaners', total: 40, currency: 'USD', reason: 'The kitchen is not done.', providerResponse: null, createdAt: '2026-12-20T05:00:00Z' }],
     payouts: [{ providerId: 'p1', businessName: 'Sparkle Cleaners', phone: '+85512800100', lastPaidAt: null, balances: [{ currency: 'USD', earned: 69.6, paidOut: 0, available: 69.6, clearing: 0, owed: 0 }],
-      account: { id: 'a1', type: 'bank', bankName: 'ABA', accountName: 'Sparkle Cleaners', accountNumber: '000123456', updatedAt: '2026-12-20T00:00:00Z' } }],
+      account: { id: 'a1', type: 'bank', bankName: 'ABA', accountName: 'Sparkle Cleaners', accountNumber: '000123456', updatedAt: '2026-12-20T00:00:00Z', khqr: null }, payKhqr: null }],
   }
   const admin = (routes: Parameters<typeof fakeApi>[0]) => renderApp('/admin/money', { 'GET /api/v1/admin/money': () => ({ status: 200, body: queue }), ...routes }, ['admin'], { email: 'admin@camcare.local', mfaEnabled: true })
 
@@ -185,12 +185,31 @@ describe('admin refunds and payouts', () => {
     expect(within(refunds).getByText(/No refund account yet/)).toBeInTheDocument()
   })
 
-  it('shows the customer\'s KHQR to scan, with the amount to enter, only when they gave one', async () => {
-    const account = { ...queue.refunds[0].account!, khqr: '00020101021129200016srey_pov@example5802KH5908SREY POV6304ABCD' }
-    await admin({ 'GET /api/v1/admin/money': () => ({ status: 200, body: { ...queue, refunds: [{ ...queue.refunds[0], account }, { ...queue.refunds[0], id: 'r2' }] } }) })
+  const plain = '00020101021129200016srey_pov@example5802KH5908SREY POV6304ABCD'
+
+  it('shows a KHQR with the refund amount already inside, and the plain one if a bank app refuses it', async () => {
+    const user = userEvent.setup()
+    const refund = { ...queue.refunds[0], account: { ...queue.refunds[0].account!, khqr: plain }, payKhqr: plain.replace('5802', '540532.005802') }
+    await admin({ 'GET /api/v1/admin/money': () => ({ status: 200, body: { ...queue, refunds: [refund, { ...queue.refunds[0], id: 'r2' }] } }) })
     const refunds = await screen.findByRole('region', { name: 'Refunds to send (2)' })
-    expect(within(refunds).getAllByRole('img', { name: 'KHQR of POV SREY' })).toHaveLength(1)
+    const drawn = () => within(refunds).getByRole('img', { name: 'KHQR of POV SREY' }).innerHTML
+    const withAmount = drawn()
+    expect(within(refunds).getByText('32.00')).toBeInTheDocument()
+    expect(within(refunds).getByText('The amount, $32.00, is already filled in. Check it and send.')).toBeInTheDocument()
+    await user.click(within(refunds).getByRole('button', { name: 'Not working? Show the code without an amount' }))
+    expect(within(refunds).queryByText('32.00')).not.toBeInTheDocument()
     expect(within(refunds).getByText('Enter exactly $32.00 and send it.')).toBeInTheDocument()
+    expect(drawn()).not.toBe(withAmount)
+  })
+
+  it('hides the payout KHQR when another amount is typed, because the code holds the full one', async () => {
+    const user = userEvent.setup()
+    await admin({ 'GET /api/v1/admin/money': () => ({ status: 200, body: { ...queue, payouts: [{ ...queue.payouts[0], payKhqr: plain }] } }) })
+    const payouts = await screen.findByRole('region', { name: 'Payouts this week (1)' })
+    expect(within(payouts).getByRole('img', { name: 'KHQR of Sparkle Cleaners' })).toBeInTheDocument()
+    await user.type(within(payouts).getByLabelText('Amount (USD)'), '{Backspace}{Backspace}{Backspace}')
+    expect(within(payouts).queryByRole('img', { name: 'KHQR of Sparkle Cleaners' })).not.toBeInTheDocument()
+    expect(within(payouts).getByText(/made for the full \$69\.60/)).toBeInTheDocument()
   })
 
   it('marks a refund sent with its reference', async () => {

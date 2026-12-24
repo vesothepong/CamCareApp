@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Banknote, CalendarDays, Clock, Info, Landmark, Pencil } from 'lucide-react'
+import { Banknote, CalendarDays, Clock, Info, Landmark, Pencil, QrCode } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
@@ -7,10 +7,12 @@ import { Card } from '@/components/ui/card'
 import { ChoiceCard } from '@/components/ui/choice'
 import { Dialog } from '@/components/ui/dialog'
 import { Field } from '@/components/ui/field'
+import { KhqrCard } from '@/components/ui/khqr-card'
 import { Spinner } from '@/components/ui/spinner'
 import { ErrorState, Skeleton } from '@/components/ui/states'
 import { ApiError } from '@/lib/api'
 import { longDate, money, type Language } from '@/lib/format'
+import { khqrOwner, readQr } from '@/lib/khqr'
 import { moneyApi, payoutBanks, type PayoutAccountType, type ProviderPayouts } from '@/lib/money'
 
 const payoutsKey = ['payouts'] as const
@@ -121,11 +123,23 @@ function AccountDialog({ open, onOpenChange, current }: { open: boolean; onOpenC
   const [otherBank, setOtherBank] = useState(current.account && !known ? current.account.bankName : '')
   const [name, setName] = useState(current.account?.accountName ?? '')
   const [number, setNumber] = useState('')
+  const [khqr, setKhqr] = useState<string | null>(null)
+  const owner = khqr ? khqrOwner(khqr) : null
+  const read = useMutation({
+    mutationFn: async (file: File) => {
+      const text = await readQr(file).catch(() => null)
+      if (!text) throw new Error(t('payouts.khqrNotFound'))
+      if (!khqrOwner(text)) throw new Error(t('payouts.khqrOther'))
+      return text
+    },
+    onSuccess: setKhqr,
+  })
   const save = useMutation({
-    mutationFn: () => moneyApi.saveAccount({ type, bankName: bank === 'other' ? otherBank.trim() : bank, accountName: name.trim(), accountNumber: number }),
+    mutationFn: () => moneyApi.saveAccount(khqr ? { type: 'bank', khqr } : { type, bankName: bank === 'other' ? otherBank.trim() : bank, accountName: name.trim(), accountNumber: number }),
     onSuccess: (data) => {
       queryClient.setQueryData(payoutsKey, data)
       setNumber('')
+      setKhqr(null)
       onOpenChange(false)
     },
   })
@@ -144,7 +158,34 @@ function AccountDialog({ open, onOpenChange, current }: { open: boolean; onOpenC
         </>
       }
     >
+      {khqr && owner ? (
+        <div className="flex flex-col items-center gap-3 text-center">
+          <KhqrCard code={khqr} name={owner.name} label={t('payouts.khqrYours')} />
+          <p className="text-[13px] text-muted">{owner.bank}</p>
+          <p className="text-[15px] text-ink">{t('payouts.khqrCheck')}</p>
+          <Button variant="ghost" size="sm" className="min-h-11" onClick={() => { setKhqr(null); save.reset() }}>{t('payouts.khqrChange')}</Button>
+          {error && <p role="alert" className="text-[13px] font-medium text-danger">{error.message}</p>}
+        </div>
+      ) : (
       <div className="flex flex-col gap-4">
+        <div>
+          <label className="flex min-h-16 cursor-pointer items-center gap-3 rounded-[var(--radius-field)] bg-primary-tint px-4 py-3 text-primary-dark focus-within:ring-3 focus-within:ring-primary/30">
+            {read.isPending ? <Spinner /> : <QrCode aria-hidden className="size-7 shrink-0" />}
+            <span>
+              <span className="block text-[15px] font-semibold">{t('payouts.khqrUpload')}</span>
+              <span className="block text-[13px]">{t('payouts.khqrFast')}</span>
+            </span>
+            <input type="file" accept="image/*" className="sr-only" aria-label={t('payouts.khqrUpload')} disabled={read.isPending}
+              onChange={(e) => {
+                const file = e.target.files?.[0]
+                e.target.value = '' // the same picture can be chosen again
+                if (file) read.mutate(file)
+              }} />
+          </label>
+          {read.error && <p role="alert" className="mt-1.5 text-[13px] font-medium text-danger">{read.error.message}</p>}
+          <p className="mt-1.5 text-[13px] text-muted">{t('payouts.khqrHow')}</p>
+        </div>
+        <p className="flex items-center gap-3 text-[13px] text-muted before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">{t('payouts.khqrOr')}</p>
         <fieldset className="grid gap-2 sm:grid-cols-2">
           <legend className="mb-1.5 text-[13px] font-medium text-ink">{t('payouts.type')}</legend>
           <ChoiceCard type="radio" name="payout-type" checked={type === 'bank'} onChange={() => setType('bank')} title={t('payouts.bank')} />
@@ -171,6 +212,7 @@ function AccountDialog({ open, onOpenChange, current }: { open: boolean; onOpenC
           <p role="alert" className="text-[13px] font-medium text-danger">{error.message}</p>
         )}
       </div>
+      )}
     </Dialog>
   )
 }
