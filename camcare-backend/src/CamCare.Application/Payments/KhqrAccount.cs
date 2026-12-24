@@ -24,7 +24,9 @@ public sealed record KhqrAccount(string BankName, string AccountName, string Num
         }
 
         var fields = Fields(payload);
-        if (fields.GetValueOrDefault("01") == "12" || HasAmount(fields) || fields.ContainsKey("99"))
+        // 99 holds when the code was made (00), which reusable codes from Bakong have too, and when it expires (01).
+        var expires = fields.TryGetValue("99", out var times) && Fields(times).ContainsKey("01");
+        if (fields.GetValueOrDefault("01") == "12" || HasAmount(fields) || expires)
         {
             return Refuse("That KHQR has a fixed amount or expires. Use your own receive QR, without an amount.");
         }

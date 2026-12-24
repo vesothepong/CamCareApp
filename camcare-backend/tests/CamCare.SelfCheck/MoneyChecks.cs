@@ -155,6 +155,15 @@ internal static class MoneyChecks
             KhqrAccount.Read("refund", Receive(F("30", F("00", "shop@abaa") + F("01", "1234567") + F("02", "ABA Bank")))).Account is { BankName: "ABA Bank", Number: "shop@abaa" });
         check("two account numbers in one field are not joined into a wrong one", () =>
             KhqrAccount.Read("refund", Receive(F("29", F("00", "khqr_bank@tcab") + F("01", "111222333-444555666") + F("02", "Some Bank")))).Account is { Number: "khqr_bank@tcab" });
+        // The examples printed in Bakong's KHQR Content Guideline v1.3.
+        check("Bakong's own reusable examples are accepted, although they carry a timestamp", () =>
+            KhqrAccount.Read("refund", "00020101021129200016test_bakong@devb5204599953031165802KH5917Lucky Supermarket6010Phnom Penh9917001316339210247786304102F").Account
+                is { AccountName: "Lucky Supermarket", Number: "test_bakong@devb" }
+            && KhqrAccount.Read("refund", "00020101021129460016devbkhppxxx@devb011000000011120208Dev Bank5204599953031165802KH5910Jonh Smith6010Phnom Penh99170013163392463782863042ACD").Account
+                is { BankName: "Dev Bank", AccountName: "Jonh Smith", Number: "0000000111" or "0000001112" });
+        check("Bakong's own example with an amount is refused", () =>
+            Refused("00020101021229200016test_bakong@devb520459995303116540410005802KH5917Lucky Supermarket6010Phnom Penh9917001316339234555826304D1EB") == "refund.khqr");
+        check("a reusable code that expires is refused", () => Refused(Signed(Receive(person)[..^8] + F("99", F("00", "1790000000000") + F("01", "1790000600000")))) == "refund.khqr");
         check("small letters in the check digits are fine", () => Refused(Receive(person)[..^4] + Receive(person)[^4..].ToLowerInvariant()) is null);
         check("a KHQR with an amount, or for one payment, is refused", () =>
             Refused(Receive(person, F("54", "40.00"))) == "refund.khqr" && Refused(Receive(person, kind: "12")) == "refund.khqr");
