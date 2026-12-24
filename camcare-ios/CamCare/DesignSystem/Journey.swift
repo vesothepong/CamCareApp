@@ -202,7 +202,7 @@ struct EmptyStateView: View {
             if let actionTitle, let action {
                 Button(actionTitle, action: action)
                     .buttonStyle(.secondary)
-                    .frame(maxWidth: 240)
+                    .frame(maxWidth: 300)
                     .padding(.top, 4)
             }
         }

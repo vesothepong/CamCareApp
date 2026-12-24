@@ -9,6 +9,7 @@ struct PrimaryButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(Fonts.app(15, .semibold, relativeTo: .headline))
+            .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity, minHeight: Metrics.controlHeight)
             .padding(.horizontal, 20)
             .foregroundStyle(isEnabled ? Palette.onPrimary : Palette.disabledText)
@@ -22,6 +23,7 @@ struct SecondaryButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(Fonts.app(15, .semibold, relativeTo: .headline))
+            .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity, minHeight: Metrics.controlHeight)
             .padding(.horizontal, 20)
             .foregroundStyle(Palette.primaryDark)
