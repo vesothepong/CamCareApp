@@ -5176,16 +5176,6 @@
         }
       }
     },
-    "CamCare sends your refund here. Check the number carefully: money sent to a wrong account is hard to get back." : {
-      "localizations" : {
-        "km" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "CamCare ផ្ញើប្រាក់សងវិញរបស់អ្នកមកទីនេះ។ សូមពិនិត្យលេខឲ្យបានច្បាស់៖ ប្រាក់ដែលផ្ញើទៅគណនីខុស ពិបាកយកមកវិញ។"
-          }
-        }
-      }
-    },
     "Bank or wallet" : {
       "localizations" : {
         "km" : {
@@ -5292,6 +5282,116 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "រក្សាទុកជាកូដសម្ងាត់ សម្រាប់ប្រាក់សងវិញលើកក្រោយផងដែរ។ អ្នកផ្តល់សេវាមិនឃើញវាទេ។ CamCare មិនដែលសុំលេខ PIN ឬពាក្យសម្ងាត់របស់អ្នកទេ។"
+          }
+        }
+      }
+    },
+    "CamCare sends your refund here. Check it carefully: money sent to a wrong account is hard to get back." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CamCare ផ្ញើប្រាក់សងវិញរបស់អ្នកមកទីនេះ។ សូមពិនិត្យឲ្យបានច្បាស់៖ ប្រាក់ដែលផ្ញើទៅគណនីខុស ពិបាកយកមកវិញ។"
+          }
+        }
+      }
+    },
+    "Upload your KHQR" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បញ្ចូលរូប KHQR របស់អ្នក"
+          }
+        }
+      }
+    },
+    "Fastest: the name and bank fill in by themselves." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "លឿនបំផុត៖ ឈ្មោះ និងធនាគារនឹងបំពេញដោយស្វ័យប្រវត្តិ។"
+          }
+        }
+      }
+    },
+    "In your bank app, open the QR you use to receive money, without an amount, and save it to Photos." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ក្នុងកម្មវិធីធនាគាររបស់អ្នក សូមបើក QR សម្រាប់ទទួលប្រាក់ ដោយមិនដាក់ចំនួនទឹកប្រាក់ ហើយរក្សាទុកក្នុងរូបថត។"
+          }
+        }
+      }
+    },
+    "or type the account" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ឬវាយបញ្ចូលគណនី"
+          }
+        }
+      }
+    },
+    "Your KHQR" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "KHQR របស់អ្នក"
+          }
+        }
+      }
+    },
+    "Is this your name? The refund goes to this account." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "តើនេះជាឈ្មោះរបស់អ្នកមែនទេ? ប្រាក់សងវិញនឹងផ្ញើទៅគណនីនេះ។"
+          }
+        }
+      }
+    },
+    "Use another account" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ប្រើគណនីផ្សេង"
+          }
+        }
+      }
+    },
+    "That photo could not be opened. Try another one." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មិនអាចបើករូបនោះបានទេ។ សូមសាកល្បងរូបផ្សេង។"
+          }
+        }
+      }
+    },
+    "No QR code found in that photo. Use a clear screenshot that shows the whole QR." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "រកមិនឃើញកូដ QR ក្នុងរូបនោះទេ។ សូមប្រើរូបថតអេក្រង់ច្បាស់ ដែលបង្ហាញ QR ទាំងមូល។"
+          }
+        }
+      }
+    },
+    "That QR code isn't a KHQR. Use the QR your bank app shows to receive money." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "កូដ QR នោះមិនមែនជា KHQR ទេ។ សូមប្រើ QR ដែលកម្មវិធីធនាគាររបស់អ្នកបង្ហាញសម្រាប់ទទួលប្រាក់។"
           }
         }
       }

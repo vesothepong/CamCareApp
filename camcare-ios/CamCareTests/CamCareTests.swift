@@ -186,6 +186,15 @@ struct ChatTests {
         #expect(try !money("null", state: "sent").hasRefundToSend)
     }
 
+    @Test func aKhqrIsReadBackFromItsPicture() throws {
+        let khqr = "00020101021129450013srey_pov@aclb01095556667770211ACLEDA Bank53038405802KH5908SREY POV6010Phnom Penh6304ABCD"
+        let picture = try #require(QRCode.image(for: khqr)?.pngData())
+        #expect(KhqrPhoto.text(in: picture) == khqr)
+        let owner = try #require(KhqrOwner(khqr: khqr))
+        #expect(owner.name == "SREY POV" && owner.bank == "ACLEDA Bank")
+        #expect(KhqrOwner(khqr: "https://example.com") == nil && KhqrOwner(khqr: "000201") == nil)
+    }
+
     @Test func unknownMessageKindsDoNotBreakTheApp() throws {
         #expect(try JSONDecoder().decode(MessageKind.self, from: Data(#""voice""#.utf8)) == .unknown)
     }
