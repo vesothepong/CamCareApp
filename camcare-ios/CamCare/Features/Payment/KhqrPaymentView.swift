@@ -71,21 +71,14 @@ struct KhqrPaymentView: View {
         VStack(spacing: 16) {
             VStack(spacing: 4) {
                 Text(serviceTitle ?? String(localized: "CamCare booking")).font(Fonts.label).foregroundStyle(Palette.muted)
-                Text(Format.money(payment.amount, payment.currency))
-                    .font(Fonts.display).foregroundStyle(Palette.ink)
                 Text("Booking \(payment.bookingCode)").font(Fonts.caption).foregroundStyle(Palette.muted)
             }
             .accessibilityElement(children: .combine)
 
             if let image = model.qrImage {
-                Image(uiImage: image)
-                    .interpolation(.none)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(maxWidth: 260)
-                    .padding(8)
-                    .background(.white, in: .rect(cornerRadius: 16))
-                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(Palette.border))
+                KhqrCard(image: image, name: payment.qr.flatMap { KhqrOwner(khqr: $0)?.name } ?? "CamCare",
+                         amount: payment.amount, currency: payment.currency)
+                    .accessibilityElement(children: .ignore)
                     .accessibilityLabel("KHQR payment code for \(Format.money(payment.amount, payment.currency))")
             } else {
                 Text("The code could not be drawn. Close and try again.")

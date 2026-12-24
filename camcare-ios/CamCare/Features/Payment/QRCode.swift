@@ -10,7 +10,7 @@ enum QRCode {
     static func image(for text: String, side: CGFloat = 280) -> UIImage? {
         let filter = CIFilter.qrCodeGenerator()
         filter.message = Data(text.utf8)
-        filter.correctionLevel = "M" // what banking apps expect; still readable with a small smudge
+        filter.correctionLevel = "Q" // readable with a quarter hidden, so a small mark fits in the centre
         guard let output = filter.outputImage, output.extent.width > 0 else { return nil }
 
         // Scale by a whole number so every module stays sharp (no blurry edges for the camera).

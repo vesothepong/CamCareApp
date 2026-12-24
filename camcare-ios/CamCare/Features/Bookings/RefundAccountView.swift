@@ -114,14 +114,13 @@ struct RefundAccountView: View {
     /// Shown after a KHQR was read, so the customer checks the name before saving.
     private func scanned(_ khqr: String, _ owner: KhqrOwner) -> some View {
         VStack(spacing: 12) {
-            if let image = QRCode.image(for: khqr, side: 160) {
-                Image(uiImage: image).resizable().interpolation(.none).scaledToFit().frame(width: 160, height: 160)
+            if let image = QRCode.image(for: khqr) {
+                KhqrCard(image: image, name: owner.name, width: 220)
+                    .accessibilityElement(children: .ignore)
                     .accessibilityLabel(Text("Your KHQR"))
+                    .accessibilityValue(Text(verbatim: owner.name))
             }
-            VStack(spacing: 2) {
-                Text(verbatim: owner.name).font(Fonts.headline).foregroundStyle(Palette.ink)
-                Text(verbatim: owner.bank).font(Fonts.caption).foregroundStyle(Palette.muted)
-            }
+            Text(verbatim: owner.bank).font(Fonts.caption).foregroundStyle(Palette.muted)
             Text("Is this your name? The refund goes to this account.")
                 .font(Fonts.body).foregroundStyle(Palette.ink).multilineTextAlignment(.center)
             Button("Use another account") {
