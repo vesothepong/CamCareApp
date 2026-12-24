@@ -28,7 +28,7 @@ export const navigation: Record<Area, NavItem[]> = {
   ],
   admin: [
     { to: '/admin', label: 'overview', icon: LayoutDashboard, primary: true },
-    { to: '/admin/applications', label: 'applications', short: 'applicationsShort', icon: BadgeCheck, primary: true },
+    { to: '/admin/applications', label: 'applicationsShort', icon: BadgeCheck, primary: true },
     { to: '/admin/bookings', label: 'bookings', icon: CalendarCheck, primary: true },
     { to: '/admin/categories', label: 'categories', icon: Shapes, primary: true },
     { to: '/admin/money', label: 'money', icon: HandCoins },

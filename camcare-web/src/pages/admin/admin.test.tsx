@@ -22,6 +22,7 @@ const review = (extra: Partial<ApplicationReview> = {}): ApplicationReview => ({
     { id: 'd0', docType: 'national_id', status: 'rejected', rejectReason: 'Blurry.', uploadedAt: '2026-12-01T00:00:00Z', isPdf: false, url: 'https://files.test/old.jpg', current: false },
   ],
   history: [{ status: 'pending', note: null, submittedAt: new Date().toISOString(), decidedAt: null }, { status: 'rejected', note: 'Blurry.', submittedAt: '2026-12-01T00:00:00Z', decidedAt: '2026-12-02T00:00:00Z' }],
+  changedAt: null, version: 'v1',
   ...extra,
 })
 
@@ -74,6 +75,24 @@ describe('provider applications', () => {
     expect(screen.getAllByText('2 waiting').length).toBeGreaterThan(0)
   })
 
+  it('keeps decided applications in the Approved and Rejected tabs', async () => {
+    const { calls } = admin({
+      'GET /api/v1/admin/provider-applications': () => ({ status: 200, body: [] }),
+      'GET /api/v1/admin/provider-applications/decided': () => ({ status: 200, body: { total: 1, page: 1, pageSize: 25, items: [
+        { providerId: 'p1', businessName: 'Tow truck', type: 'company', status: 'rejected', submittedAt: '2026-12-24T14:34:00Z', decidedAt: '2026-12-24T14:52:00Z', decidedBy: 'Sokha', note: 'The ID photo is blurry.' },
+      ] } }),
+    })
+    const memory = await renderApp('/admin/applications')
+    expect(await screen.findByText('All caught up')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('tab', { name: 'Rejected' }))
+    const row = await screen.findByRole('link', { name: /Tow truck/ })
+    expect(row).toHaveAttribute('href', '/admin/applications/p1')
+    expect(within(row).getByText('Thursday 24 December, by Sokha')).toBeInTheDocument()
+    expect(within(row).getByText('The ID photo is blurry.')).toBeInTheDocument()
+    expect(memory.state.location.search).toBe('?status=rejected')
+    expect(calls.some((c) => c.key === 'GET /api/v1/admin/provider-applications/decided')).toBe(true)
+  })
+
   it('shows the documents to check, keeps older ones as history, and approves', async () => {
     const decisions: unknown[] = []
     let current = review()
@@ -94,14 +113,37 @@ describe('provider applications', () => {
     expect(within(docs).getAllByRole('link', { name: 'Open National ID card full size' })[0]).toHaveAttribute('href', 'https://files.test/id.jpg')
     expect(within(docs).getByText('PDF file')).toBeInTheDocument()
     expect(within(docs).getByText('Show 1 earlier document')).toBeInTheDocument()
-    expect(screen.getByText('“Blurry.”')).toBeInTheDocument()
+    expect(screen.getByText('Blurry.')).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: 'Approve' }))
     const dialog = await screen.findByRole('dialog', { name: 'Approve Dara Water Pumps?' })
     await userEvent.click(within(dialog).getByRole('button', { name: 'Approve' }))
     expect(await screen.findByText('Dara Water Pumps is approved.')).toBeInTheDocument()
-    expect(decisions).toEqual([{ approve: true }])
+    expect(decisions).toEqual([{ approve: true, version: 'v1' }])
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument())
+  })
+
+  it('asks to check again when the applicant changed it, and does not approve the unread version', async () => {
+    const versions: unknown[] = []
+    let current = review()
+    admin({
+      'GET /api/v1/admin/provider-applications': () => ({ status: 200, body: [] }),
+      'GET /api/v1/admin/provider-applications/p1': () => ({ status: 200, body: current }),
+      'POST /api/v1/admin/provider-applications/p1/decision': (init) => {
+        versions.push(JSON.parse(String(init.body)).version)
+        current = review({ businessName: 'Dara Pumps', version: 'v2', changedAt: new Date().toISOString() })
+        return { status: 409, body: { title: 'Changed', code: 'provider.changed' } }
+      },
+    })
+    await renderApp('/admin/applications/p1')
+    await userEvent.click(await screen.findByRole('button', { name: 'Approve' }))
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Approve' }))
+    expect(await screen.findByText(/changed this application while you had it open/)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Dara Pumps' })).toBeInTheDocument()
+    expect(versions).toEqual(['v1'])
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled()
+    await userEvent.click(screen.getByRole('button', { name: 'I will check it' }))
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeEnabled()
   })
 
   it('needs a reason to reject, and offers common ones', async () => {
@@ -121,9 +163,13 @@ describe('provider applications', () => {
     expect(within(dialog).getByText('Write a reason so they know what to fix.')).toBeInTheDocument()
     expect(decisions).toEqual([])
     await userEvent.click(within(dialog).getByRole('button', { name: 'A document photo is blurry or cut off.' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'A required document is missing or is the wrong one.' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'The name on the documents does not match the application.' }))
+    // Pressing a reason again takes it out.
+    await userEvent.click(within(dialog).getByRole('button', { name: 'A required document is missing or is the wrong one.' }))
     await userEvent.click(within(dialog).getByRole('button', { name: 'Reject' }))
     expect(await screen.findByText('Dara Water Pumps was rejected and can see your reason.')).toBeInTheDocument()
-    expect(decisions).toEqual([{ approve: false, reason: 'A document photo is blurry or cut off.' }])
+    expect(decisions).toEqual([{ approve: false, reason: 'A document photo is blurry or cut off.\nThe name on the documents does not match the application.', version: 'v1' }])
   })
 })
 

@@ -19,6 +19,12 @@ export type ReviewDocument = {
   current: boolean
 }
 
+/** One row of the history: suspended providers were approved once, so they are listed with the approved ones. */
+export type DecidedApplication = {
+  providerId: string; businessName: string; type: ProviderType; status: ProviderStatus
+  submittedAt: string | null; decidedAt: string | null; decidedBy: string | null; note: string | null
+}
+
 export type ApplicationReview = {
   providerId: string
   status: ProviderStatus
@@ -32,6 +38,10 @@ export type ApplicationReview = {
   documents: ReviewDocument[]
   history: { status: DocStatus; note: string | null; submittedAt: string; decidedAt: string | null }[]
   submittedAt: string | null
+  /** When a waiting application was corrected after it was sent. */
+  changedAt: string | null
+  /** Sent back with the decision, so an admin only decides on what they have read. */
+  version: string
 }
 
 export type AdminCategory = {
@@ -53,9 +63,10 @@ export const knownDocTypes = ['national_id', 'certificate_or_reference', 'busine
 
 export const adminApi = {
   pendingApplications: () => api<PendingApplication[]>('admin/provider-applications'),
+  decidedApplications: (f: ListFilter) => api<Page<DecidedApplication>>('admin/provider-applications/decided', { query: listQuery(f) }),
   application: (providerId: string) => api<ApplicationReview>(`admin/provider-applications/${providerId}`),
-  decide: (providerId: string, approve: boolean, reason?: string) =>
-    api<{ providerId: string; status: ProviderStatus }>(`admin/provider-applications/${providerId}/decision`, { method: 'POST', body: { approve, reason } }),
+  decide: (providerId: string, approve: boolean, version: string, reason?: string) =>
+    api<{ providerId: string; status: ProviderStatus }>(`admin/provider-applications/${providerId}/decision`, { method: 'POST', body: { approve, reason, version } }),
   categories: () => api<AdminCategory[]>('admin/categories'),
   createCategory: (body: CategoryBody) => api<AdminCategory>('admin/categories', { method: 'POST', body }),
   updateCategory: (id: string, body: CategoryBody) => api<AdminCategory>(`admin/categories/${id}`, { method: 'PUT', body }),
@@ -63,6 +74,7 @@ export const adminApi = {
 }
 
 export const pendingKey = ['admin', 'applications'] as const
+export const decidedKey = ['admin', 'applications-decided'] as const
 export const adminCategoriesKey = ['admin', 'categories'] as const
 
 /** How long an application has waited: "today", "1 day", "3 days" (the target is 2 working days). */

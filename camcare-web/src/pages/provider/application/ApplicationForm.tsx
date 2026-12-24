@@ -16,11 +16,14 @@ import { cn } from '@/lib/utils'
 type Upload = { state: 'uploading' } | { state: 'done'; doc: UploadedDocument; name: string } | { state: 'error'; message: string }
 
 /**
- * The application to become a provider. Used for a first application and, prefilled, to fix a rejected one.
+ * The application to become a provider. Used for a first application and, prefilled, to fix a rejected one or to correct
+ * one that is still waiting (then the documents already sent stay unless they are replaced).
  * Documents upload as soon as they are picked, so sending the application itself is quick.
  */
-export function ApplicationForm({ previous, onSent }: { previous?: MyApplication | null; onSent: () => void }) {
+export function ApplicationForm({ previous, onSent, onDecided }: { previous?: MyApplication | null; onSent: () => void; onDecided?: () => void }) {
   const { t, i18n } = useTranslation()
+  const changing = previous?.status === 'pending'
+  const kept = (docType: string) => (changing ? previous.documents.find((d) => d.docType === docType && d.status === 'pending') : undefined)
   const [businessName, setBusinessName] = useState(previous?.businessName ?? '')
   const [type, setType] = useState<ProviderType>(previous?.type ?? 'individual')
   const [bio, setBio] = useState(previous?.bio ?? '')
@@ -39,23 +42,25 @@ export function ApplicationForm({ previous, onSent }: { previous?: MyApplication
 
   const send = useMutation({
     mutationFn: () =>
-      providerApi.submit({
+      (changing ? providerApi.change : providerApi.submit)({
         businessName: businessName.trim(),
         type,
         bio: bio.trim() || null,
         categoryIds,
-        documents: docTypes.map((docType) => {
+        documents: docTypes.flatMap((docType) => {
           const upload = uploads[docType]
-          return { docType, fileKey: upload?.state === 'done' ? upload.doc.fileKey : '' }
+          return upload?.state === 'done' ? [{ docType, fileKey: upload.doc.fileKey }] : []
         }),
       }),
     onSuccess: onSent,
+    // An admin decided while this form was open: show the decision instead of a form that cannot be saved.
+    onError: (e) => { if (e instanceof ApiError && e.code === 'provider.already_decided') onDecided?.() },
   })
 
   const errors = {
     businessName: businessName.trim() ? null : t('apply.businessNameRequired'),
     categories: categoryIds.length > 0 ? null : t('apply.categoriesRequired'),
-    documents: Object.fromEntries(docTypes.map((d) => [d, uploads[d]?.state === 'done' ? null : t('apply.documentRequired')])),
+    documents: Object.fromEntries(docTypes.map((d) => [d, uploads[d]?.state === 'done' || (kept(d) && uploads[d]?.state !== 'error') ? null : t('apply.documentRequired')])),
   }
   const valid = !errors.businessName && !errors.categories && Object.values(errors.documents).every((e) => !e) && !required.isFetching
 
@@ -157,6 +162,7 @@ export function ApplicationForm({ previous, onSent }: { previous?: MyApplication
                 key={docType}
                 docType={docType}
                 upload={uploads[docType]}
+                kept={!!kept(docType)}
                 error={showErrors ? errors.documents[docType] : null}
                 onPick={(file) => void pick(docType, file)}
               />
@@ -166,7 +172,7 @@ export function ApplicationForm({ previous, onSent }: { previous?: MyApplication
       </Section>
 
       <Button type="submit" disabled={send.isPending || Object.values(uploads).some((u) => u.state === 'uploading')} className="sm:self-end sm:min-w-56">
-        {send.isPending ? <Spinner label={t('apply.submitting')} className="text-white" /> : t('apply.submit')}
+        {send.isPending ? <Spinner label={t('apply.submitting')} className="text-white" /> : t(changing ? 'apply.saveChanges' : 'apply.submit')}
       </Button>
     </form>
   )
@@ -187,24 +193,28 @@ function Section({ number, title, description, children }: { number: number; tit
   )
 }
 
-function DocumentRow({ docType, upload, error, onPick }: { docType: string; upload?: Upload; error: string | null; onPick: (file: File) => void }) {
+function DocumentRow({ docType, upload, kept, error, onPick }: { docType: string; upload?: Upload; kept: boolean; error: string | null; onPick: (file: File) => void }) {
   const { t, i18n } = useTranslation()
   const input = useRef<HTMLInputElement>(null)
   const known = i18n.exists(`apply.docs.${docType}`)
   const title = known ? t(`apply.docs.${docType}`) : docType.replaceAll('_', ' ')
   const hint = i18n.exists(`apply.docs.${docType}Hint`) ? t(`apply.docs.${docType}Hint`) : undefined
+  const sent = kept && !upload
+  const has = upload?.state === 'done' || kept
   const message = upload?.state === 'error' ? upload.message : error
 
   return (
     <li className={cn('flex flex-col gap-3 rounded-[var(--radius-control)] border-[1.5px] p-4 sm:flex-row sm:items-center',
-      message ? 'border-danger' : upload?.state === 'done' ? 'border-success/40 bg-success-tint/40' : 'border-border')}>
-      <span aria-hidden className={cn('grid size-10 shrink-0 place-items-center rounded-full', upload?.state === 'done' ? 'bg-success-tint text-success' : 'bg-neutral-tint text-muted')}>
-        {upload?.state === 'done' ? <CheckCircle2 className="size-5" /> : <FileText className="size-5" />}
+      message ? 'border-danger' : upload?.state === 'done' || sent ? 'border-success/40 bg-success-tint/40' : 'border-border')}>
+      <span aria-hidden className={cn('grid size-10 shrink-0 place-items-center rounded-full', upload?.state === 'done' || sent ? 'bg-success-tint text-success' : 'bg-neutral-tint text-muted')}>
+        {upload?.state === 'done' || sent ? <CheckCircle2 className="size-5" /> : <FileText className="size-5" />}
       </span>
       <div className="min-w-0 flex-1">
         <p className="text-[15px] font-medium text-ink">{title}</p>
         {upload?.state === 'done' ? (
           <p className="truncate text-[13px] text-success">{t('apply.uploaded')}: {upload.name}</p>
+        ) : sent ? (
+          <p className="text-[13px] text-success">{t('apply.alreadySent')}</p>
         ) : hint ? (
           <p className="text-[13px] text-muted">{hint}</p>
         ) : null}
@@ -224,8 +234,8 @@ function DocumentRow({ docType, upload, error, onPick }: { docType: string; uplo
         }}
       />
       <Button variant="secondary" size="sm" className="min-h-11 shrink-0" disabled={upload?.state === 'uploading'} onClick={() => input.current?.click()}
-        aria-label={`${upload?.state === 'done' ? t('apply.replace') : t('apply.upload')}: ${title}`}>
-        {upload?.state === 'uploading' ? <Spinner label={t('apply.uploading')} /> : (<><Upload />{upload?.state === 'done' ? t('apply.replace') : t('apply.upload')}</>)}
+        aria-label={`${has ? t('apply.replace') : t('apply.upload')}: ${title}`}>
+        {upload?.state === 'uploading' ? <Spinner label={t('apply.uploading')} /> : (<><Upload />{has ? t('apply.replace') : t('apply.upload')}</>)}
       </Button>
     </li>
   )

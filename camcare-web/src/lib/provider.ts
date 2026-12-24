@@ -51,6 +51,8 @@ export const providerApi = {
     return api<UploadedDocument>('provider/documents', { method: 'POST', body: form })
   },
   submit: (body: ApplicationBody) => api<{ providerId: string; status: ProviderStatus }>('provider/application', { method: 'POST', body }),
+  /** Corrects an application that is still waiting. Only new documents are listed; the others stay. */
+  change: (body: ApplicationBody) => api<{ providerId: string; status: ProviderStatus }>('provider/application', { method: 'PUT', body }),
 }
 
 export const maxPhotoBytes = 5 * 1024 * 1024

@@ -126,6 +126,35 @@ describe('the provider area before approval', () => {
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument()
   })
 
+  it('says it checked, when Check again finds it still waiting', async () => {
+    const { calls } = signedInProvider(application('pending'))
+    await renderApp('/provider')
+    await userEvent.click(await screen.findByRole('button', { name: 'Check again' }))
+    expect(await screen.findByText(/Still waiting for review. Last checked at \d\d:\d\d\./)).toBeInTheDocument()
+    expect(calls.filter((c) => c.key === 'GET /api/v1/provider/application')).toHaveLength(2)
+  })
+
+  it('changes a waiting application, keeping the documents already sent', async () => {
+    let sent: unknown
+    fakeApi({
+      'POST /api/v1/auth/refresh': () => ({ status: 200, body: tokens }),
+      'GET /api/v1/me': () => ({ status: 200, body: sampleMe(['customer', 'provider']) }),
+      'GET /api/v1/provider/application': () => ({ status: 200, body: application('pending') }),
+      'GET /api/v1/categories': () => ({ status: 200, body: categories }),
+      'GET /api/v1/provider/required-documents': () => ({ status: 200, body: ['certificate_or_reference', 'national_id'] }),
+      'PUT /api/v1/provider/application': (init) => { sent = JSON.parse(String(init.body)); return { status: 200, body: { providerId: 'p1', status: 'pending' } } },
+    })
+    const memory = await renderApp('/provider')
+    await userEvent.click(await screen.findByRole('link', { name: 'Change my application' }))
+    const name = await screen.findByLabelText('Business or trading name')
+    expect(await screen.findAllByText('Already sent. Replace it only if it is wrong.')).toHaveLength(2)
+    await userEvent.clear(name)
+    await userEvent.type(name, 'Sokha Cooling')
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await waitFor(() => expect(memory.state.location.pathname).toBe('/provider'))
+    expect(sent).toMatchObject({ businessName: 'Sokha Cooling', documents: [] })
+  })
+
   it('shows why an application was rejected, and opens the form prefilled to fix it', async () => {
     signedInProvider(application('rejected', { decisionNote: 'The ID photo is blurry.' }))
     const memory = await renderApp('/provider')

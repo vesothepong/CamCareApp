@@ -26,8 +26,8 @@ export function ProviderPhotosPanel({ providerId }: { providerId: string }) {
   return (
     <section aria-labelledby="photos-title">
       <h2 id="photos-title" className="mb-1 text-[17px] font-semibold text-ink">{t('adminTrust.photos')}</h2>
-      <p className="mb-3 text-[14px] text-muted">{t('adminTrust.photosDescription')}</p>
-      {all.length === 0 ? <p className="text-[14px] text-muted">{t('adminTrust.noPhotos')}</p> : (
+      <p className="mb-3 text-[14px] text-muted">{t(all.length === 0 ? 'adminTrust.noPhotos' : 'adminTrust.photosDescription')}</p>
+      {all.length > 0 && (
         <ul className="grid grid-cols-3 gap-3 sm:grid-cols-4">
           {all.map((p, i) => (
             <li key={p.id} className="relative overflow-hidden rounded-[var(--radius-control)] border border-border/70 bg-neutral-tint">
