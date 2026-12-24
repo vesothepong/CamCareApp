@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { ChoiceCard } from '@/components/ui/choice'
 import { Field } from '@/components/ui/field'
+import { Qr } from '@/components/ui/qr'
 import { Spinner } from '@/components/ui/spinner'
 import { ErrorState, Skeleton } from '@/components/ui/states'
 import { TextareaField } from '@/components/ui/textarea'
@@ -115,7 +116,19 @@ function RefundCard({ refund, language }: { refund: AdminRefund; language: Langu
       </div>
       {refund.reason && <p className="mt-2 text-[14px] text-ink">{refund.reason}</p>}
       {refund.account ? (
-        <SendTo bank={refund.account.bankName} name={refund.account.accountName} number={refund.account.accountNumber} />
+        <>
+          <SendTo bank={refund.account.bankName} name={refund.account.accountName} number={refund.account.accountNumber} />
+          {refund.account.khqr && (
+            <div className="mt-3 flex flex-wrap items-center gap-4">
+              <Qr text={refund.account.khqr} label={t('adminMoney.khqrOf', { name: refund.account.accountName })} className="size-52 shrink-0 rounded-[var(--radius-field)] border border-border" />
+              <ol className="min-w-48 flex-1 list-decimal space-y-1 pl-5 text-[14px] text-ink">
+                <li>{t('adminMoney.khqrScan')}</li>
+                <li>{t('adminMoney.khqrName', { name: refund.account.accountName })}</li>
+                <li>{t('adminMoney.khqrAmount', { amount: money(refund.amount, refund.currency, language) })}</li>
+              </ol>
+            </div>
+          )}
+        </>
       ) : (
         <p className="mt-3 rounded-[var(--radius-field)] bg-warning-tint px-3.5 py-3 text-[14px] font-medium text-warning">{t('adminMoney.noRefundAccount')}</p>
       )}

@@ -49,7 +49,8 @@ export type PayoutItem = { id: string; amount: number; currency: string; referen
 export type ProviderPayouts = { account: PayoutAccount | null; balances: PayoutBalance[]; history: PayoutItem[]; schedule: string; nextPayoutOn: string }
 export type PayoutAccountBody = { type: PayoutAccountType; bankName: string; accountName: string; accountNumber: string }
 
-export type RefundAccount = { bankName: string; accountName: string; accountNumber: string; updatedAt: string }
+/** `khqr`: the text of the customer's own KHQR, when they gave it, for the admin to scan. */
+export type RefundAccount = { bankName: string; accountName: string; accountNumber: string; updatedAt: string; khqr: string | null }
 
 export type AdminRefund = {
   id: string
