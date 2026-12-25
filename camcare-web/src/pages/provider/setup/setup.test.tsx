@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@/i18n'
 import { dayProblem, durationText, type Schedule, type Service } from '@/lib/setup'
 import { fakeApi, sampleMe, tokens } from '@/test/fakeApi'
+import { typedTime } from '@/components/ui/time-select'
 import { nextBlock, toBlocks, toWeek } from './HoursTab'
 import { daysBetween, nextDay } from './TimeOffTab'
 
@@ -110,13 +111,20 @@ describe('services and hours', () => {
     provider([], { ...emptySchedule, workingHours: [{ weekday: 'monday', start: '08:15:00', end: '17:00:00' }] }, {})
     await renderApp('/provider/services?tab=hours')
     const from = await screen.findByLabelText('Monday From')
-    expect(from).toHaveValue('08:15') // saved before: kept as it is
-    await userEvent.selectOptions(from, '17:30')
+    expect(from).toHaveTextContent('08:15') // saved before: kept as it is
+    await userEvent.click(from)
+    await userEvent.click(screen.getByRole('option', { name: '17:30' }))
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
     expect(screen.getByText('Each block must end after it starts.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
     const to = screen.getByLabelText('Monday To')
-    expect(within(to).getAllByRole('option').map((o) => o.textContent)).toEqual(['17:00', '18:00', '18:30', '19:00', '19:30', '20:00', '20:30', '21:00', '21:30', '22:00', '22:30', '23:00', '23:30'])
-    await userEvent.selectOptions(to, '20:00')
+    await userEvent.click(to)
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['17:00', '18:00', '18:30', '19:00', '19:30', '20:00', '20:30', '21:00', '21:30', '22:00', '22:30', '23:00', '23:30'])
+    // Typing jumps to a time, Enter takes it.
+    await userEvent.keyboard('20{Enter}')
+    expect(to).toHaveTextContent('20:00')
+    expect(typedTime(['08:00', '08:30', '20:00'], '830')).toBe(1)
+    expect(typedTime(['08:00', '08:30', '20:00'], '8')).toBe(0)
     expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
     expect(nextBlock([{ start: '08:00', end: '12:30' }])).toEqual({ start: '12:30', end: '14:30' })
     expect(nextBlock([{ start: '08:00', end: '22:30' }])).toEqual({ start: '22:30', end: '23:30' })

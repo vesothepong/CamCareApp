@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { ErrorState, Skeleton } from '@/components/ui/states'
 import { Spinner } from '@/components/ui/spinner'
+import { TimeSelect } from '@/components/ui/time-select'
 import { ApiError } from '@/lib/api'
 import { dayProblem, maxBlocksPerDay, setupApi, weekdays, type HoursBlock, type Schedule, type Weekday } from '@/lib/setup'
 import { cn } from '@/lib/utils'
@@ -98,10 +99,10 @@ function HoursEditor({ schedule }: { schedule: Schedule }) {
                 <div className="flex flex-1 flex-col gap-2">
                   {blocks.map((block, i) => (
                     <div key={i} className="flex items-center gap-2">
-                      <TimeSelect label={`${t(`setup.hours.days.${day}`)} ${t('setup.hours.from')}`} value={block.start}
+                      <TimeSelect label={`${t(`setup.hours.days.${day}`)} ${t('setup.hours.from')}`} value={block.start} options={timesFor(block.start)} className="min-w-0 max-w-32 flex-1"
                         onChange={(v) => change(day, blocks.map((b, j) => (j === i ? { ...b, start: v } : b)))} />
                       <span aria-hidden className="text-muted">–</span>
-                      <TimeSelect label={`${t(`setup.hours.days.${day}`)} ${t('setup.hours.to')}`} value={block.end} after={block.start}
+                      <TimeSelect label={`${t(`setup.hours.days.${day}`)} ${t('setup.hours.to')}`} value={block.end} options={timesFor(block.end, block.start)} className="min-w-0 max-w-32 flex-1"
                         onChange={(v) => change(day, blocks.map((b, j) => (j === i ? { ...b, end: v } : b)))} />
                       <Button variant="ghost" size="icon" className="shrink-0" aria-label={t('setup.hours.removeBlock')} onClick={() => change(day, blocks.filter((_, j) => j !== i))}>
                         <X />
@@ -125,17 +126,11 @@ function HoursEditor({ schedule }: { schedule: Schedule }) {
   )
 }
 
-/** A list of half hours, 24-hour like everywhere in CamCare. An end only offers times after its start. */
-function TimeSelect({ label, value, after, onChange }: { label: string; value: string; after?: string; onChange: (v: string) => void }) {
+/** The half hours to choose from; an end only offers times after its start. */
+function timesFor(value: string, after?: string) {
   // The current value always stays in the list, even when a later start has just made it wrong: the day then says so.
   const times = halfHours.filter((x) => x === value || !after || x > after)
-  const options = times.includes(value) ? times : [...times, value].sort()
-  return (
-    <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}
-      className="min-h-12 w-full min-w-0 max-w-32 flex-1 rounded-[var(--radius-field)] border-[1.5px] border-border bg-surface px-3 text-[15px] text-ink tabular-nums focus-visible:border-primary focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-primary/25">
-      {options.map((x) => <option key={x} value={x}>{x}</option>)}
-    </select>
-  )
+  return times.includes(value) ? times : [...times, value].sort()
 }
 
 /** The bottom of a settings form: one Save button, what went wrong, or that it worked. */
