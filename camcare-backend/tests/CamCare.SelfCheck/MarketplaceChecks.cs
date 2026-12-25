@@ -128,6 +128,24 @@ internal static class MarketplaceChecks
         Schedule(Provider(provider)).RemoveTimeOffAsync(lunch.Id, ct).Wait();
         check("removing the time off brings the times back", () => Slots(clean.Id, tuesday).Count == 17);
 
+        // ---- One customer, one request at a time; several customers may ask for the same time ----
+        check("the same customer cannot ask twice for an overlapping time, and at most 5 requests may wait", () =>
+        {
+            var who = Guid.NewGuid();
+            var at = Local(tuesday, 9, 0, 120);
+            string? Code(IReadOnlyCollection<Booking> open, Guid from, TimeRange? time) => CamCare.Application.Features.Bookings.RequestLimits.Check(open, from, clean.Id, time)?.Code;
+            Booking With(Guid otherProvider, TimeRange? time, BookingType type = BookingType.FixedPrice) =>
+                Booking.Request(who, otherProvider, clean.Id, type, "USD", "Street 1", "Daun Penh", null, null, time, clock.UtcNow);
+            var waiting = new[] { With(provider, at) };
+            var untimed = new[] { With(provider, null, BookingType.QuoteBased) };
+            var five = Enumerable.Range(0, 5).Select(_ => With(Guid.NewGuid(), at)).ToList();
+            return Code(waiting, provider, Local(tuesday, 10, 0, 120)) == "booking.already_requested"
+                && Code(waiting, provider, Local(tuesday, 11, 0, 120)) is null
+                && Code(waiting, Guid.NewGuid(), at) is null
+                && Code(untimed, provider, null) == "booking.already_requested" && Code(untimed, provider, at) == "booking.already_requested"
+                && Code(five, provider, at) == "booking.too_many_waiting" && Code(five.Take(4).ToList(), provider, at) is null;
+        });
+
         // ---- Requesting a fixed-price booking ----
         var nine = Local(tuesday, 9, 0, 60);
         RequestBookingCommand Book(Guid serviceId, TimeRange? slot) =>
@@ -223,7 +241,7 @@ internal static class MarketplaceChecks
         var gateway = new FakeKhqrGateway();
         var payments = new MemPayments(m);
         var merchant = new KhqrMerchant("camcare@devb", "CamCare", "Phnom Penh");
-        var confirmer = new PaymentConfirmer(gateway, payments, merchant, m, m, alerts, clock);
+        var confirmer = new PaymentConfirmer(gateway, payments, merchant, m, m, alerts, clock, m);
         PaymentHandler Pay(ICurrentUser u) => new(u, m, payments, confirmer, gateway, merchant, m, m, clock);
         var due = m.Bookings.Single(b => b.Id == second.Id);
 
@@ -313,7 +331,7 @@ internal static class MarketplaceChecks
         // Paid while Bakong did not answer: asking for a new code finds that payment instead of asking for the money twice.
         clock.Set(start);
         var darkPayments = new MemPayments(m);
-        var darkConfirmer = new PaymentConfirmer(gateway, darkPayments, merchant, m, m, alerts, clock);
+        var darkConfirmer = new PaymentConfirmer(gateway, darkPayments, merchant, m, m, alerts, clock, m);
         var darkPay = new PaymentHandler(Customer(customer), m, darkPayments, darkConfirmer, gateway, merchant, m, m, clock);
         var dark = Request(Customer(customer)).HandleAsync(Book(clean.Id, Local(tuesday, 15, 0, 60)), ct).Result.Value!;
         Life(Provider(provider)).AcceptAsync(dark.Id, ct).Wait();
@@ -552,6 +570,13 @@ internal sealed class MemMarket : ICatalogRepository, IScheduleRepository, IBook
             .Select(b => b.Slot!.Value).ToList());
     public Task<IReadOnlyList<Booking>> ListDueForTimeoutAsync(DateTimeOffset now, int limit, CancellationToken ct) =>
         !Utc(now) ? throw Npgsql() : Task.FromResult<IReadOnlyList<Booking>>(Bookings.Where(b => b.Status is BookingStatus.Requested or BookingStatus.PaymentPending or BookingStatus.AwaitingConfirmation).Take(limit).ToList());
+    public Task LockRequestsOfAsync(Guid customerId, CancellationToken ct) => Task.CompletedTask;
+    public Task<IReadOnlyList<Booking>> ListOpenOfCustomerAsync(Guid customerId, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<Booking>>(Bookings.Where(b => b.CustomerId == customerId && (BookingStateMachine.HoldsSlot(b.Status)
+            || b.Status is BookingStatus.Requested or BookingStatus.Accepted or BookingStatus.InspectionScheduled or BookingStatus.Quoted)).ToList());
+    public Task<IReadOnlyList<Booking>> ListRequestsForTakenTimesAsync(int limit, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<Booking>>(Bookings.Where(b => b is { Status: BookingStatus.Requested, BookingType: BookingType.FixedPrice, Slot: { } slot }
+            && Bookings.Any(p => p.ProviderId == b.ProviderId && BookingStateMachine.IsPaidJob(p.Status) && p.Slot is { } taken && taken.Overlaps(slot))).Take(limit).ToList());
 
     // Quotations
     public Task<Quotation?> FindByBookingAsync(Guid bookingId, CancellationToken ct) => Task.FromResult(Quotations.FirstOrDefault(q => q.BookingId == bookingId));
@@ -694,7 +719,16 @@ internal sealed class MemBookingLabels(MemMarket market) : IBookingLabelSource
             .ToDictionary(b => b.Id, b => new BookingLabel(
                 market.Services.FirstOrDefault(s => s.Id == b.ServiceId)?.TitleEn ?? "Service",
                 b.CustomerId == viewerId ? market.Providers.All.FirstOrDefault(p => p.Id == b.ProviderId)?.BusinessName ?? "CamCare user" : "Customer",
-                market.Quotations.FirstOrDefault(q => q.BookingId == b.Id)?.Status)));
+                market.Quotations.FirstOrDefault(q => q.BookingId == b.Id)?.Status)
+            {
+                OthersWaiting = b.ProviderId == viewerId ? Same(b, BookingStatus.Requested).Count(o => o.CustomerId != b.CustomerId) : 0,
+                TimeHeld = Same(b, BookingStatus.PaymentPending).Any(),
+            }));
+
+    private IEnumerable<Booking> Same(Booking b, BookingStatus status) =>
+        b is { Status: BookingStatus.Requested, BookingType: BookingType.FixedPrice, Slot: { } slot }
+            ? market.Bookings.Where(o => o.Id != b.Id && o.ProviderId == b.ProviderId && o.Status == status && o.BookingType == BookingType.FixedPrice && o.Slot is { } s && s.Overlaps(slot))
+            : [];
 }
 
 /// <summary>Reviews in memory with the database's rules (one per booking, completed bookings only), for the self-checks.</summary>
