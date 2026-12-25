@@ -352,7 +352,7 @@ internal static class MarketplaceChecks
         Life(Provider(provider)).AcceptAsync(quoteReq.Id, ct).Wait();
         var inspection = Local(tuesday, 14, 0, 30);
         check("the provider schedules an inspection", () =>
-            Life(Provider(provider)).ScheduleInspectionAsync(quoteReq.Id, inspection.Start, inspection.End, ct).Result.Value!.Status == BookingStatus.InspectionScheduled);
+            Life(Provider(provider)).ScheduleInspectionAsync(quoteReq.Id, inspection.Start, inspection.End, null, ct).Result.Value!.Status == BookingStatus.InspectionScheduled);
         var jobSlot = Local(new DateOnly(2026, 12, 10), 9, 0, 120);
         var lines = new List<QuotationLineInput>
         {
@@ -390,12 +390,13 @@ internal static class MarketplaceChecks
         check("the card text works as a notification", () =>
             chatViews.Where(x => x.Kind == MessageKind.Quotation).Select(x => x.Body).SequenceEqual(["Quotation: $85.00", "Revised quotation (version 2): $75.00"]));
         check("the customer's decisions appear as notes in their name", () =>
-            chatViews.Where(x => x.Kind == MessageKind.System).Select(x => (x.SenderId, x.Body)).SequenceEqual([
+            chatViews.Where(x => x.Kind == MessageKind.System && x.SenderId == customer).Select(x => (x.SenderId, x.Body)).SequenceEqual([
                 (customer, "Asked for a new price (version 1)."), (customer, "Accepted the quotation (version 2).")]));
+        check("the booked visit is in the chat too", () => chatViews.Single(x => x.Kind == MessageKind.System && x.SenderId == provider).Body == "Visit booked: Tue 8 Dec, 2:00 PM.");
         check("each card and note was pushed live to both people", () =>
-            pushed.Messages.Count == 4 && pushed.Messages.All(x => x.Users.Order().SequenceEqual(new[] { customer, provider }.Order())));
+            pushed.Messages.Count == 5 && pushed.Messages.All(x => x.Users.Order().SequenceEqual(new[] { customer, provider }.Order())));
         check("a refused quotation step posts nothing", () =>
-            Life(Provider(provider)).DecideQuotationAsync(quoteReq.Id, v2.Versions[1].Id, QuotationDecision.Accept, ct).Result.IsSuccess == false && pushed.Messages.Count == 4);
+            Life(Provider(provider)).DecideQuotationAsync(quoteReq.Id, v2.Versions[1].Id, QuotationDecision.Accept, ct).Result.IsSuccess == false && pushed.Messages.Count == 5);
         check("accepting version 2 sets the price, the job time from the quotation, and waits for payment", () =>
             agreed.Status == BookingStatus.PaymentPending && agreed.Total == 75m && agreed.ScheduledStart == jobSlot.Start);
         check("the AC category's 10% override applies to the labour only: 10% of $45 (the $30 pipe is a material) is 4.50", () =>

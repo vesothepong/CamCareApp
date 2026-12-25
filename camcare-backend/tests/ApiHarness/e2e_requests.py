@@ -143,6 +143,16 @@ check("C is told straight away", any(x["bookingId"] == c1["id"] and x["kind"] ==
 s, _ = call("POST", f"/api/v1/bookings/{c1['id']}/accept", token=prov)
 check("the provider cannot accept C any more", s in (409, 422))
 
+# ---------- Cancelling: the customer learns who cancelled ----------
+s, d1 = ask(cust, at(4, 9))
+call("POST", f"/api/v1/bookings/{d1['id']}/accept", token=prov)
+call("POST", f"/api/v1/bookings/{d1['id']}/cancel", {"reason": "My car broke down"}, prov)
+v = view(d1["id"], cust)
+check("when the provider cancels, the customer sees that and the reason", v["status"] == "cancelled" and v["cancelledByProvider"] is True and v["cancelReason"] == "My car broke down")
+s, other = call("GET", f"/api/v1/bookings/{d1['id']}/alternatives", token=cust)
+check("and can ask for other providers", s == 200 and all(x["providerId"] != d1["providerId"] for x in other["providers"]))
+check("a customer's own cancellation says so", view(a2["id"], cust)["cancelledByProvider"] is False and view(b1["id"], b_)["cancelledByProvider"] is None)
+
 # ---------- 3. Quotation service without a time ----------
 s, quote = call("POST", "/api/v1/provider/services", {"categoryId": cat["id"], "titleEn": "Big clean", "bookingType": "quote_based", "currency": "USD"}, prov)
 s1, q1 = ask(cust, None, quote["id"])
@@ -150,6 +160,51 @@ s2, e = ask(cust, None, quote["id"])
 check("one open request for a quotation service without a time", s1 == 201 and s2 == 409 and e["code"] == "booking.already_requested")
 s, _ = ask(b_, None, quote["id"])
 check("another customer can ask for the same quotation service", s == 201)
+
+# ---------- Quotation: the visit, the provider's share, and a time that clashes ----------
+from urllib.parse import quote as enc
+
+
+def quotation_check(start, token, bid=q1["id"]):
+    return call("GET", f"/api/v1/bookings/{bid}/quotation/check?start={enc(start.isoformat())}&end={enc((start + timedelta(hours=2)).isoformat())}", token=token)
+
+
+call("POST", f"/api/v1/bookings/{q1['id']}/accept", token=prov)
+s, _ = call("POST", f"/api/v1/bookings/{q1['id']}/inspection", {"start": at(2, 14).isoformat(), "end": at(2, 15).isoformat()}, prov)
+alerts = call("GET", "/api/v1/notifications", token=cust)[1]
+visit = next((x for x in alerts["items"] if x["kind"] == "visit_booked" and x["bookingId"] == q1["id"]), None)
+check("the customer is told when the provider comes to look", s == 200 and visit is not None)
+
+# The provider needs another time: the old one counts until the customer says yes.
+ask_visit = lambda start, reason, token=prov: call("POST", f"/api/v1/bookings/{q1['id']}/inspection", {"start": start.isoformat(), "end": (start + timedelta(hours=1)).isoformat(), "reason": reason}, token)
+answer = lambda start, accept, token=cust: call("POST", f"/api/v1/bookings/{q1['id']}/visit/answer", {"start": start if isinstance(start, str) else start.isoformat(), "accept": accept}, token)
+moment = lambda text: datetime.fromisoformat(text.replace("Z", "+00:00"))
+kinds = lambda token: [x["kind"] for x in call("GET", "/api/v1/notifications", token=token)[1]["items"] if x["bookingId"] == q1["id"]]
+s, e = ask_visit(at(2, 16), None)
+check("changing a booked visit needs a reason", s == 422 and e["code"] == "booking.visit_reason")
+s, v = ask_visit(at(2, 16), "Another job is running late")
+check("asking changes nothing yet: the visit stays at 2 PM", s == 200 and moment(v["scheduledStart"]) == at(2, 14) and moment(v["proposedVisitStart"]) == at(2, 16))
+v = view(q1["id"], cust)
+check("the customer sees both times and the reason, and is told", moment(v["proposedVisitStart"]) == at(2, 16) and v["proposedVisitReason"] == "Another job is running late" and "visit_time_asked" in kinds(cust))
+check("only the customer can answer", answer(at(2, 16), True, prov)[0] == 403 and answer(at(2, 16), True, b_)[0] == 404)
+s, v = answer(at(2, 16), False)
+check("they keep the old time: the visit stays, and the provider is told", s == 200 and moment(v["scheduledStart"]) == at(2, 14) and v["proposedVisitStart"] is None and "visit_time_kept" in kinds(prov))
+ask_visit(at(2, 16), "Another job is running late")
+ask_visit(at(2, 17), "Sorry, one hour later still")
+s, e = answer(at(2, 16), True)
+check("they cannot accept a time that was changed a moment ago", s == 422 and e["code"] == "booking.visit_changed")
+s, v = answer(at(2, 17), True)
+check("they accept: now the visit moves, and the provider is told", s == 200 and moment(v["scheduledStart"]) == at(2, 17) and v["status"] == "inspection_scheduled" and "visit_time_accepted" in kinds(prov))
+s, talk = call("POST", f"/api/v1/bookings/{q1['id']}/conversation", token=cust)
+s, lines = call("GET", f"/api/v1/conversations/{talk['id']}/messages", token=cust)
+said = [x["body"] for x in (lines["items"] if isinstance(lines, dict) else lines)]
+check("the chat shows what was asked and answered", any("Asked to move the visit" in (x or "") and "running late" in x for x in said) and any("Accepted the visit time" in (x or "") for x in said))
+
+s, c = quotation_check(at(2, 16), prov)
+check("the quotation form gets the commission rate, and no clash at a free time", s == 200 and c["commissionRate"] == 12 and c["clashStart"] is None)
+s, c = quotation_check(at(3, 10), prov)
+check("it is told about the paid job at 9:00", s == 200 and datetime.fromisoformat(c["clashStart"].replace("Z", "+00:00")) == nine)
+check("only the provider can ask", quotation_check(at(2, 16), cust)[0] == 403 and quotation_check(at(2, 16), c_)[0] in (403, 404))
 
 # ---------- 4. At most five waiting ----------
 made = [ask(c_, at(d, 9))[0] for d in range(5, 10)]

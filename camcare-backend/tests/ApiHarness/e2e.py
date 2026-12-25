@@ -143,7 +143,7 @@ s, q = call("POST", "/api/v1/bookings", {**book, "serviceId": acs["id"], "proble
 qid = q["id"]
 call("POST", f"/api/v1/bookings/{qid}/accept", token=prov)
 s, v = call("POST", f"/api/v1/bookings/{qid}/inspection", {"start": iso(at(14)), "end": iso(at(14, 30))}, prov)
-check("the provider schedules an inspection", s == 200 and v["status"] == "inspection_scheduled")
+check("the customer left the time open, so the inspection the provider chose is booked at once", s == 200 and v["status"] == "inspection_scheduled" and v["proposedVisitStart"] is None)
 lines = [{"kind": "labor", "description": "Labor", "quantity": 1.5, "unitPrice": 30}, {"kind": "material", "description": "Drain pipe", "quantity": 1, "unitPrice": 30}, {"kind": "inspection", "description": "Inspection fee", "quantity": 1, "unitPrice": 10}]
 job = (at(9) + timedelta(days=1), at(11) + timedelta(days=1))
 if job[0].weekday() == 6: job = (job[0] + timedelta(days=1), job[1] + timedelta(days=1))
@@ -230,7 +230,7 @@ notes = [x for x in reversed(early) if x["kind"] == "system"]
 check("the booking chat already holds the quotation cards (version 1 superseded, version 2 accepted)",
       s == 200 and [c["quotation"]["versionNo"] for c in cards] == [1, 2]
       and [c["quotation"]["status"] for c in cards] == ["superseded", "accepted"] and cards[1]["quotation"]["total"] == 75)
-check("and the customer's decisions as notes", [n["body"] for n in notes] == ["Asked for a new price (version 1).", "Accepted the quotation (version 2)."])
+check("and the customer's decisions as notes", [n["body"] for n in notes if not n["body"].startswith("Visit booked: ")] == ["Asked for a new price (version 1).", "Accepted the quotation (version 2)."])
 
 # The provider's app is connected to the hub (SignalR long polling, the plain-HTTP fallback of WebSockets).
 import threading

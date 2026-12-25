@@ -112,6 +112,56 @@ Check("an inspection in the past is refused", () =>
     b.Accept(null, 12m, now);
     return Throws(() => b.ScheduleInspection(new TimeRange(now.AddHours(-2), now.AddHours(-1)), now), "booking.inspection_past");
 });
+Booking Visit(TimeRange? wanted)
+{
+    var b = Booking.Request(customer, provider, service, BookingType.QuoteBased, "USD", "Street 1", "Daun Penh", null, null, wanted, now);
+    b.Accept(null, 12m, now);
+    return b;
+}
+
+var tomorrowThree = new TimeRange(tomorrowTen.Start.AddHours(5), tomorrowTen.End.AddHours(5));
+Check("a visit at the customer's own time, or when they left the time open, is booked at once", () =>
+    Visit(tomorrowTen) is { } same && same.ProposeVisit(tomorrowTen, null, now) && same.Status == BookingStatus.InspectionScheduled
+    && Visit(null) is { } open && open.ProposeVisit(tomorrowThree, null, now) && open.ScheduledStart == tomorrowThree.Start);
+Check("another time than the customer's waits for their answer", () =>
+{
+    var b = Visit(tomorrowTen);
+    var booked = b.ProposeVisit(tomorrowThree, null, now);
+    var waits = !booked && b.Status == BookingStatus.Accepted && b.ScheduledStart == tomorrowTen.Start && b.ProposedVisitStart == tomorrowThree.Start;
+    b.AnswerVisit(tomorrowThree.Start, true, now);
+    return waits && b.Status == BookingStatus.InspectionScheduled && b.ScheduledStart == tomorrowThree.Start && b.ProposedVisitStart is null;
+});
+Check("a booked visit keeps its time until the customer accepts the new one", () =>
+{
+    var b = Visit(tomorrowTen);
+    b.ProposeVisit(tomorrowTen, null, now);
+    var noReason = Throws(() => b.ProposeVisit(tomorrowThree, " ", now), "booking.visit_reason");
+    b.ProposeVisit(tomorrowThree, "Another job runs late", now);
+    var stays = b.ScheduledStart == tomorrowTen.Start;
+    b.AnswerVisit(tomorrowThree.Start, false, now);
+    var kept = b.ScheduledStart == tomorrowTen.Start && b.ProposedVisitStart is null && b.ProposedVisitReason is null;
+    b.ProposeVisit(tomorrowThree, "Another job runs late", now);
+    b.AnswerVisit(tomorrowThree.Start, true, now);
+    return noReason && stays && kept && b.ScheduledStart == tomorrowThree.Start && b.Status == BookingStatus.InspectionScheduled;
+});
+Check("a customer cannot accept a time the provider has changed since, or one that has passed", () =>
+{
+    var b = Visit(tomorrowTen);
+    b.ProposeVisit(tomorrowThree, null, now);
+    return Throws(() => b.AnswerVisit(tomorrowTen.Start, true, now), "booking.visit_changed")
+        && Throws(() => b.AnswerVisit(tomorrowThree.Start, true, tomorrowThree.End), "booking.inspection_past")
+        && b.Status == BookingStatus.Accepted;
+});
+Check("a quotation or a cancellation ends the question about the visit", () =>
+{
+    var q = Visit(tomorrowTen);
+    q.ProposeVisit(tomorrowThree, null, now);
+    q.MarkQuoted(now);
+    var c = Visit(tomorrowTen);
+    c.ProposeVisit(tomorrowThree, null, now);
+    c.Cancel("Not needed", false, now);
+    return q.ProposedVisitStart is null && c.ProposedVisitStart is null;
+});
 Check("a price cannot be agreed without a job time", () =>
 {
     var b = NewBooking();
@@ -143,14 +193,14 @@ Check("a job cannot start more than an hour early", () =>
 Check("cancelling needs a reason, and a refused cancel changes nothing", () =>
 {
     var b = NewBooking();
-    return Throws(() => b.Cancel(" ", now), "booking.reason") && b.Status == BookingStatus.Requested;
+    return Throws(() => b.Cancel(" ", false, now), "booking.reason") && b.Status == BookingStatus.Requested;
 });
 Check("a paid booking cannot be cancelled here", () =>
 {
     var b = FixedBooking(tomorrowTen);
     b.Accept(25m, 12m, now);
     b.MarkPaid(true, now);
-    return Throws(() => b.Cancel("Changed my mind", now), "booking.cancel_after_payment");
+    return Throws(() => b.Cancel("Changed my mind", false, now), "booking.cancel_after_payment");
 });
 Check("an unanswered request expires after 2 hours, not before", () =>
 {

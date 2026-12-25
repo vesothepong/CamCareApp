@@ -33,7 +33,7 @@ internal static class ChatChecks
         var opened = Chat(Customer(customer)).OpenForBookingAsync(paidBooking, ct).Result.Value!;
         check("the customer opens the booking chat", () => opened.BookingId == paidBooking && opened.CustomerId == customer && opened.ProviderId == provider && opened.CanWrite);
         var earlier = Chat(Customer(customer)).GetMessagesAsync(opened.Id, null, 100, ct).Result.Value!.Count;
-        check("it is the chat they already had: the quotation cards of an earlier booking are in it", () => earlier == 4 && chats.Conversations.Count == chatsBefore);
+        check("it is the chat they already had: the quotation cards of an earlier booking are in it", () => earlier == 5 && chats.Conversations.Count == chatsBefore);
         check("the provider opening it gets the same chat, not a second one", () =>
             Chat(Provider(provider)).OpenForBookingAsync(paidBooking, ct).Result.Value!.Id == opened.Id && chats.Conversations.Count == chatsBefore);
         check("a stranger cannot open someone else's booking chat (404)", () =>
@@ -55,7 +55,7 @@ internal static class ChatChecks
             return row.Unread == 3 && row.LastMessage == "Hello, is 9:00 still fine?"
                 && row.BookingCode == m.Bookings.Where(b => b.CustomerId == customer && b.ProviderId == provider).Reverse().MaxBy(b => b.CreatedAt)!.Code;
         });
-        check("the sender's own message is not unread for them", () => Chat(Customer(customer)).ListAsync(1, 20, ct).Result.Value!.Items.Single(i => i.Id == opened.Id).Unread == 2); // the two quotation cards
+        check("the sender's own message is not unread for them", () => Chat(Customer(customer)).ListAsync(1, 20, ct).Result.Value!.Items.Single(i => i.Id == opened.Id).Unread == 3); // the booked visit and two quotation cards
 
         clock.Advance(TimeSpan.FromMinutes(1));
         var receipt = Chat(Provider(provider)).MarkReadAsync(opened.Id, ct).Result.Value!;

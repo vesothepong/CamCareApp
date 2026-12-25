@@ -86,6 +86,14 @@ internal static class MoneyChecks
             b.Start(slot.Start);
             return throws(() => b.CancelAfterPayment("Too slow", false, slot.Start), "booking.cannot_cancel");
         });
+        check("a cancelled booking remembers who cancelled it", () =>
+        {
+            var c = Paid();
+            c.CancelAfterPayment("Plans changed", false, now);
+            var p = Paid();
+            p.CancelAfterPayment("Part not available", true, now);
+            return c.CancelledById == c.CustomerId && p.CancelledById == p.ProviderId && Paid().CancelledById is null;
+        });
         check("a provider can cancel a job in progress", () => { var b = Paid(); b.Start(slot.Start); b.CancelAfterPayment("Part not available", true, slot.Start); return b.Status == BookingStatus.Cancelled; });
         check("a cancelled booking becomes refunded once the refund is sent", () => { var b = Paid(); b.CancelAfterPayment("x", false, now); b.MarkRefunded(now); return b.Status == BookingStatus.Refunded; });
         check("'provider did not come' can't be reported before the job time", () => throws(() => Paid().OpenDispute(now), "booking.cannot_report"));
