@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Banknote, CheckCircle2, Download, Landmark, ShieldAlert, Undo2 } from 'lucide-react'
+import { Banknote, CheckCircle2, Download, FlaskConical, Landmark, Mail, Phone, ShieldAlert, Undo2 } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -15,6 +15,7 @@ import { TextareaField } from '@/components/ui/textarea'
 import { ApiError } from '@/lib/api'
 import { day, money, shortDay, type Language } from '@/lib/format'
 import { moneyApi, type AdminDispute, type AdminMoney, type AdminRefund, type DisputeDecision, type Payee } from '@/lib/money'
+import { displayPhone } from '@/lib/phone'
 
 export const adminMoneyKey = ['admin', 'money'] as const
 
@@ -128,9 +129,14 @@ function ScanToPay({ code, plain, name, amount, currency, language }: {
   )
 }
 
+/** Payments made with the development simulator carry this reference: no money ever arrived for them. */
+const isTestPayment = (reference: string | null) => reference?.startsWith('sim-') ?? false
+
 function RefundCard({ refund, language }: { refund: AdminRefund; language: Language }) {
   const { t } = useTranslation()
   const [reference, setReference] = useState('')
+  // Without an account the money has probably not been sent, and marking it sent tells the customer that it was.
+  const [sentAnotherWay, setSentAnotherWay] = useState(false)
   const send = useQueueAction(() => moneyApi.markRefundSent(refund.id, reference.trim()))
   return (
     <Card className="p-4 sm:p-5">
@@ -138,15 +144,31 @@ function RefundCard({ refund, language }: { refund: AdminRefund; language: Langu
         <div className="min-w-0">
           <p className="text-[22px] font-semibold text-ink tabular-nums">{money(refund.amount, refund.currency, language)}</p>
           <p className="text-[15px] font-medium text-ink">{refund.customerName}</p>
-          <p className="text-[14px] text-muted">{[refund.customerPhone, refund.customerEmail].filter(Boolean).join(' · ')}</p>
+          <div className="flex flex-wrap gap-x-5">
+            {refund.customerPhone && (
+              <a href={`tel:${refund.customerPhone}`} className="inline-flex min-h-11 items-center gap-2 text-[14px] text-primary-dark hover:underline">
+                <Phone aria-hidden className="size-4 shrink-0" />{displayPhone(refund.customerPhone)}
+              </a>
+            )}
+            {refund.customerEmail && (
+              <a href={`mailto:${refund.customerEmail}`} className="inline-flex min-h-11 items-center gap-2 text-[14px] break-all text-primary-dark hover:underline">
+                <Mail aria-hidden className="size-4 shrink-0" />{refund.customerEmail}
+              </a>
+            )}
+          </div>
         </div>
-        <div className="text-right text-[13px] text-muted">
+        <div className="sm:text-right text-[13px] text-muted">
           <Link to={`/admin/bookings?q=${refund.bookingCode}`} className="font-medium text-primary-dark hover:underline">{refund.bookingCode}</Link>
           <p>{t('adminMoney.owedSince', { day: shortDay(refund.createdAt, language) })}</p>
           {refund.paymentReference && <p>{t('adminMoney.paidWith', { reference: refund.paymentReference })}</p>}
         </div>
       </div>
-      {refund.reason && <p className="mt-2 text-[14px] text-ink">{refund.reason}</p>}
+      {refund.reason && <p className="mt-1 text-[14px] text-ink">{refund.reason}</p>}
+      {isTestPayment(refund.paymentReference) && (
+        <p className="mt-3 flex items-start gap-2.5 rounded-[var(--radius-field)] bg-primary-tint px-3.5 py-3 text-[14px] font-medium text-primary-dark">
+          <FlaskConical aria-hidden className="mt-0.5 size-4 shrink-0" />{t('adminMoney.testPayment')}
+        </p>
+      )}
       {refund.account ? (
         <>
           <SendTo bank={refund.account.bankName} name={refund.account.accountName} number={refund.account.accountNumber} />
@@ -155,13 +177,15 @@ function RefundCard({ refund, language }: { refund: AdminRefund; language: Langu
       ) : (
         <p className="mt-3 rounded-[var(--radius-field)] bg-warning-tint px-3.5 py-3 text-[14px] font-medium text-warning">{t('adminMoney.noRefundAccount')}</p>
       )}
-      <div className="mt-3 flex flex-col gap-2 border-t border-border/70 pt-3 sm:flex-row sm:items-start">
+      {!refund.account && !sentAnotherWay ? (
+        <Button variant="secondary" size="sm" className="mt-3 min-h-11" onClick={() => setSentAnotherWay(true)}>{t('adminMoney.sentAnotherWay')}</Button>
+      ) : <div className="mt-3 flex flex-col gap-2 border-t border-border/70 pt-3 sm:flex-row sm:items-start">
         <Field className="flex-1" label={t('adminMoney.refundReference')} hint={t('adminMoney.referenceHint')} value={reference} maxLength={100}
           onChange={(e) => setReference(e.target.value)} error={errorFor(send.error, ['refund.reference'])} />
         <Button disabled={send.isPending} onClick={() => send.mutate(undefined)} className="sm:mt-[1.6rem]">
           {send.isPending ? <Spinner /> : t('adminMoney.markSent')}
         </Button>
-      </div>
+      </div>}
       <OtherError error={send.error} codes={['refund.reference']} />
     </Card>
   )
@@ -239,7 +263,7 @@ function PayeeCard({ payee, language }: { payee: Payee; language: Language }) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-[16px] font-semibold text-ink">{payee.businessName}</p>
-          {payee.phone && <p className="text-[14px] text-muted">{payee.phone}</p>}
+          {payee.phone && <p className="text-[14px] text-muted">{displayPhone(payee.phone)}</p>}
           <p className="text-[13px] text-muted">{payee.lastPaidAt ? t('adminMoney.lastPaid', { day: shortDay(payee.lastPaidAt, language) }) : t('adminMoney.neverPaid')}</p>
         </div>
         <div className="text-right">

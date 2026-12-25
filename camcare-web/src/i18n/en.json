@@ -911,6 +911,8 @@
     "owedSince": "Owed since {{day}}",
     "paidWith": "Customer paid with {{reference}}",
     "noRefundAccount": "No refund account yet. The customer can add one in the app, on this booking. You can also contact them.",
+    "testPayment": "Test payment: no real money was received, so don't send real money back.",
+    "sentAnotherWay": "I already sent it another way",
     "khqrOf": "KHQR of {{name}}",
     "khqrScan": "Scan this KHQR with your bank app.",
     "khqrName": "Check that the bank app shows {{name}}.",

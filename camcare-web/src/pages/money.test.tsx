@@ -183,6 +183,17 @@ describe('admin refunds and payouts', () => {
     await admin({ 'GET /api/v1/admin/money': () => ({ status: 200, body: { ...queue, refunds: [{ ...queue.refunds[0], account: null }] } }) })
     const refunds = await screen.findByRole('region', { name: 'Refunds to send (1)' })
     expect(within(refunds).getByText(/No refund account yet/)).toBeInTheDocument()
+    expect(within(refunds).getByRole('link', { name: '012 800 200' })).toHaveAttribute('href', 'tel:+85512800200')
+    expect(within(refunds).queryByText(/Test payment/)).not.toBeInTheDocument()
+    // Nothing to mark as sent until there is somewhere to send it, or the admin says it went another way.
+    expect(within(refunds).queryByRole('button', { name: 'Mark as sent' })).not.toBeInTheDocument()
+    await userEvent.click(within(refunds).getByRole('button', { name: 'I already sent it another way' }))
+    expect(within(refunds).getByRole('button', { name: 'Mark as sent' })).toBeInTheDocument()
+  })
+
+  it('warns that a simulated payment has no real money to send back', async () => {
+    await admin({ 'GET /api/v1/admin/money': () => ({ status: 200, body: { ...queue, refunds: [{ ...queue.refunds[0], paymentReference: 'sim-0123456789ab' }] } }) })
+    expect(await screen.findByText(/no real money was received/)).toBeInTheDocument()
   })
 
   const plain = '00020101021129200016srey_pov@example5802KH5908SREY POV6304ABCD'
