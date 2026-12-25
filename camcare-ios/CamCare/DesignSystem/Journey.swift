@@ -6,7 +6,8 @@ import SwiftUI
 
 // MARK: - Journey
 
-/// The five steps every booking goes through, and which one is happening now.
+/// The steps a booking goes through, and which one is happening now. A quotation job has one more: the provider may
+/// come to look before they give a price.
 /// Bookings that ended early (declined, cancelled…) have no journey: their screens show the status instead.
 struct BookingJourney: Equatable {
     let steps: [String]
@@ -15,20 +16,21 @@ struct BookingJourney: Equatable {
 
     init?(_ booking: Booking) {
         let quote = booking.bookingType == .quoteBased
-        steps = [
-            String(localized: "Requested"),
-            quote ? String(localized: "Quotation") : String(localized: "Accepted"),
-            String(localized: "Paid"),
-            String(localized: "Job day"),
-            String(localized: "Done"),
-        ]
+        let agreeing: [String] = quote
+            ? [String(localized: "Visit, if needed"), String(localized: "Quotation")]
+            : [String(localized: "Accepted")]
+        let job: [String] = [String(localized: "Paid"), String(localized: "Job day"), String(localized: "Done")]
+        steps = [String(localized: "Requested")] + agreeing + job
+        let paid = quote ? 3 : 2
         switch booking.status {
-        case .requested, .inspectionScheduled, .quoted: current = 1
+        case .requested: current = quote ? 0 : 1
+        case .inspectionScheduled: current = 1
         case .accepted: current = quote ? 1 : 2
-        case .paymentPending: current = 2
-        case .paid, .inProgress: current = 3
-        case .awaitingConfirmation: current = 4
-        case .completed: current = 5
+        case .quoted: current = quote ? 2 : 1
+        case .paymentPending: current = paid
+        case .paid, .inProgress: current = paid + 1
+        case .awaitingConfirmation: current = paid + 2
+        case .completed: current = paid + 3
         default: return nil
         }
     }
@@ -50,7 +52,7 @@ extension BookingStatus {
     }
 }
 
-/// The compact track on the Home card: five dots joined by lines. Drawn for a blue background.
+/// The compact track on the Home card: one dot per step, joined by lines. Drawn for a blue background.
 struct JobTrack: View {
     let journey: BookingJourney
     @Environment(\.accessibilityReduceMotion) private var reduceMotion

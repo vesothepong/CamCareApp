@@ -243,7 +243,7 @@ private struct MessageRow: View {
                 .frame(maxWidth: .infinity)
         case .quotation:
             if let quote = message.quotation {
-                QuotationBubble(quote: quote, note: message.body)
+                QuotationBubble(quote: quote)
                     .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
             }
         default:
@@ -321,7 +321,6 @@ private struct MessageRow: View {
 
 private struct QuotationBubble: View {
     let quote: QuotationCardInfo
-    let note: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -332,17 +331,25 @@ private struct QuotationBubble: View {
                 StatusPill(text: statusText, kind: quote.status == .pending ? .active : (quote.status == .accepted ? .done : .ended))
             }
             Text(Format.money(quote.total, quote.currency)).font(Fonts.title).foregroundStyle(Palette.ink)
-            if let note, !note.isEmpty {
-                Text(note).font(Fonts.body).foregroundStyle(Palette.muted)
-            }
             if quote.status == .pending {
-                Text("Open the booking to accept or ask for a new price.").font(Fonts.caption).foregroundStyle(Palette.muted)
+                Text("See every line, then accept, ask for a new price, or decline.").font(Fonts.caption).foregroundStyle(Palette.muted)
+            }
+            if let bookingId = quote.bookingId {
+                NavigationLink {
+                    BookingLoaderView(bookingId: bookingId)
+                } label: {
+                    Text("View quotation")
+                        .font(Fonts.label)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .foregroundStyle(quote.status == .pending ? Palette.onPrimary : Palette.primaryDark)
+                        .background(quote.status == .pending ? Palette.primary : Palette.primaryTint, in: .rect(cornerRadius: 12))
+                }
+                .buttonStyle(.plain)
             }
         }
         .padding(14)
         .frame(maxWidth: 280, alignment: .leading)
         .card()
-        .accessibilityElement(children: .combine)
     }
 
     private var statusText: String {

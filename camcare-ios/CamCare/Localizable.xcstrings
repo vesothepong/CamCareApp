@@ -5575,6 +5575,196 @@
           }
         }
       }
+    },
+    "Sorry, the provider cancelled this booking." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "សូមអភ័យទោស អ្នកផ្តល់សេវាបានបោះបង់ការកក់នេះ។"
+          }
+        }
+      }
+    },
+    "You cancelled this booking." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកបានបោះបង់ការកក់នេះ។"
+          }
+        }
+      }
+    },
+    "No other provider does this work yet." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មិនទាន់មានអ្នកផ្តល់សេវាផ្សេងធ្វើការងារនេះទេ។"
+          }
+        }
+      }
+    },
+    "See every line, then accept, ask for a new price, or decline." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មើលតម្លៃលម្អិត រួចទទួលយក ស្នើតម្លៃថ្មី ឬបដិសេធ។"
+          }
+        }
+      }
+    },
+    "View quotation" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មើលសម្រង់តម្លៃ"
+          }
+        }
+      }
+    },
+    "Visit, if needed" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មកពិនិត្យ បើចាំបាច់"
+          }
+        }
+      }
+    },
+    "Visit booked" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បានកំណត់ពេលមកពិនិត្យ"
+          }
+        }
+      }
+    },
+    "The provider will tell you when they come to look, or send you a price straight away." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកផ្តល់សេវានឹងប្រាប់ពេលមកពិនិត្យ ឬផ្ញើតម្លៃជូនអ្នកភ្លាមៗ។"
+          }
+        }
+      }
+    },
+    "Visit: %@. The provider looks at the problem, then sends you a price. Nothing to pay yet." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ពេលមកពិនិត្យ៖ %@។ អ្នកផ្តល់សេវាពិនិត្យបញ្ហា បន្ទាប់មកផ្ញើតម្លៃជូនអ្នក។ មិនទាន់ត្រូវបង់ប្រាក់ទេ។"
+          }
+        }
+      }
+    },
+    "The provider asks for another visit time." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកផ្តល់សេវាស្នើពេលមកពិនិត្យផ្សេង។"
+          }
+        }
+      }
+    },
+    "%@ asks to change the visit" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ស្នើប្តូរពេលមកពិនិត្យ"
+          }
+        }
+      }
+    },
+    "%@ asks for another visit time" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ស្នើពេលមកពិនិត្យផ្សេង"
+          }
+        }
+      }
+    },
+    "Now" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ពេលបច្ចុប្បន្ន"
+          }
+        }
+      }
+    },
+    "You asked for" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកបានស្នើ"
+          }
+        }
+      }
+    },
+    "New time" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ពេលថ្មី"
+          }
+        }
+      }
+    },
+    "Accept new time" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "យល់ព្រមពេលថ្មី"
+          }
+        }
+      }
+    },
+    "Keep old time" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "រក្សាពេលចាស់"
+          }
+        }
+      }
+    },
+    "Keep my time" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "រក្សាពេលរបស់ខ្ញុំ"
+          }
+        }
+      }
+    },
+    "Nothing changes until you accept." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "គ្មានអ្វីផ្លាស់ប្តូរទេ រហូតដល់អ្នកយល់ព្រម។"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

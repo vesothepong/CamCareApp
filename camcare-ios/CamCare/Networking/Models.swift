@@ -259,6 +259,30 @@ struct Booking: Codable, Identifiable, Hashable, Sendable {
     var longitude: Double? = nil
     /// The request waits, but the provider accepted another customer for this time, who is paying now.
     var timeHeld: Bool? = nil
+    /// A cancelled booking: true when the provider cancelled it, false when the customer did.
+    var cancelledByProvider: Bool? = nil
+
+    /// A visit time the provider asks for. `scheduledStart` is the only time that counts until the customer accepts it.
+    var proposedVisitStart: Date? = nil
+    var proposedVisitReason: String? = nil
+
+    /// The visit time to answer, unless it has passed already.
+    func visitToAnswer(at now: Date = .now) -> Date? {
+        guard status == .accepted || status == .inspectionScheduled, let proposedVisitStart, proposedVisitStart > now else { return nil }
+        return proposedVisitStart
+    }
+
+    /// The booking waits for the customer: a quotation, a payment, a finished job, or a visit time to answer.
+    var needsCustomer: Bool { status.needsCustomer || visitToAnswer() != nil }
+
+    /// It ended because of the provider, not the customer: other providers are offered.
+    var endedByProvider: Bool {
+        switch status {
+        case .declined, .expired: true
+        case .cancelled, .refunded: cancelledByProvider == true
+        default: false
+        }
+    }
 
     var mapPoint: MapPoint? {
         guard let latitude, let longitude else { return nil }

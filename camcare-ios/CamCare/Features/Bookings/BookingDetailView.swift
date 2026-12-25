@@ -59,7 +59,7 @@ struct BookingDetailView: View {
             VStack(alignment: .leading, spacing: 16) {
                 header
                 if let journey {
-                    BookingTimeline(journey: journey, explanation: booking.status.explanation(isQuote: isQuote))
+                    BookingTimeline(journey: journey, explanation: BookingStatus.explanation(of: booking))
                         .padding(16)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .card()
@@ -72,7 +72,12 @@ struct BookingDetailView: View {
                 if booking.status == .requested, booking.timeHeld == true {
                     timeHeldCard
                 }
-                if let alternatives, !alternatives.providers.isEmpty {
+                if let asked = booking.visitToAnswer() {
+                    VisitTimeCard(booking: booking, asked: asked) { accept in
+                        Task { await answerVisit(asked, accept: accept) }
+                    }
+                }
+                if let alternatives {
                     alternativesSection(alternatives)
                 }
                 if let error {
@@ -233,7 +238,7 @@ struct BookingDetailView: View {
     private var statusCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             StatusPill(text: booking.status.label, kind: booking.status.pillKind)
-            Text(booking.status.explanation(isQuote: isQuote)).font(Fonts.body).foregroundStyle(Palette.ink)
+            Text(BookingStatus.explanation(of: booking)).font(Fonts.body).foregroundStyle(Palette.ink)
             if let reason = booking.cancelReason, !reason.isEmpty, booking.status.isPast {
                 Text("Reason: \(BookingEndReason.text(reason))").font(Fonts.caption).foregroundStyle(Palette.muted)
             }
@@ -280,7 +285,8 @@ struct BookingDetailView: View {
     private func alternativesSection(_ found: Alternatives) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Try another provider").font(Fonts.headline).foregroundStyle(Palette.ink)
-            Text("They do the same work, closest to your address first.").font(Fonts.caption).foregroundStyle(Palette.muted)
+            Text(found.providers.isEmpty ? "No other provider does this work yet." : "They do the same work, closest to your address first.")
+                .font(Fonts.caption).foregroundStyle(Palette.muted)
             ForEach(found.providers) { provider in
                 NavigationLink(value: Route.provider(provider.providerId)) {
                     ProviderCard(provider: provider)
@@ -413,7 +419,7 @@ struct BookingDetailView: View {
             myReport = mine.first { $0.bookingId == booking.id && $0.reviewId == nil }
         }
 
-        if booking.status == .expired || booking.status == .declined {
+        if booking.endedByProvider {
             alternatives = try? await APIClient.shared.get("api/v1/bookings/\(booking.id.uuidString)/alternatives")
         } else {
             alternatives = nil
@@ -445,6 +451,15 @@ struct BookingDetailView: View {
             try await APIClient.shared.post("api/v1/bookings/\(booking.id.uuidString)/quotation/\(version.id.uuidString)/decision",
                                             body: Body(decision: decision.rawValue))
         }
+    }
+
+    /// Says which time the customer saw, so a time that the provider changed a moment ago is never accepted by mistake.
+    private func answerVisit(_ start: Date, accept: Bool) async {
+        struct Body: Encodable { let start: Date; let accept: Bool }
+        await perform {
+            try await APIClient.shared.post("api/v1/bookings/\(booking.id.uuidString)/visit/answer", body: Body(start: start, accept: accept))
+        }
+        if error != nil { await refresh() } // the time may have changed: show the booking as it is now
     }
 
     private func cancel() async {
@@ -479,6 +494,54 @@ struct BookingDetailView: View {
     private func update(_ fresh: Booking) {
         booking = fresh.keepingLabels(of: booking)
         onChange(booking)
+    }
+}
+
+/// The provider asks for another visit time: both times, why, and the customer's answer. Until then the first one counts.
+private struct VisitTimeCard: View {
+    let booking: Booking
+    let asked: Date
+    let answer: (Bool) -> Void
+
+    private var isBooked: Bool { booking.status == .inspectionScheduled }
+
+    private var title: String {
+        let provider = booking.otherPartyName ?? String(localized: "The provider")
+        return isBooked ? String(localized: "\(provider) asks to change the visit")
+                        : String(localized: "\(provider) asks for another visit time")
+    }
+
+    private static func text(_ date: Date) -> String { "\(CambodiaTime.day(date)), \(CambodiaTime.time(date))" }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title)
+                .font(Fonts.headline).foregroundStyle(Palette.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            if let current = booking.scheduledStart {
+                time(isBooked ? "Now" : "You asked for", current, strong: false)
+            }
+            time("New time", asked, strong: true)
+            if let reason = booking.proposedVisitReason, !reason.isEmpty {
+                Text("Reason: \(reason)").font(Fonts.body).foregroundStyle(Palette.muted)
+            }
+            Button("Accept new time") { answer(true) }.buttonStyle(.primary)
+            Button(isBooked ? "Keep old time" : "Keep my time") { answer(false) }.buttonStyle(.secondary)
+            Text("Nothing changes until you accept.").font(Fonts.caption).foregroundStyle(Palette.muted)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.warningTint, in: .rect(cornerRadius: Metrics.fieldRadius))
+    }
+
+    private func time(_ label: LocalizedStringKey, _ date: Date, strong: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(label).font(Fonts.caption).foregroundStyle(Palette.muted)
+            Text(verbatim: Self.text(date))
+                .font(strong ? Fonts.headline : Fonts.body)
+                .foregroundStyle(strong ? Palette.primaryDark : Palette.ink)
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 

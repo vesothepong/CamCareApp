@@ -339,13 +339,14 @@ private struct NextJobCard: View {
         if booking.status == .paid, let start = booking.scheduledStart {
             return String(localized: "Paid. They come at \(CambodiaTime.time(start)).")
         }
+        if booking.visitToAnswer() != nil { return String(localized: "The provider asks for another visit time.") }
         return booking.status.label
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
-                Text(booking.status.needsCustomer ? String(localized: "Needs your answer") : String(localized: "Your next job"))
+                Text(booking.needsCustomer ? String(localized: "Needs your answer") : String(localized: "Your next job"))
                     .font(Fonts.app(13, .medium, relativeTo: .subheadline))
                 Spacer()
                 if let start = booking.scheduledStart {
@@ -428,7 +429,7 @@ final class HomeModel {
     var nextJob: Booking? {
         let active = jobs.filter { !$0.status.isPast && BookingJourney($0) != nil && $0.status != .completed }
         let soonest: (Booking, Booking) -> Bool = { ($0.scheduledStart ?? .distantFuture) < ($1.scheduledStart ?? .distantFuture) }
-        return active.filter(\.status.needsCustomer).min(by: soonest) ?? active.min(by: soonest)
+        return active.filter(\.needsCustomer).min(by: soonest) ?? active.min(by: soonest)
     }
 
     func loadJobs() async {

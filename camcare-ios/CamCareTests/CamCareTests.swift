@@ -130,6 +130,59 @@ struct BookingTests {
         #expect(status == .unknown)
     }
 
+    @Test func anAskedVisitTimeWaitsForTheCustomer() throws {
+        func booking(_ status: String) throws -> Booking {
+            let json = """
+            {"id":"0193b7a2-0000-7000-8000-000000000010","code":"CC-1064","status":"\(status)","bookingType":"quote_based",
+            "serviceId":"0193b7a2-0000-7000-8000-000000000011","providerId":"0193b7a2-0000-7000-8000-000000000013",
+            "addressDistrict":"Toul Kork","currency":"USD","createdAt":"2026-12-16T01:00:00Z","statusChangedAt":"2026-12-16T01:05:00Z",
+            "scheduledStart":"2030-01-15T02:00:00Z","proposedVisitStart":"2030-01-15T08:00:00Z","proposedVisitReason":"Running late"}
+            """
+            return try JSONCoding.decoder.decode(Booking.self, from: Data(json.utf8))
+        }
+        let visit = try booking("inspection_scheduled")
+        #expect(visit.visitToAnswer() == JSONCoding.parseDate("2030-01-15T08:00:00Z") && visit.needsCustomer)
+        let later = try #require(JSONCoding.parseDate("2030-01-15T09:00:00Z"))
+        #expect(visit.visitToAnswer(at: later) == nil) // it has passed
+        #expect(try booking("cancelled").visitToAnswer() == nil)
+    }
+
+    @Test func aQuotationJobShowsTheVisitStep() throws {
+        func journey(_ type: String, _ status: String) throws -> BookingJourney? {
+            let json = """
+            {"id":"0193b7a2-0000-7000-8000-000000000010","code":"CC-1064","status":"\(status)","bookingType":"\(type)",
+            "serviceId":"0193b7a2-0000-7000-8000-000000000011","providerId":"0193b7a2-0000-7000-8000-000000000013",
+            "addressDistrict":"Toul Kork","currency":"USD","createdAt":"2026-12-16T01:00:00Z","statusChangedAt":"2026-12-16T01:05:00Z"}
+            """
+            return BookingJourney(try JSONCoding.decoder.decode(Booking.self, from: Data(json.utf8)))
+        }
+        #expect(try journey("quote_based", "requested")?.current == 0)
+        #expect(try journey("quote_based", "inspection_scheduled")?.current == 1)
+        #expect(try journey("quote_based", "quoted")?.current == 2)
+        #expect(try journey("quote_based", "payment_pending")?.current == 3)
+        #expect(try journey("quote_based", "completed")?.isFinished == true)
+        #expect(try journey("fixed_price", "requested")?.current == 1)
+        #expect(try journey("fixed_price", "payment_pending")?.current == 2)
+        #expect(try journey("fixed_price", "completed")?.isFinished == true)
+        #expect(try journey("fixed_price", "paid")?.steps.count == 5)
+    }
+
+    @Test func otherProvidersAreOfferedOnlyWhenTheProviderEndedIt() throws {
+        func ended(_ status: String, byProvider: Bool?) throws -> Booking {
+            let json = """
+            {"id":"0193b7a2-0000-7000-8000-000000000010","code":"CC-1059","status":"\(status)","bookingType":"fixed_price",
+            "serviceId":"0193b7a2-0000-7000-8000-000000000011","providerId":"0193b7a2-0000-7000-8000-000000000013",
+            "addressDistrict":"Toul Kork","currency":"USD","createdAt":"2026-12-16T01:00:00Z","statusChangedAt":"2026-12-16T01:05:00Z",
+            "cancelledByProvider":\(byProvider.map { String($0) } ?? "null")}
+            """
+            return try JSONCoding.decoder.decode(Booking.self, from: Data(json.utf8))
+        }
+        #expect(try ended("cancelled", byProvider: true).endedByProvider)
+        #expect(try ended("declined", byProvider: nil).endedByProvider)
+        #expect(try !ended("cancelled", byProvider: false).endedByProvider)
+        #expect(try !ended("cancelled", byProvider: nil).endedByProvider)
+    }
+
     @Test func labelsSurviveAnActionAnswer() throws {
         let json = """
         {"id":"0193b7a2-0000-7000-8000-000000000010","code":"CC-1003","status":"cancelled","bookingType":"fixed_price",

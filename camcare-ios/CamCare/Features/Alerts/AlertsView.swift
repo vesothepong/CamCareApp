@@ -97,6 +97,8 @@ private struct AlertRow: View {
         case "booking_accepted", "job_done": "checkmark.circle"
         case "booking_declined", "booking_expired", "booking_cancelled": "xmark.circle"
         case "quotation_received": "doc.text"
+        case "visit_booked": "calendar"
+        case "visit_time_asked": "calendar.badge.clock"
         case "job_started": "wrench.and.screwdriver"
         case "refund_sent": "arrow.uturn.backward.circle"
         case "dispute_decided": "checkmark.shield"

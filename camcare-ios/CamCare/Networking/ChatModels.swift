@@ -16,6 +16,8 @@ struct QuotationCardInfo: Codable, Hashable, Sendable {
     let currency: String
     let status: QuotationStatus
     let validUntil: Date
+    /// The booking it is for: one chat can hold quotations of several bookings.
+    var bookingId: UUID? = nil
 }
 
 /// One chat message (REST answers and the live "message" event have the same shape).
