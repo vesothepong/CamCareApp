@@ -114,6 +114,8 @@ struct BookingFormView: View {
             await model.loadDays()
             await model.loadSlots()
         }
+        // Also runs when the customer comes back from one of their bookings, which they may have cancelled there.
+        .task { await model.loadMine() }
         .task(id: model.pin) {
             // The district always comes from the pin, so the two can't name different places.
             guard let pin = model.pin else { return }
@@ -141,6 +143,7 @@ struct BookingFormView: View {
             && !model.district.isEmpty
             && model.pin != nil
             && reach?.serves != false
+            && model.sameRequest == nil
             && (isQuote || model.selectedSlot != nil)
     }
 
@@ -202,6 +205,14 @@ struct BookingFormView: View {
         VStack(alignment: .leading, spacing: 10) {
             SectionTitle(isQuote ? "Preferred time" : "Pick a time", note: isQuote ? "Optional" : nil)
                 .padding(.top, 6)
+            if let same = model.sameRequest {
+                YourBookingCard(booking: same, sameService: true,
+                                note: same.scheduledStart == nil ? String(localized: "You can ask again after this one is paid or cancelled.")
+                                                                 : String(localized: "To ask for another visit, pick a different time."))
+            }
+            ForEach(model.mineOnDay) { booking in
+                YourBookingCard(booking: booking, sameService: false, note: isQuote ? nil : String(localized: "You can still pick a different time below."))
+            }
             switch model.slots {
             case .loading:
                 SkeletonGroup {
@@ -228,7 +239,7 @@ struct BookingFormView: View {
                             .accessibilityAddTraits(.isHeader)
                             LazyVGrid(columns: Self.slotColumns, spacing: 8) {
                                 ForEach(inPart, id: \.self) { slot in
-                                    SlotButton(slot: slot, selected: model.selectedSlot == slot.slot) {
+                                    SlotButton(slot: slot, selected: model.selectedSlot == slot.slot, mine: model.myBooking(at: slot.slot)) {
                                         let picked = slot.slot
                                         model.selectedSlot = model.selectedSlot == picked && isQuote ? nil : picked
                                     }
@@ -477,9 +488,39 @@ private struct DayButton: View {
 private struct SlotButton: View {
     let slot: SlotState
     let selected: Bool
+    /// The customer's own booking with this provider that covers this time.
+    let mine: Booking?
     let action: () -> Void
 
     var body: some View {
+        if let mine {
+            yours(mine)
+        } else {
+            pick
+        }
+    }
+
+    /// The time the customer already asked for, and the times that would run into it.
+    private func yours(_ booking: Booking) -> some View {
+        let startsHere = booking.scheduledStart == slot.start
+        let word = booking.status == .requested ? String(localized: "Requested") : String(localized: "Booked")
+        return VStack(spacing: 0) {
+            Text(CambodiaTime.time(slot.start)).font(Fonts.app(startsHere ? 13 : 14, .medium, relativeTo: .subheadline))
+            if startsHere { Text(word).font(Fonts.app(11, .medium, relativeTo: .caption)) }
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+        .frame(maxWidth: .infinity, minHeight: 44)
+        .foregroundStyle(startsHere ? Palette.primaryDark : Palette.disabledText)
+        .background(startsHere ? Palette.primaryTint : Palette.neutralTint, in: .rect(cornerRadius: 12))
+        .overlay {
+            if startsHere { RoundedRectangle(cornerRadius: 12).stroke(Palette.primaryBorder, lineWidth: 1.5) }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(startsHere ? Text(verbatim: "\(CambodiaTime.time(slot.start)), \(word)") : Text("\(CambodiaTime.time(slot.start)), overlaps your booking"))
+    }
+
+    private var pick: some View {
         Button(action: action) {
             Text(CambodiaTime.time(slot.start))
                 .font(Fonts.app(14, .medium, relativeTo: .subheadline))
@@ -498,6 +539,51 @@ private struct SlotButton: View {
         .disabled(!slot.available)
         .accessibilityLabel(slot.available ? Text(CambodiaTime.time(slot.start)) : Text("\(CambodiaTime.time(slot.start)), taken"))
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// The customer already has a booking with this provider: what it is, and a way to open it instead of asking twice.
+private struct YourBookingCard: View {
+    let booking: Booking
+    /// The same job, asked for on any day; otherwise a booking on the day shown.
+    let sameService: Bool
+    let note: String?
+
+    private var title: String {
+        guard !sameService, let start = booking.scheduledStart else { return String(localized: "You already asked for this service") }
+        return booking.status == .requested
+            ? String(localized: "You already asked for \(CambodiaTime.time(start))")
+            : String(localized: "You have a booking at \(CambodiaTime.time(start))")
+    }
+
+    private var details: String {
+        let when = sameService ? booking.scheduledStart.map { CambodiaTime.when($0) } : nil
+        return [booking.code, when, booking.status.label].compactMap { $0 }.joined(separator: ", ")
+    }
+
+    var body: some View {
+        NavigationLink {
+            BookingDetailView(booking: booking) { _ in }
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "clock.badge.checkmark")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(Palette.primaryDark)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(Fonts.app(14, .semibold, relativeTo: .subheadline)).foregroundStyle(Palette.ink)
+                    Text(verbatim: details).font(Fonts.caption).foregroundStyle(Palette.muted)
+                    if let note { Text(note).font(Fonts.caption).foregroundStyle(Palette.muted) }
+                }
+                .multilineTextAlignment(.leading)
+                Spacer(minLength: 8)
+                Text("Open booking").font(Fonts.app(13, .semibold, relativeTo: .subheadline)).foregroundStyle(Palette.primaryDark)
+            }
+            .padding(12)
+            .frame(minHeight: 44)
+            .background(Palette.primaryTint, in: .rect(cornerRadius: 14))
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -561,6 +647,8 @@ final class BookingFormModel {
     private(set) var created: BookingCreated?
     /// Free and total times per day ("2026-12-19"). Empty if the server could not say: then every day can be picked.
     private(set) var dayInfo: [String: DayAvailability] = [:]
+    /// The customer's open bookings with this provider, so the same time is not asked for twice.
+    private(set) var mine: [Booking] = []
     private let api: APIClient
 
     init(service: ServiceInfo, api: APIClient? = nil) {
@@ -585,6 +673,37 @@ final class BookingFormModel {
         guard point == pin else { return }
         mapDistrict = found
         if let found { district = found }
+    }
+
+    /// Keeps the open bookings with this provider out of all the customer's bookings.
+    func keepMine(_ bookings: [Booking]) {
+        mine = bookings.filter { $0.providerId == service.providerId && $0.status.isOpen }
+        if let chosen = selectedSlot, myBooking(at: chosen) != nil { selectedSlot = nil }
+    }
+
+    /// The customer's own booking that a time would run into.
+    func myBooking(at slot: Slot) -> Booking? { mine.first { $0.overlaps(slot) } }
+
+    var mineOnDay: [Booking] {
+        mine.filter { booking in
+            guard let start = booking.scheduledStart, booking.id != sameRequest?.id else { return false }
+            return CambodiaTime.calendar.isDate(start, inSameDayAs: day)
+        }
+    }
+
+    /// Asking for the same service without a time again: likely the same job, so one at a time until it is paid.
+    /// The backend has the same rule (RequestLimits).
+    var sameRequest: Booking? {
+        mine.first { $0.serviceId == service.id && !$0.status.isPaidJob && ($0.scheduledStart == nil || (selectedSlot == nil && service.bookingType == .quoteBased)) }
+    }
+
+    /// If this fails, the server still refuses a second request for the same time.
+    func loadMine() async {
+        guard let page: BookingPage = try? await api.get("api/v1/bookings", query: [
+            URLQueryItem(name: "pageSize", value: "50"),
+            URLQueryItem(name: "lang", value: Format.apiLanguage),
+        ]) else { return }
+        keepMine(page.items)
     }
 
     func dayState(_ day: Date) -> DayState {
@@ -671,6 +790,13 @@ final class BookingFormModel {
             self.error = error.message
             selectedSlot = nil
             await loadSlots()
+            return false
+        } catch where error.code == "booking.already_requested" {
+            self.error = String(localized: "You already asked this provider for this time. Open that booking, or choose another time.")
+            await loadMine()
+            return false
+        } catch where error.code == "booking.too_many_waiting" {
+            self.error = String(localized: "You have 5 requests waiting for an answer. Wait for one, or cancel one, before you send another.")
             return false
         } catch {
             self.error = error.message

@@ -69,6 +69,9 @@ struct BookingDetailView: View {
                 if booking.status == .requested, let due = booking.respondBy {
                     answerByCard(due)
                 }
+                if booking.status == .requested, booking.timeHeld == true {
+                    timeHeldCard
+                }
                 if let alternatives, !alternatives.providers.isEmpty {
                     alternativesSection(alternatives)
                 }
@@ -232,7 +235,7 @@ struct BookingDetailView: View {
             StatusPill(text: booking.status.label, kind: booking.status.pillKind)
             Text(booking.status.explanation(isQuote: isQuote)).font(Fonts.body).foregroundStyle(Palette.ink)
             if let reason = booking.cancelReason, !reason.isEmpty, booking.status.isPast {
-                Text("Reason: \(reason)").font(Fonts.caption).foregroundStyle(Palette.muted)
+                Text("Reason: \(BookingEndReason.text(reason))").font(Fonts.caption).foregroundStyle(Palette.muted)
             }
         }
         .padding(16)
@@ -255,6 +258,22 @@ struct BookingDetailView: View {
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Palette.warningTint, in: .rect(cornerRadius: Metrics.fieldRadius))
+    }
+
+    /// Someone else was accepted for this time first. The customer keeps their place, or looks elsewhere.
+    private var timeHeldCard: some View {
+        Label {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Another customer was accepted for this time").font(Fonts.headline).foregroundStyle(Palette.ink)
+                Text("They have 15 minutes to pay. If they don't, the provider can still accept you. If they do, we close your request and tell you right away.")
+                    .font(Fonts.caption).foregroundStyle(Palette.muted)
+            }
+        } icon: {
+            Image(systemName: "person.2.fill").foregroundStyle(Palette.primaryDark)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.primaryTint, in: .rect(cornerRadius: Metrics.fieldRadius))
     }
 
     /// The request ended without a job: others who do the same work, nearby first.
@@ -610,6 +629,18 @@ struct BookAgainView: View {
             error = nil
         } catch {
             if !error.isCancelled { self.error = error.message }
+        }
+    }
+}
+
+/// Why a booking ended. Reasons that CamCare wrote are translated; a person's own words stay as written.
+enum BookingEndReason {
+    static func text(_ reason: String) -> String {
+        switch reason {
+        case "The provider took another booking for this time.": String(localized: "The provider took another booking for this time.")
+        case "The provider did not answer in time.": String(localized: "The provider did not answer in time.")
+        case "The payment was not completed in time.": String(localized: "The payment was not completed in time.")
+        default: reason
         }
     }
 }

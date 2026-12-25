@@ -5415,6 +5415,166 @@
           }
         }
       }
+    },
+    "You can ask again after this one is paid or cancelled." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកអាចស្នើម្តងទៀត បន្ទាប់ពីការកក់នេះបានបង់ប្រាក់ ឬបោះបង់។"
+          }
+        }
+      }
+    },
+    "You can still pick a different time below." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកនៅតែអាចជ្រើសរើសម៉ោងផ្សេងខាងក្រោម។"
+          }
+        }
+      }
+    },
+    "Booked" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បានកក់"
+          }
+        }
+      }
+    },
+    "%@, overlaps your booking" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ជាន់នឹងការកក់របស់អ្នក"
+          }
+        }
+      }
+    },
+    "You already asked for this service" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកបានស្នើសេវាកម្មនេះរួចហើយ"
+          }
+        }
+      }
+    },
+    "You already asked for %@" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកបានស្នើម៉ោង %@ រួចហើយ"
+          }
+        }
+      }
+    },
+    "You have a booking at %@" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកមានការកក់នៅម៉ោង %@"
+          }
+        }
+      }
+    },
+    "Open booking" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មើលការកក់"
+          }
+        }
+      }
+    },
+    "You already asked this provider for this time. Open that booking, or choose another time." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកបានស្នើអ្នកផ្តល់សេវានេះសម្រាប់ម៉ោងនេះរួចហើយ។ សូមបើកការកក់នោះ ឬជ្រើសរើសម៉ោងផ្សេង។"
+          }
+        }
+      }
+    },
+    "You have 5 requests waiting for an answer. Wait for one, or cancel one, before you send another." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកមានសំណើ 5 កំពុងរង់ចាំចម្លើយ។ សូមរង់ចាំ ឬបោះបង់មួយ មុននឹងផ្ញើសំណើថ្មី។"
+          }
+        }
+      }
+    },
+    "Another customer was accepted for this time" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អតិថិជនម្នាក់ទៀតត្រូវបានទទួលយកសម្រាប់ម៉ោងនេះ"
+          }
+        }
+      }
+    },
+    "They have 15 minutes to pay. If they don't, the provider can still accept you. If they do, we close your request and tell you right away." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ពួកគេមានពេល 15 នាទីដើម្បីបង់ប្រាក់។ បើពួកគេមិនបង់ អ្នកផ្តល់សេវានៅតែអាចទទួលយកអ្នក។ បើពួកគេបង់ យើងនឹងបិទសំណើរបស់អ្នក ហើយជូនដំណឹងភ្លាមៗ។"
+          }
+        }
+      }
+    },
+    "The provider took another booking for this time." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកផ្តល់សេវាបានទទួលការកក់ផ្សេងសម្រាប់ម៉ោងនេះ។"
+          }
+        }
+      }
+    },
+    "The provider did not answer in time." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកផ្តល់សេវាមិនបានឆ្លើយទាន់ពេលទេ។"
+          }
+        }
+      }
+    },
+    "The payment was not completed in time." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ការបង់ប្រាក់មិនបានបញ្ចប់ទាន់ពេលទេ។"
+          }
+        }
+      }
+    },
+    "To ask for another visit, pick a different time." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ដើម្បីស្នើការមកពិនិត្យម្តងទៀត សូមជ្រើសរើសម៉ោងផ្សេង។"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

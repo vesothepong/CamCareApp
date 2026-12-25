@@ -95,6 +95,36 @@ struct BookingTests {
         #expect(booking.serviceTitle == "AC repair" && booking.total == 75)
     }
 
+    @Test @MainActor func aTimeAlreadyAskedForCannotBePickedAgain() throws {
+        func service(_ type: BookingType) -> ServiceInfo {
+            ServiceInfo(id: UUID(), providerId: UUID(), categoryId: UUID(), title: "AC cleaning", description: nil,
+                        bookingType: type, basePrice: 15, currency: "USD", durationMinutes: 120)
+        }
+        let nine = try #require(CambodiaTime.calendar.date(bySettingHour: 9, minute: 0, second: 0, of: .now))
+        func slot(_ hours: Double) -> Slot { Slot(start: nine + hours * 3600, end: nine + (hours + 2) * 3600) }
+        func booking(_ s: ServiceInfo, _ status: BookingStatus, _ time: Slot?, provider: UUID? = nil) -> Booking {
+            Booking(id: UUID(), code: "CC-1001", status: status, bookingType: s.bookingType, serviceId: s.id, providerId: provider ?? s.providerId,
+                    addressLine: nil, addressDistrict: "Daun Penh", problemDescription: nil, scheduledStart: time?.start, scheduledEnd: time?.end,
+                    total: nil, currency: "USD", cancelReason: nil, createdAt: .now, statusChangedAt: .now)
+        }
+
+        let fixed = service(.fixedPrice)
+        let model = BookingFormModel(service: fixed)
+        model.selectedSlot = slot(1)
+        model.keepMine([booking(fixed, .requested, slot(0))])
+        #expect(model.selectedSlot == nil && model.myBooking(at: slot(1)) != nil) // 10:00 runs into 9:00–11:00
+        #expect(model.myBooking(at: slot(2)) == nil && model.sameRequest == nil && model.mineOnDay.count == 1)
+        model.keepMine([booking(fixed, .cancelled, slot(0)), booking(fixed, .requested, slot(0), provider: UUID())])
+        #expect(model.mine.isEmpty)
+
+        let quote = service(.quoteBased)
+        let visit = BookingFormModel(service: quote)
+        visit.keepMine([booking(quote, .quoted, nil)])
+        #expect(visit.sameRequest != nil)
+        visit.keepMine([booking(quote, .paid, nil)])
+        #expect(visit.sameRequest == nil)
+    }
+
     @Test func unknownStatusesDoNotBreakTheApp() throws {
         let status = try JSONDecoder().decode(BookingStatus.self, from: Data(#""something_new""#.utf8))
         #expect(status == .unknown)

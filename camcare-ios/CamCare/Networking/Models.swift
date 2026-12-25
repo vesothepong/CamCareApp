@@ -208,6 +208,21 @@ enum BookingStatus: String, Codable, Sendable, CaseIterable {
         }
     }
 
+    /// Asked for or going on: the customer cannot ask the same provider for the same time again.
+    var isOpen: Bool {
+        switch self {
+        case .requested, .accepted, .inspectionScheduled, .quoted, .paymentPending: true
+        default: isPaidJob
+        }
+    }
+
+    var isPaidJob: Bool {
+        switch self {
+        case .paid, .inProgress, .awaitingConfirmation: true
+        default: false
+        }
+    }
+
     /// Either side can still cancel (the backend allows it until the booking is paid).
     var customerCanCancel: Bool {
         switch self {
@@ -242,10 +257,18 @@ struct Booking: Codable, Identifiable, Hashable, Sendable {
     /// The pin the customer set on the map. Missing on bookings made without one.
     var latitude: Double? = nil
     var longitude: Double? = nil
+    /// The request waits, but the provider accepted another customer for this time, who is paying now.
+    var timeHeld: Bool? = nil
 
     var mapPoint: MapPoint? {
         guard let latitude, let longitude else { return nil }
         return MapPoint(latitude: latitude, longitude: longitude)
+    }
+
+    /// Whether its time and another time share any minute.
+    func overlaps(_ slot: Slot) -> Bool {
+        guard let scheduledStart, let scheduledEnd else { return false }
+        return scheduledStart < slot.end && slot.start < scheduledEnd
     }
 
     /// Lifecycle actions answer without the labels; keep the ones we already had.
