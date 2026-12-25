@@ -64,9 +64,9 @@ internal static class AlertChecks
         check("a new-request alert names the service, district and time, and when to answer", () =>
         {
             var (title, body) = AlertTexts.ForBooking(BookingAlert.Requested, "en", context);
-            return title == "New request: AC cleaning" && body == "Daun Penh, Tue 8 Dec, 09:00. Accept by Mon 7 Dec, 11:00, or it expires.";
+            return title == "New request: AC cleaning" && body == "Daun Penh, Tue 8 Dec, 9:00 AM. Accept by Mon 7 Dec, 11:00 AM, or it expires.";
         });
-        check("Khmer alerts write the time as day/month and hour", () => AlertTexts.Time(At(8, 9), khmer: true) == "08/12 ម៉ោង 09:00");
+        check("Khmer alerts write the time as day/month and hour", () => AlertTexts.Time(At(8, 9), khmer: true) == "08/12 ម៉ោង 9:00 AM");
         check("each kind of booking alert goes to the right side", () =>
         {
             var b = Request(At(7, 9));

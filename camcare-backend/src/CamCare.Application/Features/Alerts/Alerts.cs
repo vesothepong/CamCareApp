@@ -307,7 +307,7 @@ public static class AlertTexts
         ? ($"បានផ្ទេរប្រាក់៖ {amount}", $"CamCare បានផ្ទេរប្រាក់ចំណូលរបស់អ្នក។ លេខយោង {reference}។")
         : ($"Payout sent: {amount}", $"CamCare sent your earnings. Reference {reference}.");
 
-    /// <summary>"Tue 23 Dec, 09:00" in English, "23/12 ម៉ោង 09:00" in Khmer, in Cambodia time.</summary>
+    /// <summary>"Tue 23 Dec, 9:00 AM" in English, "23/12 ម៉ោង 9:00 AM" in Khmer, in Cambodia time.</summary>
     public static string? Time(DateTimeOffset? moment, bool khmer)
     {
         if (moment is not { } m)
@@ -317,7 +317,7 @@ public static class AlertTexts
 
         var local = CambodiaTime.ToLocal(m);
         return khmer
-            ? local.ToString("dd/MM", CultureInfo.InvariantCulture) + " ម៉ោង " + local.ToString("HH:mm", CultureInfo.InvariantCulture)
-            : local.ToString("ddd d MMM, HH:mm", CultureInfo.InvariantCulture);
+            ? local.ToString("dd/MM", CultureInfo.InvariantCulture) + " ម៉ោង " + local.ToString("h:mm tt", CultureInfo.InvariantCulture)
+            : local.ToString("ddd d MMM, h:mm tt", CultureInfo.InvariantCulture);
     }
 }
