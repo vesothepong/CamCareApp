@@ -151,7 +151,8 @@ internal static class PaymentChecks
         check("the next day it works again", () => { tight.EnsureReadyAsync(ct).Wait(); return tight.UsedToday == 1; });
 
         var broken = new CountingGateway { Down = true };
-        using var waiting = new PacedKhqrGateway(broken, limitClock, 100);
+        var reasons = new List<string>();
+        using var waiting = new PacedKhqrGateway(broken, limitClock, 100, reasons.Add);
         for (var i = 0; i < 360; i++)
         {
             Unavailable(() => waiting.CheckAsync(md5, true, ct).GetAwaiter().GetResult());
@@ -159,6 +160,7 @@ internal static class PaymentChecks
         }
 
         check("a wrong token or an outage for an hour uses at most 16 requests", () => broken.Count is > 5 and <= 16);
+        check("the log is told why, once for each failed request", () => reasons.Count == broken.Count && reasons.TrueForAll(r => r.Length > 0));
     }
 
     private static bool Unavailable(Func<object> action)

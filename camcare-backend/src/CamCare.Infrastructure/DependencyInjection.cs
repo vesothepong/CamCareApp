@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Npgsql;
 using CamCare.Application.Abstractions;
@@ -158,7 +159,11 @@ public static class DependencyInjection
             var baseUrl = configuration["Payments:Bakong:BaseUrl"] is { Length: > 0 } url ? url : BakongKhqrGateway.DefaultBaseUrl;
             var bakongHttp = new HttpClient { BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/"), Timeout = TimeSpan.FromSeconds(10) };
             var dailyLimit = int.TryParse(configuration["Payments:Bakong:DailyLimit"], out var limit) && limit > 0 ? limit : PacedKhqrGateway.DefaultDailyLimit;
-            services.AddSingleton<IKhqrGateway>(sp => new PacedKhqrGateway(new BakongKhqrGateway(bakongHttp, bakongToken), sp.GetRequiredService<IClock>(), dailyLimit));
+            services.AddSingleton<IKhqrGateway>(sp =>
+            {
+                var logger = sp.GetRequiredService<ILoggerFactory>().CreateLogger("CamCare.Payments.Bakong");
+                return new PacedKhqrGateway(new BakongKhqrGateway(bakongHttp, bakongToken), sp.GetRequiredService<IClock>(), dailyLimit, reason => BakongLog.Paused(logger, reason));
+            });
         }
         else if (environment.IsDevelopment())
         {

@@ -8,8 +8,9 @@ namespace CamCare.Application.Payments;
 /// asks about a waiting payment every 3 seconds and the background checker every 10. So each code is asked about often
 /// just after it was made, when people pay, then less often: about 16 requests for a code nobody pays, 2 to 6 for a paid one.
 /// The count is kept in memory: after a restart it starts again, and Bakong's own refusal then stops the checks.
+/// <paramref name="report"/> is told each time Bakong could not answer and why, for the log: customers only see "can't be confirmed right now".
 /// </summary>
-public sealed class PacedKhqrGateway(IKhqrGateway bakong, IClock clock, int dailyLimit) : IKhqrGateway, IDisposable
+public sealed class PacedKhqrGateway(IKhqrGateway bakong, IClock clock, int dailyLimit, Action<string>? report = null) : IKhqrGateway, IDisposable
 {
     public const int DefaultDailyLimit = 100;
 
@@ -86,7 +87,9 @@ public sealed class PacedKhqrGateway(IKhqrGateway bakong, IClock clock, int dail
             StartDay(now);
             if (dailyLimit - UsedToday < Reserve)
             {
-                throw new GatewayUnavailableException($"Bakong's daily limit is nearly used ({UsedToday} of {dailyLimit} requests). No new KHQR codes until tomorrow.");
+                var problem = $"Bakong's daily limit is nearly used ({UsedToday} of {dailyLimit} requests). No new KHQR codes until tomorrow.";
+                report?.Invoke(problem);
+                throw new GatewayUnavailableException(problem);
             }
 
             if (now < _quietUntil || _lastGoodAnswer is null || now - _lastGoodAnswer > TrustGoodAnswer)
@@ -132,6 +135,7 @@ public sealed class PacedKhqrGateway(IKhqrGateway bakong, IClock clock, int dail
             _backoff = _backoff > LongestBackoff ? LongestBackoff : _backoff;
             _quietUntil = now + _backoff;
             _lastProblem = ex.Message;
+            report?.Invoke(ex.Message);
             throw;
         }
     }
