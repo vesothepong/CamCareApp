@@ -102,7 +102,7 @@ All routes are under `/api/v1`. Enums travel in snake case (`fixed_price`, `paym
 | Anyone | `GET /providers/{id}/reviews?page=&pageSize=&lang=` | All visible reviews, newest first, up to 50 a page. The reviewer shows as a short name ("Srey P."), never a phone number |
 | Anyone | `GET /services/{id}/availability?date=2026-12-17` | Free start times that day (Phnom Penh time, every 30 minutes, at least 2 hours ahead, up to 60 days) |
 | Anyone | `GET /services/{id}/availability?date=2026-12-17&include=taken` | Every time in the provider's hours that day, each with `available: true/false`, so the app can grey out taken times (time off is left out) |
-| Anyone | `GET /services/{id}/availability/days?from=2026-12-17&days=14` | Free and total times for each day (1 to 31 days), for the day picker: `free: 0` means full, `total: 0` means closed |
+| Anyone | `GET /services/{id}/availability/days?from=2026-12-17&days=14` | Free and total times for each day (1 to 31 days), for the day picker: `free: 0` means full, `total: 0` means closed, and `tooLate: true` (only today) means the provider works but no job can still start 2 hours ahead and finish within their hours |
 | Admin + second factor | `GET/POST /admin/categories`, `PUT /admin/categories/{id}`, `POST .../retire`, `.../restore` | Category list, create, edit, retire |
 | Verified provider | `GET/POST /provider/services`, `PUT /provider/services/{id}`, `POST .../activate`, `.../deactivate` | Own services, only in approved categories |
 | Verified provider | `GET /provider/schedule`, `PUT /provider/schedule/hours`, `PUT /provider/schedule/districts`, `POST/DELETE /provider/schedule/time-off` | Weekly hours (send times as `08:00:00`), districts, time off |

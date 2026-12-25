@@ -175,7 +175,9 @@ public sealed class DiscoveryHandler(
         {
             var date = from.AddDays(i);
             var (all, free) = await AvailabilityLookup.DaySlotsAsync(service, date, schedule, bookings, clock.UtcNow, cancellationToken);
-            result.Add(new DayAvailabilityView(date, free.Count, all.Count));
+            var tooLate = all.Count == 0 && date == CambodiaTime.Today(clock.UtcNow)
+                && await AvailabilityLookup.HadTimesAsync(service, date, schedule, cancellationToken);
+            result.Add(new DayAvailabilityView(date, free.Count, all.Count, tooLate));
         }
 
         return Result.Ok<IReadOnlyList<DayAvailabilityView>>(result);
@@ -243,6 +245,15 @@ internal static class AvailabilityLookup
         var all = Availability.FreeSlots(localDate, service.SlotLength, hours, timeOff, now);
         var free = Availability.FreeSlots(localDate, service.SlotLength, hours, timeOff.Concat(taken), now);
         return (all, free);
+    }
+
+    /// <summary>Whether the day had any time to book when it began: tells "too late for today" apart from "closed today".</summary>
+    public static async Task<bool> HadTimesAsync(ProviderService service, DateOnly localDate, IScheduleRepository schedule, CancellationToken cancellationToken)
+    {
+        var dayStart = CambodiaTime.At(localDate, TimeOnly.MinValue).ToUniversalTime();
+        var hours = await schedule.ListHoursAsync(service.ProviderId, cancellationToken);
+        var timeOff = await schedule.ListTimeOffAsync(service.ProviderId, dayStart, dayStart.AddDays(1), cancellationToken);
+        return Availability.FreeSlots(localDate, service.SlotLength, hours, timeOff.Select(t => t.Range), dayStart - Availability.MinimumLead).Count > 0;
     }
 
     public static async Task<bool> IsBookableAsync(ProviderService service, TimeRange slot, IScheduleRepository schedule, IBookingRepository bookings, DateTimeOffset now, CancellationToken cancellationToken)

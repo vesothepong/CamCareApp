@@ -25,8 +25,11 @@ public sealed record SlotView(DateTimeOffset Start, DateTimeOffset End);
 /// <summary>A time in the provider's hours: free to book, or already taken by another booking.</summary>
 public sealed record SlotStateView(DateTimeOffset Start, DateTimeOffset End, bool Available);
 
-/// <summary>How many times are free on one day, out of the times in the provider's hours (0 of 0: closed).</summary>
-public sealed record DayAvailabilityView(DateOnly Date, int Free, int Total);
+/// <summary>
+/// How many times are free on one day, out of the times in the provider's hours (0 of 0: closed). TooLate is true for
+/// today when the provider works, but no job can still start with enough notice and finish within their hours.
+/// </summary>
+public sealed record DayAvailabilityView(DateOnly Date, int Free, int Total, bool TooLate = false);
 
 /// <summary>
 /// A booking as one participant sees it. The provider sees the full address only after accepting, and only the provider

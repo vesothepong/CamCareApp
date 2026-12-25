@@ -181,6 +181,22 @@ internal static class MarketplaceChecks
         var week7 = Discovery().GetDaysAsync(clean.Id, monday, 7, ct).Result.Value!;
         check("the day picker gets 7 days: today 11 of 11, Tuesday 14 of 17, Sunday closed", () =>
             week7.Count == 7 && week7[0] is { Free: 11, Total: 11 } && week7[1] is { Free: 14, Total: 17 } && week7[6] is { Free: 0, Total: 0 } && week7[6].Date.DayOfWeek == DayOfWeek.Sunday);
+        check("today says too late when no job fits after the 2 hours' notice, which is not the same as closed", () =>
+        {
+            var before = clock.UtcNow;
+            DayAvailabilityView At(DateOnly day, int hour)
+            {
+                clock.Set(Local(day, hour, 0, 30).Start);
+                return Discovery().GetDaysAsync(clean.Id, day, 1, ct).Result.Value![0];
+            }
+
+            var morning = At(monday, 7);
+            var evening = At(monday, 16);
+            var sunday = At(monday.AddDays(6), 16);
+            clock.Set(before);
+            return morning is { Total: > 0, TooLate: false } && evening is { Total: 0, TooLate: true } && sunday is { Total: 0, TooLate: false }
+                && week7.All(d => !d.TooLate);
+        });
         check("the day picker refuses 0 or more than 31 days", () =>
             Discovery().GetDaysAsync(clean.Id, monday, 0, ct).Result.Failure?.Code == "availability.days"
             && Discovery().GetDaysAsync(clean.Id, monday, 32, ct).Result.Failure?.Code == "availability.days");
