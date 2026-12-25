@@ -14,6 +14,16 @@
         }
       }
     },
+    "This provider has no free days right now. Send them a message, or choose another provider." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកផ្តល់សេវានេះមិនមានថ្ងៃទំនេរនៅពេលនេះទេ។ សូមផ្ញើសារទៅពួកគេ ឬជ្រើសរើសអ្នកផ្តល់សេវាផ្សេង។"
+          }
+        }
+      }
+    },
     "· Seen" : {
       "localizations" : {
         "km" : {

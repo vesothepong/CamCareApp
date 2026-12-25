@@ -182,6 +182,15 @@ struct BookingFormView: View {
         }
     }
 
+    /// Why no time can be picked. When every day is closed or full, "pick another day" would send the customer in circles.
+    private func noFreeDayText(_ slots: [SlotState]) -> String {
+        if model.nothingOpen {
+            return String(localized: "This provider has no free days right now. Send them a message, or choose another provider.")
+        }
+        return slots.isEmpty ? String(localized: "The provider doesn't work on this day. Pick another day.")
+                             : String(localized: "Every time on this day is taken. Pick another day.")
+    }
+
     // MARK: Time
 
     private var timeSection: some View {
@@ -198,8 +207,7 @@ struct BookingFormView: View {
             case .failed(let message):
                 ErrorStateView(message: message) { Task { await model.loadSlots() } }.frame(maxWidth: .infinity)
             case .loaded(let slots) where !slots.contains(where: \.available):
-                Text(slots.isEmpty ? String(localized: "The provider doesn't work on this day. Pick another day.")
-                                   : String(localized: "Every time on this day is taken. Pick another day."))
+                Text(noFreeDayText(slots))
                     .font(Fonts.body).foregroundStyle(Palette.muted)
                     .frame(maxWidth: .infinity, minHeight: 60, alignment: .leading)
             case .loaded(let slots):
@@ -578,6 +586,11 @@ final class BookingFormModel {
         guard let info = dayInfo[CambodiaTime.apiDate(day)] else { return .open }
         if info.total == 0 { return .closed }
         return info.free == 0 ? .full : .open
+    }
+
+    /// True when the provider has no free time on any day shown, for example before they set their working hours.
+    var nothingOpen: Bool {
+        !dayInfo.isEmpty && days.allSatisfy { dayState($0) != .open }
     }
 
     /// Which days are full or closed, then moves to the first day that has a free time.
