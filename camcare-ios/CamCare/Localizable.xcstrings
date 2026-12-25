@@ -1279,6 +1279,16 @@
         }
       }
     },
+    "It's too late to book today. A job needs 2 hours' notice and must finish before the provider closes." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "យឺតពេលហើយសម្រាប់ការកក់ថ្ងៃនេះ។ ការងារត្រូវកក់មុនយ៉ាងតិច 2 ម៉ោង ហើយត្រូវបញ្ចប់មុនពេលអ្នកផ្តល់សេវាបិទ។"
+          }
+        }
+      }
+    },
     "Excellent" : {
       "localizations" : {
         "km" : {

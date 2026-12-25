@@ -179,6 +179,11 @@ struct BookingFormView: View {
             }
             .contentMargins(.horizontal, Metrics.screenPadding, for: .scrollContent)
             .padding(.horizontal, -Metrics.screenPadding)
+            if model.tooLateToday {
+                Text("It's too late to book today. A job needs 2 hours' notice and must finish before the provider closes.")
+                    .font(Fonts.app(13, .regular, relativeTo: .subheadline)).foregroundStyle(Palette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 
@@ -586,6 +591,12 @@ final class BookingFormModel {
         guard let info = dayInfo[CambodiaTime.apiDate(day)] else { return .open }
         if info.total == 0 { return .closed }
         return info.free == 0 ? .full : .open
+    }
+
+    /// Today is grey although the provider works today: the screen says why.
+    var tooLateToday: Bool {
+        guard let today = days.first else { return false }
+        return dayInfo[CambodiaTime.apiDate(today)]?.tooLate == true
     }
 
     /// True when the provider has no free time on any day shown, for example before they set their working hours.

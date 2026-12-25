@@ -176,6 +176,8 @@ struct DayAvailability: Codable, Hashable, Sendable {
     let date: String
     let free: Int
     let total: Int
+    /// Only for today: the provider works, but no job can still start 2 hours ahead and finish before they close.
+    let tooLate: Bool?
 }
 
 /// POST /api/v1/bookings answers with the new booking's id and code (CC-1000 and up).
