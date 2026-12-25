@@ -105,7 +105,7 @@ function RequestActions({ booking }: { booking: Booking }) {
   return (
     <>
       <Button size="sm" variant="secondary" className="min-h-11" onClick={() => setDeclining(true)}>{t('bookings.actions.decline')}</Button>
-      <Button size="sm" className="min-h-11" disabled={action.isPending} onClick={() => action.mutate({ action: 'accept' })}>
+      <Button size="sm" className="min-h-11" disabled={action.isPending || booking.timeHeld} onClick={() => action.mutate({ action: 'accept' })}>
         {action.isPending && action.variables?.action === 'accept' ? <Spinner /> : t('bookings.actions.accept')}
       </Button>
       <ReasonDialog kind="decline" open={declining} onOpenChange={setDeclining} pending={action.isPending} error={action.error}

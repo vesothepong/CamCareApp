@@ -242,6 +242,10 @@
     "afterQuote": "Set by your quotation",
     "code": "Booking code",
     "reason": "Reason",
+    "sameTime_one": "{{count}} customer wants this time. The first one you accept gets 15 minutes to pay.",
+    "sameTime_other": "{{count}} customers want this time. The one you accept gets 15 minutes to pay.",
+    "timeHeld": "You accepted another customer for this time, and they are paying now. If they don't pay within 15 minutes, you can accept this one.",
+    "systemReasons": {"tookAnother": "You took another booking for this time.", "noAnswer": "You did not answer in time.", "notPaid": "The customer did not pay in time."},
     "notFound": "This booking doesn't exist or isn't yours.",
     "actions": {
       "accept": "Accept",

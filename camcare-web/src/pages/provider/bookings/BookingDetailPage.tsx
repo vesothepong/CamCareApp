@@ -12,10 +12,10 @@ import { StatusPill } from '@/components/ui/status-pill'
 import { ApiError } from '@/lib/api'
 import { chatApi } from '@/lib/chat'
 import { conversationsKey } from '../chat/live'
-import { bookingsApi, canCancel, canQuote, canStartNow, deadline, mapsLink, minutesLeft, pillFor, revisionAsked, statusKey, startEarlyMs, type Booking } from '@/lib/bookings'
+import { endReason, bookingsApi, canCancel, canQuote, canStartNow, deadline, mapsLink, minutesLeft, pillFor, revisionAsked, statusKey, startEarlyMs, type Booking } from '@/lib/bookings'
 import { day, money, time, type Language } from '@/lib/format'
 import { InspectionDialog, ReasonDialog, useBookingAction, type ActionName } from './actions'
-import { countdownText } from './BookingCard'
+import { SameTimeNote, countdownText } from './BookingCard'
 import { useNow } from './hooks'
 import { QuotationSummary } from '../quotations/QuotationCard'
 import { MoneyPanel, useBookingMoney } from './MoneyPanel'
@@ -99,9 +99,10 @@ function Detail({ booking }: { booking: Booking }) {
         <p className="mt-3 text-[15px] text-ink">{t(help)}</p>
         {left && <p className="mt-2 text-[14px] font-medium text-warning">{countdownText(booking, minutesLeft(left, now), t)}</p>}
         {booking.cancelReason && (
-          <p className="mt-2 text-[14px] text-muted">{t('bookings.reason')}: {booking.cancelReason}</p>
+          <p className="mt-2 text-[14px] text-muted">{t('bookings.reason')}: {endReason(booking.cancelReason, t)}</p>
         )}
 
+        <SameTimeNote booking={booking} className="mt-4" />
         {notice && <p role="status" className="mt-4 rounded-[var(--radius-field)] bg-success-tint px-3.5 py-2.5 text-[14px] font-medium text-success">{notice}</p>}
         {inlineError && <p role="alert" className="mt-4 rounded-[var(--radius-field)] bg-danger-tint px-3.5 py-2.5 text-[14px] font-medium text-danger">{inlineError}</p>}
 
@@ -195,7 +196,7 @@ function Actions({ booking, now, quoteBased, pending, onAccept, onStart, onOpen,
 
   if (booking.status === 'requested') {
     buttons.push(
-      <Button key="accept" onClick={onAccept} disabled={pending}>{pending ? <Spinner /> : t('bookings.actions.accept')}</Button>,
+      <Button key="accept" onClick={onAccept} disabled={pending || booking.timeHeld}>{pending ? <Spinner /> : t('bookings.actions.accept')}</Button>,
       <Button key="decline" variant="secondary" onClick={() => onOpen('decline')}>{t('bookings.actions.decline')}</Button>,
     )
   }

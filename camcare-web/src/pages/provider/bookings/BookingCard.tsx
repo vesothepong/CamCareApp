@@ -1,4 +1,4 @@
-import { CalendarClock, ChevronRight, MapPin, Timer } from 'lucide-react'
+import { CalendarClock, ChevronRight, Hourglass, MapPin, Timer, Users } from 'lucide-react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
@@ -44,6 +44,7 @@ export function BookingCard({ booking, now, actions }: { booking: Booking; now: 
         </div>
       </dl>
 
+      <SameTimeNote booking={booking} className="mt-3" />
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
         {minutes !== null ? (
           <p className={cn('flex items-center gap-1.5 text-[13px] font-medium', urgent ? 'text-danger' : 'text-warning')}>
@@ -56,6 +57,18 @@ export function BookingCard({ booking, now, actions }: { booking: Booking; now: 
         {actions ? <div className="relative z-10 flex gap-2">{actions}</div> : <ChevronRight aria-hidden className="size-5 text-muted" />}
       </div>
     </article>
+  )
+}
+
+/** On a waiting request: other customers want the same time, or it is held for one who is paying. */
+export function SameTimeNote({ booking, className }: { booking: Booking; className?: string }) {
+  const { t } = useTranslation()
+  if (booking.status !== 'requested' || (!booking.timeHeld && !booking.othersWaiting)) return null
+  return (
+    <p className={cn('flex items-start gap-2 rounded-[var(--radius-field)] px-3 py-2 text-[13px] font-medium', booking.timeHeld ? 'bg-warning-tint text-warning' : 'bg-primary-tint text-primary-dark', className)}>
+      {booking.timeHeld ? <Hourglass aria-hidden className="mt-0.5 size-4 shrink-0" /> : <Users aria-hidden className="mt-0.5 size-4 shrink-0" />}
+      {booking.timeHeld ? t('bookings.timeHeld') : t('bookings.sameTime', { count: (booking.othersWaiting ?? 0) + 1 })}
+    </p>
   )
 }
 

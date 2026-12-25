@@ -36,6 +36,22 @@ export type Booking = {
   otherPartyName: string | null
   /** Quote-based bookings: where the quotation stands. "revision_requested" means the customer wants a new price. */
   quotationStatus?: QuotationStatus | null
+  /** A waiting request: how many other customers wait for the same time. */
+  othersWaiting?: number
+  /** A waiting request whose time is held for another customer, who was accepted and is paying. */
+  timeHeld?: boolean
+}
+
+const systemReasons: Record<string, string> = {
+  'The provider took another booking for this time.': 'tookAnother',
+  'The provider did not answer in time.': 'noAnswer',
+  'The payment was not completed in time.': 'notPaid',
+}
+
+/** Why a booking ended. Reasons that CamCare wrote are shown in the provider's language; a person's own words stay as written. */
+export function endReason(reason: string, t: (key: string) => string) {
+  const known = systemReasons[reason]
+  return known ? t(`bookings.systemReasons.${known}`) : reason
 }
 
 export type QuotationStatus = 'pending' | 'accepted' | 'revision_requested' | 'rejected' | 'expired' | 'superseded'

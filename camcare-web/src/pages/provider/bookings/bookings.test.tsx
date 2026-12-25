@@ -93,6 +93,27 @@ describe('provider bookings', () => {
     expect(body).toEqual({ start: '2026-12-20T14:00:00+07:00', end: '2026-12-20T15:30:00+07:00' })
   })
 
+  it('says when several customers want one time, and still lets the provider choose', async () => {
+    provider([booking({ othersWaiting: 2 })])
+    await renderApp('/provider/bookings/b1')
+    expect(await screen.findByText(/3 customers want this time/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Accept' })).toBeEnabled()
+  })
+
+  it('blocks accepting while the time is held for a customer who is paying', async () => {
+    provider([booking({ othersWaiting: 1, timeHeld: true })])
+    await renderApp('/provider/bookings/b1')
+    expect(await screen.findByText(/You accepted another customer for this time/)).toBeInTheDocument()
+    expect(screen.queryByText(/customers want this time/)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Accept' })).toBeDisabled()
+  })
+
+  it('explains a request that CamCare closed because the time was taken', async () => {
+    provider([booking({ status: 'declined', cancelReason: 'The provider took another booking for this time.' })])
+    await renderApp('/provider/bookings/b1')
+    expect(await screen.findByText('Reason: You took another booking for this time.')).toBeInTheDocument()
+  })
+
   it('keeps "Start the job" off until an hour before, and says when it opens', async () => {
     const later = new Date(Date.now() + 5 * 60 * 60_000).toISOString()
     provider([booking({ status: 'paid', scheduledStart: later, addressLine: 'House 12' })])
