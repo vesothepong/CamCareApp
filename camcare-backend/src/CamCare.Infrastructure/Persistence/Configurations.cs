@@ -49,6 +49,10 @@ internal sealed class BookingConfiguration : IEntityTypeConfiguration<Booking>
         builder.Property(x => x.Total).HasColumnName("total").HasColumnType("numeric(12,2)");
         builder.Property(x => x.Currency).HasColumnName("currency").HasColumnType("char(3)");
         builder.Property(x => x.CancelReason).HasColumnName("cancel_reason");
+        builder.Property(x => x.CancelledById).HasColumnName("cancelled_by");
+        builder.Property(x => x.ProposedVisitStart).HasColumnName("proposed_visit_start");
+        builder.Property(x => x.ProposedVisitEnd).HasColumnName("proposed_visit_end");
+        builder.Property(x => x.ProposedVisitReason).HasColumnName("proposed_visit_reason");
         builder.Property(x => x.CreatedAt).HasColumnName("created_at");
         builder.Property(x => x.UpdatedAt).HasColumnName("updated_at");
 

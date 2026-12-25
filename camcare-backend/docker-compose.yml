@@ -26,6 +26,8 @@ services:
       - ./db/migrations/015_refund_accounts.sql:/docker-entrypoint-initdb.d/015-refund-accounts.sql:ro
       - ./db/migrations/016_refund_khqr.sql:/docker-entrypoint-initdb.d/016-refund-khqr.sql:ro
       - ./db/migrations/017_payout_khqr.sql:/docker-entrypoint-initdb.d/017-payout-khqr.sql:ro
+      - ./db/migrations/018_cancelled_by.sql:/docker-entrypoint-initdb.d/018-cancelled-by.sql:ro
+      - ./db/migrations/019_visit_time.sql:/docker-entrypoint-initdb.d/019-visit-time.sql:ro
       - dbdata:/var/lib/postgresql/data
     ports:
       # Only this computer can reach the database (not other devices on the same Wi-Fi).

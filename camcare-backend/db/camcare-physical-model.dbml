@@ -268,6 +268,10 @@ Table bookings {
   currency char(3) [not null, default: 'USD']
   promo_id uuid [ref: > promo_codes.id]
   cancel_reason text
+  cancelled_by uuid [ref: > users.id, note: "the customer or the provider"]
+  proposed_visit_start timestamptz [note: "a visit time that waits for the customer's answer"]
+  proposed_visit_end timestamptz
+  proposed_visit_reason text
   row_version int [not null, default: 1]
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]

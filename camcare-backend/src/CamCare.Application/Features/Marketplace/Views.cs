@@ -71,6 +71,16 @@ public sealed record BookingView(
     /// <summary>The time is held for another customer who is paying; if they don't pay, this request can still be accepted. Set with the labels.</summary>
     public bool TimeHeld { get; init; }
 
+    /// <summary>A visit time the provider asked for, waiting for the customer's answer. The booked time stays until they accept.</summary>
+    public DateTimeOffset? ProposedVisitStart { get; init; }
+
+    public DateTimeOffset? ProposedVisitEnd { get; init; }
+
+    public string? ProposedVisitReason { get; init; }
+
+    /// <summary>For a cancelled booking: true when the provider cancelled it, false when the customer did. Null when nobody did.</summary>
+    public bool? CancelledByProvider { get; init; }
+
     /// <summary>While the request waits for the provider: when it expires (2 hours of daytime, ending 1 hour before the job).</summary>
     public DateTimeOffset? RespondBy { get; init; }
 
@@ -104,6 +114,10 @@ public sealed record BookingView(
             b.CreatedAt,
             b.StatusChangedAt)
         {
+            CancelledByProvider = b.CancelledById is { } canceller ? canceller == b.ProviderId : null,
+            ProposedVisitStart = b.ProposedVisitStart,
+            ProposedVisitEnd = b.ProposedVisitEnd,
+            ProposedVisitReason = b.ProposedVisitReason,
             RespondBy = b.RespondBy,
             Latitude = hideAddress ? null : b.Latitude,
             Longitude = hideAddress ? null : b.Longitude,

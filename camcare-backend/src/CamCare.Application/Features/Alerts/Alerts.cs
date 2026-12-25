@@ -21,6 +21,12 @@ public enum BookingAlert
     CancelledByCustomer,
     ProblemReported,
 
+    /// <summary>The customer agreed to the visit time the provider asked for.</summary>
+    VisitTimeAccepted,
+
+    /// <summary>The customer said no to it: the old time stays.</summary>
+    VisitTimeKept,
+
     // To the customer
     Accepted,
     Declined,
@@ -28,6 +34,12 @@ public enum BookingAlert
 
     /// <summary>The provider's time went to another customer, who paid.</summary>
     TimeTaken,
+
+    /// <summary>The provider chose when they come to look at the problem.</summary>
+    VisitBooked,
+
+    /// <summary>The provider asks for another visit time. Nothing changes until the customer accepts.</summary>
+    VisitTimeAsked,
     QuotationSent,
     Started,
     Done,
@@ -110,7 +122,11 @@ public sealed class AlertService(INotificationStore store, IUserRepository users
                     booking.ScheduledStart,
                     booking.RespondBy,
                     amount is { } a ? Money(a, booking.Currency) : booking.Total is { } t ? Money(t, booking.Currency) : null,
-                    booking.BookingType == BookingType.FixedPrice);
+                    booking.BookingType == BookingType.FixedPrice)
+                {
+                    AskedVisit = booking.ProposedVisitStart,
+                    HasVisit = booking.Status == BookingStatus.InspectionScheduled,
+                };
                 var (title, body) = AlertTexts.ForBooking(alert, language, context);
                 await store.AddAsync(new NewNotification(recipient, kind, title, body, booking.Id, null, clock.UtcNow), cancellationToken);
             }
@@ -194,6 +210,10 @@ public sealed class AlertService(INotificationStore store, IUserRepository users
         BookingAlert.Declined => "booking_declined",
         BookingAlert.Expired => "booking_expired",
         BookingAlert.TimeTaken => "booking_declined",
+        BookingAlert.VisitBooked => "visit_booked",
+        BookingAlert.VisitTimeAsked => "visit_time_asked",
+        BookingAlert.VisitTimeAccepted => "visit_time_accepted",
+        BookingAlert.VisitTimeKept => "visit_time_kept",
         BookingAlert.QuotationSent => "quotation_received",
         BookingAlert.Started => "job_started",
         BookingAlert.Done => "job_done",
@@ -205,7 +225,8 @@ public sealed class AlertService(INotificationStore store, IUserRepository users
     {
         BookingAlert.Requested or BookingAlert.Reminder or BookingAlert.QuotationAccepted or BookingAlert.RevisionRequested
             or BookingAlert.QuotationDeclined or BookingAlert.Paid or BookingAlert.Confirmed
-            or BookingAlert.CancelledByCustomer or BookingAlert.ProblemReported => [booking.ProviderId],
+            or BookingAlert.CancelledByCustomer or BookingAlert.ProblemReported
+            or BookingAlert.VisitTimeAccepted or BookingAlert.VisitTimeKept => [booking.ProviderId],
         BookingAlert.DisputeDecided => [booking.CustomerId, booking.ProviderId],
         _ => [booking.CustomerId],
     };
@@ -215,7 +236,14 @@ public sealed class AlertService(INotificationStore store, IUserRepository users
 }
 
 /// <summary>What an alert can mention. Never the address or a phone number: alerts show on locked screens.</summary>
-public sealed record AlertContext(string Service, string Other, string District, DateTimeOffset? When, DateTimeOffset? RespondBy, string? Amount, bool FixedPrice);
+public sealed record AlertContext(string Service, string Other, string District, DateTimeOffset? When, DateTimeOffset? RespondBy, string? Amount, bool FixedPrice)
+{
+    /// <summary>The visit time the provider asks for.</summary>
+    public DateTimeOffset? AskedVisit { get; init; }
+
+    /// <summary>A visit is booked already, so a new time would move it.</summary>
+    public bool HasVisit { get; init; }
+}
 
 /// <summary>The words of every alert, in English and Khmer.</summary>
 public static class AlertTexts
@@ -226,6 +254,7 @@ public static class AlertTexts
         var when = Time(c.When, km) ?? (km ? "ពេលវេលានឹងព្រមព្រៀងគ្នា" : "time to be agreed");
         var by = Time(c.RespondBy, km) ?? "";
         var amount = c.Amount ?? "";
+        var asked = Time(c.AskedVisit, km) ?? "";
         return alert switch
         {
             BookingAlert.Requested => km
@@ -271,6 +300,26 @@ public static class AlertTexts
             BookingAlert.TimeTaken => km
                 ? ($"ពេលវេលានេះមានគេយកហើយ៖ {c.Service}", $"{c.Other} បានទទួលការកក់ផ្សេងសម្រាប់ {when}។ មិនមានការគិតប្រាក់ទេ។ សូមជ្រើសរើសពេលផ្សេង ឬអ្នកផ្តល់សេវាផ្សេង។")
                 : ($"Time taken: {c.Service}", $"{c.Other} took another booking for {when}. Nothing was charged. Choose another time or another provider."),
+            BookingAlert.VisitBooked => km
+                ? ($"បានកំណត់ពេលមកពិនិត្យ៖ {c.Service}", $"{c.Other} នឹងមកនៅ {when} ដើម្បីពិនិត្យបញ្ហា បន្ទាប់មកផ្ញើតម្លៃជូនអ្នក។ មិនទាន់ត្រូវបង់ប្រាក់ទេ។")
+                : ($"Visit booked: {c.Service}", $"{c.Other} comes on {when} to look at the problem, then sends you a price. Nothing to pay yet."),
+            BookingAlert.VisitTimeAsked => (km, c.HasVisit) switch
+            {
+                (true, true) => ($"ស្នើប្តូរពេលមកពិនិត្យ៖ {c.Service}", $"{c.Other} ស្នើប្តូរពី {when} ទៅ {asked}។ ពេលចាស់នៅដដែល រហូតដល់អ្នកយល់ព្រម។ សូមបើកការកក់ដើម្បីឆ្លើយ។"),
+                (true, false) => ($"ស្នើពេលមកពិនិត្យ៖ {c.Service}", $"{c.Other} អាចមកនៅ {asked} ជំនួស {when}។ សូមបើកការកក់ដើម្បីឆ្លើយ។"),
+                (false, true) => ($"New visit time asked: {c.Service}", $"{c.Other} asks to move the visit from {when} to {asked}. The old time stays until you accept. Open the booking to answer."),
+                _ => ($"Visit time asked: {c.Service}", $"{c.Other} can come on {asked} instead of {when}. Open the booking to answer."),
+            },
+            BookingAlert.VisitTimeAccepted => km
+                ? ($"បានយល់ព្រមពេលមកពិនិត្យ៖ {c.Service}", $"{c.Other} បានយល់ព្រម។ ពេលមកពិនិត្យ៖ {when}។")
+                : ($"Visit time accepted: {c.Service}", $"{c.Other} accepted. The visit is on {when}."),
+            BookingAlert.VisitTimeKept => (km, c.HasVisit) switch
+            {
+                (true, true) => ($"រក្សាពេលចាស់៖ {c.Service}", $"{c.Other} មិនអាចទទួលពេលថ្មីបានទេ។ ការមកពិនិត្យនៅតែ {when}។"),
+                (true, false) => ($"អតិថិជនមិនអាចទទួលពេលនេះ៖ {c.Service}", $"{c.Other} ចង់បាន {when}។ សូមកំណត់ពេលនោះ ឬស្នើពេលផ្សេង។"),
+                (false, true) => ($"Old visit time kept: {c.Service}", $"{c.Other} can't do the new time. The visit stays on {when}."),
+                _ => ($"Visit time not accepted: {c.Service}", $"{c.Other} wants {when}. Book the visit then, or ask for another time."),
+            },
             BookingAlert.QuotationSent => km
                 ? ($"សម្រង់តម្លៃថ្មី៖ {amount}", $"{c.Other} បានផ្ញើតម្លៃសម្រាប់ {c.Service}។ សូមទទួលយក ឬស្នើតម្លៃថ្មី។")
                 : ($"New quotation: {amount}", $"{c.Other} sent a price for {c.Service}. Accept it or ask for a new price."),

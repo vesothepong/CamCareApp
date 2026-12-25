@@ -12,6 +12,9 @@ namespace CamCare.Application.Features.Bookings;
 
 public sealed record QuotationLineInput(LineKind Kind, string Description, decimal Quantity, decimal UnitPrice);
 
+/// <summary>For the quotation form. <c>ClashStart</c> and <c>ClashEnd</c> are the provider's other job at that time, if there is one.</summary>
+public sealed record QuotationCheckView(decimal CommissionRate, DateTimeOffset? ClashStart, DateTimeOffset? ClashEnd);
+
 public sealed record SendQuotationCommand(IReadOnlyList<QuotationLineInput> Lines, DateTimeOffset ValidUntil, string? Note, DateTimeOffset ProposedStart, DateTimeOffset ProposedEnd);
 
 public enum QuotationDecision { Accept, RequestRevision, Reject }
@@ -108,12 +111,93 @@ public sealed class BookingLifecycleHandler(
             return Task.CompletedTask;
         }, cancellationToken);
 
-    public Task<Result<BookingView>> ScheduleInspectionAsync(Guid bookingId, DateTimeOffset start, DateTimeOffset end, CancellationToken cancellationToken) =>
-        AsProviderAsync(bookingId, "booking.inspection_scheduled", null, (booking, now) =>
+    /// <summary>
+    /// The provider chooses a visit time. The customer's own time is booked at once; any other time, and any change of a
+    /// booked visit, is only a question: the old time counts until the customer accepts the new one.
+    /// </summary>
+    public async Task<Result<BookingView>> ScheduleInspectionAsync(Guid bookingId, DateTimeOffset start, DateTimeOffset end, string? reason, CancellationToken cancellationToken)
+    {
+        Booking? visited = null;
+        var booked = false;
+        var result = await AsProviderAsync(bookingId, "booking.visit_time_chosen", null, async (booking, now) =>
         {
-            booking.ScheduleInspection(new TimeRange(start, end), now);
-            return Task.CompletedTask;
+            visited = booking;
+            var time = new TimeRange(start, end);
+            var asked = AlertTexts.Time(time.Start, khmer: false);
+            var old = AlertTexts.Time(booking.ScheduledStart, khmer: false);
+            var changing = booking.Status == BookingStatus.InspectionScheduled;
+            booked = booking.ProposeVisit(time, reason, now);
+            var note = booked ? $"Visit booked: {asked}."
+                : changing ? $"Asked to move the visit from {old} to {asked}."
+                : $"Asked to visit on {asked} instead of {old}.";
+            await chat.NoteAsync(booking, booking.ProviderId, booking.ProposedVisitReason is { } why ? $"{note} Reason: {why}" : note, null, now, cancellationToken);
         }, cancellationToken);
+
+        if (result.IsSuccess)
+        {
+            await chat.PublishAsync(cancellationToken);
+            await alerts.BookingAsync(visited!, booked ? BookingAlert.VisitBooked : BookingAlert.VisitTimeAsked, cancellationToken);
+        }
+
+        return result;
+    }
+
+    /// <summary>The customer accepts the visit time the provider asked for, or keeps things as they are.</summary>
+    public async Task<Result<BookingView>> AnswerVisitAsync(Guid bookingId, DateTimeOffset start, bool accept, CancellationToken cancellationToken)
+    {
+        var (failure, booking, userId) = await LoadForParticipantAsync(bookingId, cancellationToken);
+        if (failure is not null)
+        {
+            return Guard.Fail<BookingView>(failure);
+        }
+
+        if (booking!.CustomerId != userId)
+        {
+            return Result.Fail<BookingView>(ErrorKind.Forbidden, "booking.customer_only", "Only the customer can answer this.");
+        }
+
+        var now = clock.UtcNow;
+        booking.AnswerVisit(start.ToUniversalTime(), accept, now);
+        var time = AlertTexts.Time(booking.ScheduledStart, khmer: false);
+        await chat.NoteAsync(booking, userId, accept ? $"Accepted the visit time: {time}." : $"Can't do the new time. It stays {time}.", null, now, cancellationToken);
+        await audit.RecordAsync(userId, accept ? "booking.visit_time_accepted" : "booking.visit_time_kept", "booking", booking.Id, cancellationToken);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        await chat.PublishAsync(cancellationToken);
+        await alerts.BookingAsync(booking, accept ? BookingAlert.VisitTimeAccepted : BookingAlert.VisitTimeKept, cancellationToken);
+        if (accept)
+        {
+            await alerts.BookingAsync(booking, BookingAlert.VisitBooked, cancellationToken);
+        }
+
+        return Result.Ok(BookingView.For(booking, userId));
+    }
+
+    /// <summary>
+    /// While the provider writes a quotation: the commission rate, to show what they receive, and whether they already have
+    /// a job at the time they chose. That is a warning only: an unpaid job may still fall away before the customer accepts.
+    /// </summary>
+    public async Task<Result<QuotationCheckView>> CheckQuotationAsync(Guid bookingId, DateTimeOffset start, DateTimeOffset end, CancellationToken cancellationToken)
+    {
+        var (failure, booking, userId) = await LoadForParticipantAsync(bookingId, cancellationToken);
+        if (failure is not null)
+        {
+            return Guard.Fail<QuotationCheckView>(failure);
+        }
+
+        if (booking!.ProviderId != userId)
+        {
+            return Result.Fail<QuotationCheckView>(ErrorKind.Forbidden, "booking.provider_only", "Only the provider of this booking can do this.");
+        }
+
+        var service = await catalog.FindServiceAsync(booking.ServiceId, cancellationToken)
+            ?? throw new DomainException("service.not_found", "The service of this booking no longer exists.");
+        var rate = await commissions.GetRateAsync(booking.ProviderId, service.CategoryId, clock.UtcNow, cancellationToken);
+        var time = new TimeRange(start, end);
+        var clash = (await bookings.ListHoldingRangesAsync(booking.ProviderId, time.Start, time.End, cancellationToken)).OrderBy(r => r.Start).Take(1).ToList();
+        return Result.Ok(clash.Count == 0
+            ? new QuotationCheckView(rate, null, null)
+            : new QuotationCheckView(rate, clash[0].Start, clash[0].End));
+    }
 
     public async Task<Result<QuotationView>> SendQuotationAsync(Guid bookingId, SendQuotationCommand command, CancellationToken cancellationToken)
     {
@@ -267,7 +351,7 @@ public sealed class BookingLifecycleHandler(
             return Guard.Fail<BookingView>(failure);
         }
 
-        booking!.Cancel(reason, clock.UtcNow);
+        booking!.Cancel(reason, booking.ProviderId == userId, clock.UtcNow);
         await audit.RecordAsync(userId, "booking.cancelled", "booking", booking.Id, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await alerts.BookingAsync(booking, booking.CustomerId == userId ? BookingAlert.CancelledByCustomer : BookingAlert.CancelledByProvider, cancellationToken);
