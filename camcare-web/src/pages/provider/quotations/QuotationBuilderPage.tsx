@@ -1,5 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Plus, Trash2 } from 'lucide-react'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ArrowLeft, Plus, Trash2, TriangleAlert } from 'lucide-react'
 import { useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router'
@@ -13,9 +13,9 @@ import { Spinner } from '@/components/ui/spinner'
 import { TextareaField } from '@/components/ui/textarea'
 import { ApiError } from '@/lib/api'
 import {
-  bookingsApi, cambodiaIso, canQuote, lineAmount, maxQuotationLines, type Booking, type LineKind, type Quotation,
+  bookingsApi, cambodiaIso, canQuote, lineAmount, maxQuotationLines, quotationFee, type Booking, type LineKind, type Quotation,
 } from '@/lib/bookings'
-import { apiDate, money, type Language, time24 } from '@/lib/format'
+import { apiDate, day, money, time, type Language, time24 } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 type Line = { key: number; kind: LineKind; description: string; quantity: string; unitPrice: string }
@@ -88,10 +88,24 @@ function Builder({ booking, previous }: { booking: Booking; previous: Quotation 
   const [tried, setTried] = useState(false)
   const [today] = useState(() => apiDate(new Date()))
 
+  const valid = lines.filter((l) => !lineErrors(l).quantity && !lineErrors(l).unitPrice)
+    .map((l) => ({ kind: l.kind, amount: lineAmount(Number(l.quantity), Number(l.unitPrice)) }))
   const total = useMemo(() => lines.reduce((sum, l) => sum + (lineErrors(l).quantity || lineErrors(l).unitPrice ? 0 : lineAmount(Number(l.quantity), Number(l.unitPrice))), 0), [lines])
   const allErrors = lines.map(lineErrors)
   const linesOk = allErrors.every((e) => !e.description && !e.quantity && !e.unitPrice)
   const proposedStart = cambodiaIso(date, startTime)
+  const startMs = new Date(proposedStart).getTime()
+  const proposedEnd = Number.isNaN(startMs) ? null : new Date(startMs + hours * 3_600_000).toISOString()
+  // Only helps the provider: if it fails, the quotation can still be sent.
+  const check = useQuery({
+    queryKey: ['quotation-check', booking.id, proposedStart, proposedEnd],
+    queryFn: () => bookingsApi.checkQuotation(booking.id, proposedStart, proposedEnd!),
+    enabled: proposedEnd !== null,
+    placeholderData: keepPreviousData,
+    retry: false,
+  })
+  const fee = check.data ? quotationFee(valid, check.data.commissionRate) : null
+  const clash = !check.isPlaceholderData && check.data?.clashStart && check.data.clashEnd ? { start: check.data.clashStart, end: check.data.clashEnd } : null
 
   const send = useMutation({
     mutationFn: () => {
@@ -154,7 +168,20 @@ function Builder({ booking, previous }: { booking: Booking; previous: Quotation 
           <span className="text-[16px] font-semibold text-ink">{t('quotation.total')}</span>
           <span className="text-[24px] font-semibold tabular-nums text-ink" aria-live="polite">{money(total, booking.currency, language)}</span>
         </div>
-        <p className="mt-1 text-right text-[13px] text-muted">{t('quotation.feeNote')}</p>
+        {fee === null || total <= 0 ? (
+          <p className="mt-1 text-right text-[13px] text-muted">{t('quotation.feeNote')}</p>
+        ) : (
+          <div className="mt-2">
+            <div className="flex items-baseline justify-between gap-3 text-[14px] text-muted">
+              <span>{t('quotation.fee', { rate: check.data!.commissionRate })}</span>
+              <span className="tabular-nums">−{money(fee, booking.currency, language)}</span>
+            </div>
+            <div className="mt-1 flex items-baseline justify-between gap-3 text-[15px] font-semibold text-success">
+              <span>{t('quotation.youReceive')}</span>
+              <span className="tabular-nums">{money(Math.round((total - fee) * 100) / 100, booking.currency, language)}</span>
+            </div>
+          </div>
+        )}
       </Card>
 
       <Card className="p-4 sm:p-6">
@@ -165,6 +192,12 @@ function Builder({ booking, previous }: { booking: Booking; previous: Quotation 
           <TimeSelect showLabel label={t('quotation.start')} value={startTime} options={timesFor(startTime)} onChange={setStartTime} />
           <Choice label={t('quotation.hours')} value={hours} options={[1, 2, 3, 4, 6, 8]} onChange={setHours} render={(h) => t('quotation.hoursValue', { h })} />
         </div>
+        {clash && (
+          <p role="status" className="mt-4 flex items-start gap-2 rounded-[var(--radius-field)] bg-warning-tint px-3.5 py-2.5 text-[14px] font-medium text-warning">
+            <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
+            {t('quotation.clash', { date: day(clash.start, language), from: time(clash.start, language), to: time(clash.end, language) })}
+          </p>
+        )}
         <div className="mt-4">
           <Choice label={t('quotation.validFor')} value={validDays} options={[1, 3, 7, 14]} onChange={setValidDays}
             render={(n) => (n === 1 ? t('quotation.day') : t('quotation.days', { n }))} buttons />
@@ -198,7 +231,7 @@ function LineEditor({ line, index, currency, language, errors, canRemove, onChan
   const amount = errors?.quantity || errors?.unitPrice || !line.unitPrice ? null : lineAmount(Number(line.quantity), Number(line.unitPrice))
   return (
     <li className="rounded-[var(--radius-control)] border border-border/70 bg-page/60 p-3 sm:p-4" aria-label={t('quotation.line', { n: index + 1 })}>
-      <div className="grid gap-3 sm:grid-cols-[10rem_1fr]">
+      <div className="grid gap-3 sm:grid-cols-[13rem_1fr]">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor={`${id}-kind`}>{t('quotation.kind')}</Label>
           <select id={`${id}-kind`} value={line.kind} onChange={(e) => onChange({ kind: e.target.value as LineKind })}

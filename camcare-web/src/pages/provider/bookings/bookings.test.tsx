@@ -73,8 +73,31 @@ describe('provider bookings', () => {
     expect(await screen.findByRole('link', { name: 'Open in Google Maps' })).toHaveAttribute('href', 'https://www.google.com/maps/dir/?api=1&destination=11.57,104.9')
   })
 
+  it('asks the customer when the visit is at another time than theirs, and needs a reason to move a booked one', async () => {
+    const visit = booking({ status: 'inspection_scheduled', bookingType: 'quote_based', addressLine: 'House 12', scheduledStart: '2030-01-15T02:00:00Z', scheduledEnd: '2030-01-15T03:00:00Z' })
+    const { calls } = provider([visit], {
+      'POST /api/v1/bookings/b1/inspection': () => ({ status: 200, body: { ...visit, proposedVisitStart: '2030-01-15T08:00:00Z', proposedVisitEnd: '2030-01-15T09:00:00Z', proposedVisitReason: 'Running late' } }),
+    })
+    await renderApp('/provider/bookings/b1')
+    await userEvent.click(await screen.findByRole('button', { name: 'Ask for a new time' }))
+    expect(screen.getByText(/It stays at that time until the customer accepts/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Ask the customer' }))
+    expect(screen.getByText('The visit is already at that time. Choose another time.')).toBeInTheDocument()
+    expect(screen.getByText('Tell the customer why.')).toBeInTheDocument()
+    await userEvent.click(screen.getByLabelText('Start time'))
+    await userEvent.keyboard('300p{Enter}')
+    await userEvent.type(screen.getByLabelText('Reason for the customer'), 'Running late')
+    await userEvent.click(screen.getByRole('button', { name: 'Ask the customer' }))
+    expect(await screen.findByText('Sent. The customer decides about the new time.')).toBeInTheDocument()
+    const body = JSON.parse(String(calls.find((c) => c.key === 'POST /api/v1/bookings/b1/inspection')!.init.body))
+    expect(body).toMatchObject({ start: '2030-01-15T15:00:00+07:00', reason: 'Running late' })
+    expect(screen.getByText("Waiting for the customer's answer")).toBeInTheDocument()
+    expect(screen.getByText(/^Now: .*9:00.AM$/)).toBeInTheDocument()
+    expect(screen.getByText(/^You asked for: .*3:00.PM$/)).toBeInTheDocument()
+  })
+
   it('books an inspection in Cambodia time for a quote-based request', async () => {
-    const accepted = booking({ status: 'accepted', bookingType: 'quote_based', total: null, addressLine: 'House 12, St 51' })
+    const accepted = booking({ status: 'accepted', bookingType: 'quote_based', total: null, addressLine: 'House 12, St 51', scheduledStart: null, scheduledEnd: null })
     const { calls } = provider([accepted], {
       'POST /api/v1/bookings/b1/inspection': () => ({ status: 200, body: { ...accepted, status: 'inspection_scheduled' } }),
     })
@@ -90,7 +113,7 @@ describe('provider bookings', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Book inspection' }))
     await waitFor(() => expect(calls.some((c) => c.key === 'POST /api/v1/bookings/b1/inspection')).toBe(true))
     const body = JSON.parse(String(calls.find((c) => c.key === 'POST /api/v1/bookings/b1/inspection')!.init.body))
-    expect(body).toEqual({ start: '2026-12-20T14:00:00+07:00', end: '2026-12-20T15:30:00+07:00' })
+    expect(body).toEqual({ start: '2026-12-20T14:00:00+07:00', end: '2026-12-20T15:30:00+07:00', reason: null })
   })
 
   it('says when several customers want one time, and still lets the provider choose', async () => {
@@ -106,6 +129,12 @@ describe('provider bookings', () => {
     expect(await screen.findByText(/You accepted another customer for this time/)).toBeInTheDocument()
     expect(screen.queryByText(/customers want this time/)).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Accept' })).toBeDisabled()
+  })
+
+  it.each([[true, 'You cancelled this booking.'], [false, 'The customer cancelled this booking.']])('says who cancelled (provider: %s)', async (cancelledByProvider, text) => {
+    provider([booking({ status: 'cancelled', cancelReason: 'Plans changed', cancelledByProvider })])
+    await renderApp('/provider/bookings/b1')
+    expect(await screen.findByText(text)).toBeInTheDocument()
   })
 
   it('explains a request that CamCare closed because the time was taken', async () => {

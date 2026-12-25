@@ -14,6 +14,7 @@ import { chatApi } from '@/lib/chat'
 import { conversationsKey } from '../chat/live'
 import { endReason, bookingsApi, canCancel, canQuote, canStartNow, deadline, mapsLink, minutesLeft, pillFor, revisionAsked, statusKey, startEarlyMs, type Booking } from '@/lib/bookings'
 import { day, money, time, type Language } from '@/lib/format'
+import { cn } from '@/lib/utils'
 import { InspectionDialog, ReasonDialog, useBookingAction, type ActionName } from './actions'
 import { SameTimeNote, countdownText } from './BookingCard'
 import { useNow } from './hooks'
@@ -68,10 +69,10 @@ function Detail({ booking }: { booking: Booking }) {
   const moneyQuery = useBookingMoney(booking)
   const paidCancel = booking.status === 'paid' || booking.status === 'in_progress'
   const refund = moneyQuery.data?.cancellation
-  const action = useBookingAction(booking, (name) => {
+  const action = useBookingAction(booking, (name, updated) => {
     setDialog(null)
     const done = { accept: 'accepted', decline: 'declined', inspection: 'inspection', start: 'started', done: 'finished', cancel: 'cancelled' }[name]
-    setNotice(t(`bookings.done.${done}`))
+    setNotice(name === 'inspection' && updated.proposedVisitStart ? t('bookings.visit.asked') : t(`bookings.done.${done}`))
   })
   const run = (name: ActionName, extra: { reason?: string; start?: string; end?: string } = {}) => {
     setNotice(null)
@@ -80,6 +81,7 @@ function Detail({ booking }: { booking: Booking }) {
 
   const left = deadline(booking)
   const help = revisionAsked(booking) ? 'bookings.help.quoted_revision'
+    : booking.status === 'cancelled' && booking.cancelledByProvider != null ? `bookings.help.cancelled_by_${booking.cancelledByProvider ? 'you' : 'customer'}`
     : booking.status === 'accepted' ? `bookings.help.accepted_${booking.bookingType === 'quote_based' ? 'quote' : 'fixed'}`
     : `bookings.help.${booking.status}`
   const quoteBased = booking.bookingType === 'quote_based'
@@ -103,6 +105,14 @@ function Detail({ booking }: { booking: Booking }) {
         )}
 
         <SameTimeNote booking={booking} className="mt-4" />
+        {booking.proposedVisitStart && booking.scheduledStart && new Date(booking.proposedVisitStart) > now && (
+          <div role="status" className="mt-4 rounded-[var(--radius-field)] bg-warning-tint px-3.5 py-3 text-[14px] text-warning">
+            <p className="font-semibold">{t('bookings.visit.waiting')}</p>
+            <p>{t(booking.status === 'inspection_scheduled' ? 'bookings.visit.now' : 'bookings.visit.wanted', { time: `${day(booking.scheduledStart, language)}, ${time(booking.scheduledStart, language)}` })}</p>
+            <p>{t('bookings.visit.new', { time: `${day(booking.proposedVisitStart, language)}, ${time(booking.proposedVisitStart, language)}` })}</p>
+            {booking.status === 'inspection_scheduled' && <p className="mt-1">{t('bookings.visit.oldCounts')}</p>}
+          </div>
+        )}
         {notice && <p role="status" className="mt-4 rounded-[var(--radius-field)] bg-success-tint px-3.5 py-2.5 text-[14px] font-medium text-success">{notice}</p>}
         {inlineError && <p role="alert" className="mt-4 rounded-[var(--radius-field)] bg-danger-tint px-3.5 py-2.5 text-[14px] font-medium text-danger">{inlineError}</p>}
 
@@ -161,8 +171,8 @@ function Detail({ booking }: { booking: Booking }) {
       <ReasonDialog kind={paidCancel ? 'cancelPaid' : 'cancel'} open={dialog === 'cancel'} onOpenChange={(o) => setDialog(o ? 'cancel' : null)}
         description={paidCancel && refund ? t('bookings.dialogs.cancelPaidBody', { amount: money(refund.refund, refund.currency, language) }) : undefined}
         onConfirm={(reason) => run('cancel', { reason })} pending={action.isPending} error={action.error} />
-      <InspectionDialog open={dialog === 'inspection'} onOpenChange={(o) => setDialog(o ? 'inspection' : null)}
-        onConfirm={(start, end) => run('inspection', { start, end })} pending={action.isPending} error={action.error} />
+      <InspectionDialog key={`${booking.status}-${booking.scheduledStart}`} booking={booking} open={dialog === 'inspection'} onOpenChange={(o) => setDialog(o ? 'inspection' : null)}
+        onConfirm={(start, end, reason) => run('inspection', { start, end, reason })} pending={action.isPending} error={action.error} />
       <Dialog
         open={dialog === 'done'}
         onOpenChange={(o) => setDialog(o ? 'done' : null)}
@@ -200,17 +210,27 @@ function Actions({ booking, now, quoteBased, pending, onAccept, onStart, onOpen,
       <Button key="decline" variant="secondary" onClick={() => onOpen('decline')}>{t('bookings.actions.decline')}</Button>,
     )
   }
-  if (quoteBased && booking.status === 'accepted') {
-    buttons.push(<Button key="inspection" onClick={() => onOpen('inspection')}>{t('bookings.actions.inspection')}</Button>)
+  // Just accepted a quotation job: two ways to go on, each with when to use it.
+  const choosing = quoteBased && booking.status === 'accepted'
+  if (choosing) {
+    buttons.push(
+      <WithHint key="inspection" hint={t('bookings.actions.inspectionHint')}>
+        <Button className="w-full" onClick={() => onOpen('inspection')}>{t('bookings.actions.inspection')}</Button>
+      </WithHint>,
+    )
   }
   if (canQuote(booking)) {
     // The main step once accepted is the inspection; after it, or when the customer asks for a new price, the quotation.
     const main = booking.status === 'inspection_scheduled' || revisionAsked(booking)
-    buttons.push(
-      <Link key="quotation" to={`/provider/bookings/${booking.id}/quotation`} className={buttonVariants({ variant: main ? 'primary' : 'secondary' })}>
+    const link = (
+      <Link key="quotation" to={`/provider/bookings/${booking.id}/quotation`} className={cn(buttonVariants({ variant: main ? 'primary' : 'secondary' }), choosing && 'w-full')}>
         {booking.status === 'quoted' ? t('quotation.sendNew') : t('quotation.send')}
-      </Link>,
+      </Link>
     )
+    buttons.push(choosing ? <WithHint key="quotation" hint={t('bookings.actions.quotationHint')}>{link}</WithHint> : link)
+  }
+  if (booking.status === 'inspection_scheduled') {
+    buttons.push(<Button key="visit" variant="secondary" onClick={() => onOpen('inspection')}>{t('bookings.visit.change')}</Button>)
   }
   if (booking.status === 'paid') {
     buttons.push(
@@ -232,8 +252,18 @@ function Actions({ booking, now, quoteBased, pending, onAccept, onStart, onOpen,
   if (buttons.length === 0) return null
   return (
     <div className="mt-5 flex flex-col gap-2">
-      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">{buttons}</div>
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-start">{buttons}</div>
       {startHint && <p className="text-[13px] text-muted">{startHint}</p>}
+    </div>
+  )
+}
+
+/** A button with a line under it that says when to choose it. */
+function WithHint({ hint, children }: { hint: string; children: React.ReactNode }) {
+  return (
+    <div className="mb-1.5 flex flex-col gap-1.5 sm:mb-0 sm:w-56">
+      {children}
+      <p className="text-center text-[13px] text-muted">{hint}</p>
     </div>
   )
 }

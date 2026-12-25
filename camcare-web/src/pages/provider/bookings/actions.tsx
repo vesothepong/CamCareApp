@@ -8,7 +8,7 @@ import { TimeSelect, timesFor } from '@/components/ui/time-select'
 import { Spinner } from '@/components/ui/spinner'
 import { TextareaField } from '@/components/ui/textarea'
 import { ApiError } from '@/lib/api'
-import { apiDate, time24 } from '@/lib/format'
+import { apiDate, day, time, time24, type Language } from '@/lib/format'
 import { bookingsApi, cambodiaIso, type Booking } from '@/lib/bookings'
 
 export type ActionName = 'accept' | 'decline' | 'inspection' | 'start' | 'done' | 'cancel'
@@ -22,7 +22,7 @@ export function useBookingAction(booking: Booking, onDone?: (action: ActionName,
       switch (action) {
         case 'accept': return bookingsApi.accept(booking.id)
         case 'decline': return bookingsApi.decline(booking.id, reason ?? '')
-        case 'inspection': return bookingsApi.scheduleInspection(booking.id, start!, end!)
+        case 'inspection': return bookingsApi.scheduleInspection(booking.id, start!, end!, reason)
         case 'start': return bookingsApi.start(booking.id)
         case 'done': return bookingsApi.done(booking.id)
         case 'cancel': return bookingsApi.cancel(booking.id, reason ?? '')
@@ -88,39 +88,55 @@ export function ReasonDialog({ kind, open, onOpenChange, onConfirm, pending, err
   )
 }
 
-/** Book an inspection visit: a day, a start time and a length, in Cambodia time. */
-export function InspectionDialog({ open, onOpenChange, onConfirm, pending, error }: {
+/**
+ * Choose the visit: a day, a start time and a length, in Cambodia time. The time the customer asked for is booked at
+ * once. Another time, or a change of a booked visit, is a question to the customer, and the dialog says so.
+ */
+export function InspectionDialog({ booking, open, onOpenChange, onConfirm, pending, error }: {
+  booking: Booking
   open: boolean
   onOpenChange: (open: boolean) => void
-  onConfirm: (start: string, end: string) => void
+  onConfirm: (start: string, end: string, reason: string) => void
   pending: boolean
   error: unknown
 }) {
-  const { t } = useTranslation()
-  // Tomorrow, worked out once when the dialog first appears.
-  const [date, setDate] = useState(() => apiDate(new Date(Date.now() + 24 * 60 * 60 * 1000)))
+  const { t, i18n } = useTranslation()
+  const language = (i18n.language === 'km' ? 'km' : 'en') as Language
+  const changing = booking.status === 'inspection_scheduled'
+  const current = booking.scheduledStart
+  // The customer's own time (or the booked visit) when it is still ahead, otherwise tomorrow. Worked out once.
+  const [first] = useState(() => (current && new Date(current).getTime() > Date.now() ? new Date(current) : null))
+  const [date, setDate] = useState(() => apiDate(first ?? new Date(Date.now() + 24 * 60 * 60 * 1000)))
   const [today] = useState(() => apiDate(new Date()))
-  const [startTime, setStartTime] = useState('09:00')
+  const [startTime, setStartTime] = useState(() => (first ? time24(first) : '09:00'))
   const [minutes, setMinutes] = useState(60)
+  const [reason, setReason] = useState('')
+  const [tried, setTried] = useState(false)
+  const same = current !== null && new Date(cambodiaIso(date, startTime)).getTime() === new Date(current).getTime()
+  const asks = current !== null && !same
+  const oldTime = current ? `${day(current, language)}, ${time(current, language)}` : ''
+  const problem = tried && changing && same ? t('bookings.visit.sameTime') : null
 
   function confirm() {
+    setTried(true)
+    if (changing && (same || reason.trim() === '')) return
     const start = cambodiaIso(date, startTime)
     const end = new Date(new Date(start).getTime() + minutes * 60_000)
     // Keep the +07:00 form for the end too, so both read as Cambodia time.
-    onConfirm(start, cambodiaIso(apiDate(end), time24(end)))
+    onConfirm(start, cambodiaIso(apiDate(end), time24(end)), asks ? reason.trim() : '')
   }
 
   return (
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      title={t('bookings.dialogs.inspectionTitle')}
-      description={t('bookings.dialogs.inspectionBody')}
+      title={changing ? t('bookings.visit.changeTitle') : t('bookings.dialogs.inspectionTitle')}
+      description={changing ? t('bookings.visit.changeBody', { time: oldTime }) : t('bookings.dialogs.inspectionBody')}
       footer={
         <>
-          <Button variant="secondary" onClick={() => onOpenChange(false)}>{t('bookings.actions.keep')}</Button>
+          <Button variant="secondary" onClick={() => onOpenChange(false)}>{t('bookings.visit.notNow')}</Button>
           <Button disabled={pending || !date || !startTime} onClick={confirm}>
-            {pending ? <Spinner /> : t('bookings.dialogs.inspectionConfirm')}
+            {pending ? <Spinner /> : changing || asks ? t('bookings.visit.ask') : t('bookings.dialogs.inspectionConfirm')}
           </Button>
         </>
       }
@@ -138,7 +154,16 @@ export function InspectionDialog({ open, onOpenChange, onConfirm, pending, error
             ))}
           </div>
         </fieldset>
-        {error instanceof ApiError && <p role="alert" className="text-[13px] font-medium text-danger sm:col-span-2">{error.message}</p>}
+        {!changing && asks && (
+          <p role="status" className="rounded-[var(--radius-field)] bg-warning-tint px-3.5 py-2.5 text-[14px] text-warning sm:col-span-2">{t('bookings.visit.otherTime', { time: oldTime })}</p>
+        )}
+        {(changing || asks) && (
+          <div className="sm:col-span-2">
+            <TextareaField label={changing ? t('bookings.visit.reason') : t('bookings.visit.reasonOptional')} hint={t('bookings.visit.reasonHint')} value={reason} maxLength={300}
+              error={tried && changing && reason.trim() === '' ? t('bookings.dialogs.reasonRequired') : null} onChange={(e) => setReason(e.target.value)} />
+          </div>
+        )}
+        {(problem !== null || error instanceof ApiError) && <p role="alert" className="text-[13px] font-medium text-danger sm:col-span-2">{problem ?? (error as ApiError).message}</p>}
       </div>
     </Dialog>
   )

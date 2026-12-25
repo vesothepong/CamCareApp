@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@/i18n'
-import type { Booking, Quotation } from '@/lib/bookings'
+import { quotationFee, type Booking, type Quotation } from '@/lib/bookings'
 import { booking } from '@/test/bookingData'
 import { fakeApi, sampleMe, tokens } from '@/test/fakeApi'
 import { groupBookings } from '@/pages/provider/bookings/BookingsPage'
@@ -62,7 +62,31 @@ describe('quotation lines', () => {
   })
 })
 
+describe('the fee on a quotation', () => {
+  it('is taken on everything except parts, rounded to cents', () => {
+    expect(quotationFee([{ kind: 'labor', amount: 10 }, { kind: 'material', amount: 5 }], 12)).toBe(1.2)
+    expect(quotationFee([{ kind: 'labor', amount: 0.04 }], 12)).toBe(0)
+    expect(quotationFee([{ kind: 'inspection', amount: 4.38 }, { kind: 'extra', amount: 1 }], 12)).toBe(0.65)
+  })
+})
+
 describe('sending a quotation', () => {
+  it('shows what the provider receives, and warns about another job at that time', async () => {
+    const b = booking({ status: 'accepted', bookingType: 'quote_based', total: null, addressLine: 'House 12' })
+    provider(b, null, {
+      'GET /api/v1/bookings/b1/quotation/check': () => ({ status: 200, body: { commissionRate: 12, clashStart: '2026-12-18T02:00:00Z', clashEnd: '2026-12-18T04:00:00Z' } }),
+    })
+    await renderApp('/provider/bookings/b1')
+    expect(await screen.findByText('I need to see the problem first')).toBeInTheDocument()
+    expect(screen.getByText('I already know the price')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('link', { name: 'Send a quotation' }))
+    await userEvent.type(await screen.findByLabelText('Price each (USD)'), '10')
+    expect(await screen.findByText('You receive')).toBeInTheDocument()
+    expect(screen.getByText('$8.80')).toBeInTheDocument()
+    expect(screen.getByText(/You already have a job on .*9:00 AM–11:00 AM/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Send quotation' })).toBeEnabled()
+  })
+
   it('builds a quotation line by line, totals it, and sends it in Cambodia time', async () => {
     const b = booking({ status: 'inspection_scheduled', bookingType: 'quote_based', total: null, serviceTitle: 'AC check and quote', addressLine: 'House 12' })
     const { calls } = provider(b, null, {

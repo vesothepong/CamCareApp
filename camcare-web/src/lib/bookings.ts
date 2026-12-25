@@ -40,6 +40,12 @@ export type Booking = {
   othersWaiting?: number
   /** A waiting request whose time is held for another customer, who was accepted and is paying. */
   timeHeld?: boolean
+  /** A visit time the provider asked for; the customer has not answered. scheduledStart counts until they accept. */
+  proposedVisitStart?: string | null
+  proposedVisitEnd?: string | null
+  proposedVisitReason?: string | null
+  /** A cancelled booking: whether the provider or the customer cancelled it. */
+  cancelledByProvider?: boolean | null
 }
 
 const systemReasons: Record<string, string> = {
@@ -102,8 +108,8 @@ export const bookingsApi = {
   get: (id: string, language: string) => api<Booking>(`bookings/${id}`, { query: { lang: language } }),
   accept: (id: string) => api<Booking>(`bookings/${id}/accept`, { method: 'POST' }),
   decline: (id: string, reason: string) => api<Booking>(`bookings/${id}/decline`, { method: 'POST', body: { reason } }),
-  scheduleInspection: (id: string, start: string, end: string) =>
-    api<Booking>(`bookings/${id}/inspection`, { method: 'POST', body: { start, end } }),
+  scheduleInspection: (id: string, start: string, end: string, reason?: string) =>
+    api<Booking>(`bookings/${id}/inspection`, { method: 'POST', body: { start, end, reason: reason || null } }),
   start: (id: string) => api<Booking>(`bookings/${id}/start`, { method: 'POST' }),
   done: (id: string) => api<Booking>(`bookings/${id}/done`, { method: 'POST' }),
   cancel: (id: string, reason: string) => api<Booking>(`bookings/${id}/cancel`, { method: 'POST', body: { reason } }),
@@ -116,6 +122,9 @@ export const bookingsApi = {
       throw error
     }
   },
+  /** While writing a quotation: the commission rate, and the provider's other job at that time, if any. */
+  checkQuotation: (id: string, start: string, end: string) =>
+    api<QuotationCheck>(`bookings/${id}/quotation/check`, { query: { start, end } }),
   sendQuotation: (id: string, body: QuotationBody) => api<Quotation>(`bookings/${id}/quotation`, { method: 'POST', body }),
 }
 
@@ -164,6 +173,14 @@ export function revisionAsked(b: Booking) {
 /** A quote-based booking that can get a (new) quotation now. */
 export function canQuote(b: Booking) {
   return b.bookingType === 'quote_based' && ['accepted', 'inspection_scheduled', 'quoted'].includes(b.status)
+}
+
+export type QuotationCheck = { commissionRate: number; clashStart: string | null; clashEnd: string | null }
+
+/** CamCare's fee on a quotation, the way the backend takes it: on everything except parts and materials. */
+export function quotationFee(lines: { kind: LineKind; amount: number }[], ratePercent: number) {
+  const cents = lines.reduce((sum, l) => sum + (l.kind === 'material' ? 0 : Math.round(l.amount * 100)), 0)
+  return Math.round((cents * ratePercent) / 100 + 1e-7) / 100
 }
 
 /** Amount of one line, rounded to cents the way the backend does it. */
