@@ -65,6 +65,12 @@ public sealed record BookingView(
     /// <summary>Where the booking's quotation stands (pending, revision_requested, …); null without a quotation. Set with the labels.</summary>
     public QuotationStatus? QuotationStatus { get; init; }
 
+    /// <summary>How many other customers wait for the same time (only the provider sees it, on a waiting request). Set with the labels.</summary>
+    public int OthersWaiting { get; init; }
+
+    /// <summary>The time is held for another customer who is paying; if they don't pay, this request can still be accepted. Set with the labels.</summary>
+    public bool TimeHeld { get; init; }
+
     /// <summary>While the request waits for the provider: when it expires (2 hours of daytime, ending 1 hour before the job).</summary>
     public DateTimeOffset? RespondBy { get; init; }
 

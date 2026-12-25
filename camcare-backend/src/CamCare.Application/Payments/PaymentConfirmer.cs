@@ -1,5 +1,7 @@
 using CamCare.Application.Abstractions;
+using CamCare.Application.Common;
 using CamCare.Application.Features.Alerts;
+using CamCare.Application.Features.Bookings;
 using CamCare.Domain;
 using CamCare.Domain.Bookings;
 using CamCare.Domain.Payments;
@@ -19,7 +21,8 @@ public sealed class PaymentConfirmer(
     IAuditLog audit,
     IUnitOfWork unitOfWork,
     IAlerts alerts,
-    IClock clock)
+    IClock clock,
+    IBookingRepository bookings)
 {
     public async Task<ConfirmOutcome> ConfirmAsync(Payment payment, Booking booking, CancellationToken cancellationToken)
     {
@@ -79,6 +82,16 @@ public sealed class PaymentConfirmer(
         await audit.RecordAsync(null, "payment.succeeded", "payment", payment.Id, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await alerts.BookingAsync(booking, BookingAlert.Paid, cancellationToken);
+        try
+        {
+            await TakenTimes.CloseAsync(bookings, unitOfWork, alerts, now, cancellationToken);
+        }
+        catch (DataConflictException)
+        {
+            // Someone changed one of those requests at the same moment. The payment is safe already, and the
+            // once-a-minute job closes what is left.
+        }
+
         return ConfirmOutcome.Paid;
     }
 }

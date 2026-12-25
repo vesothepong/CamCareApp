@@ -81,6 +81,13 @@ public sealed class BookingLifecycleHandler(
                 throw new DomainException("booking.slot_past", "The requested time has passed. Decline and ask the customer to book again.");
             }
 
+            // The database refuses two jobs at one time whatever happens; asking first gives an answer the provider can act on.
+            if (booking is { BookingType: BookingType.FixedPrice, Slot: { } time }
+                && (await bookings.ListHoldingRangesAsync(booking.ProviderId, time.Start, time.End, cancellationToken)).Count > 0)
+            {
+                throw new DataConflictException("booking.time_held", "You already accepted another customer for this time. If they don't pay within 15 minutes, you can accept this one.");
+            }
+
             var service = await catalog.FindServiceAsync(booking.ServiceId, cancellationToken)
                 ?? throw new DomainException("service.not_found", "The service of this booking no longer exists.");
             var rate = await commissions.GetRateAsync(booking.ProviderId, service.CategoryId, now, cancellationToken);
@@ -353,6 +360,8 @@ public sealed class ProcessTimeoutsHandler(IBookingRepository bookings, IUnitOfW
             await alerts.BookingAsync(booking, BookingAlert.Reminder, cancellationToken);
         }
 
-        return changed.Count;
+        // Normally closed the moment the other booking is paid; this catches any that were missed.
+        var closed = await TakenTimes.CloseAsync(bookings, unitOfWork, alerts, now, cancellationToken);
+        return changed.Count + closed;
     }
 }

@@ -9,7 +9,14 @@ namespace CamCare.Application.Features.Bookings;
 /// lists and detail pages. The quotation status tells a provider when a customer asked for a new price: the booking
 /// itself stays "quoted" then, so without it the list could not show that the next step is the provider's.
 /// </summary>
-public sealed record BookingLabel(string ServiceTitle, string OtherPartyName, QuotationStatus? QuotationStatus = null);
+public sealed record BookingLabel(string ServiceTitle, string OtherPartyName, QuotationStatus? QuotationStatus = null)
+{
+    /// <summary>For the provider of a waiting fixed-price request: how many other customers wait for the same time.</summary>
+    public int OthersWaiting { get; init; }
+
+    /// <summary>A waiting fixed-price request whose time is held for another customer, who was accepted and is paying.</summary>
+    public bool TimeHeld { get; init; }
+}
 
 public interface IBookingLabelSource
 {
@@ -28,6 +35,6 @@ public sealed class BookingLabeler(IBookingLabelSource source, ICurrentUser user
         }
 
         var labels = await source.GetAsync(views.Select(v => v.Id).ToList(), viewerId, language == "km" ? "km" : "en", cancellationToken);
-        return views.Select(v => labels.TryGetValue(v.Id, out var l) ? v with { ServiceTitle = l.ServiceTitle, OtherPartyName = l.OtherPartyName, QuotationStatus = l.QuotationStatus } : v).ToList();
+        return views.Select(v => labels.TryGetValue(v.Id, out var l) ? v with { ServiceTitle = l.ServiceTitle, OtherPartyName = l.OtherPartyName, QuotationStatus = l.QuotationStatus, OthersWaiting = l.OthersWaiting, TimeHeld = l.TimeHeld } : v).ToList();
     }
 }

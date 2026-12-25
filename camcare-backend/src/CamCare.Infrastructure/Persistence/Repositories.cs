@@ -128,6 +128,13 @@ internal sealed class BookingLabelSource(AppDbContext db) : IBookingLabelSource
                 Business = db.ProviderApplications.Where(p => p.Id == b.ProviderId).Select(p => p.BusinessName).FirstOrDefault(),
                 Customer = db.Users.Where(u => u.Id == b.CustomerId).Select(u => u.DisplayName).FirstOrDefault(),
                 Quote = db.Quotations.Where(q => q.BookingId == b.Id).Select(q => (QuotationStatus?)q.Status).FirstOrDefault(),
+                Others = b.Status == BookingStatus.Requested && b.BookingType == BookingType.FixedPrice && b.ProviderId == viewerId
+                    ? db.Bookings.Count(o => o.ProviderId == b.ProviderId && o.CustomerId != b.CustomerId && o.Status == BookingStatus.Requested && o.BookingType == BookingType.FixedPrice
+                        && o.ScheduledStart < b.ScheduledEnd && o.ScheduledEnd > b.ScheduledStart)
+                    : 0,
+                Held = b.Status == BookingStatus.Requested && b.BookingType == BookingType.FixedPrice
+                    && db.Bookings.Any(o => o.ProviderId == b.ProviderId && o.Id != b.Id && o.Status == BookingStatus.PaymentPending
+                        && o.ScheduledStart < b.ScheduledEnd && o.ScheduledEnd > b.ScheduledStart),
             })
             .ToListAsync(cancellationToken);
 
@@ -136,7 +143,11 @@ internal sealed class BookingLabelSource(AppDbContext db) : IBookingLabelSource
             r => new BookingLabel(
                 (language == "km" && !string.IsNullOrWhiteSpace(r.TitleKm) ? r.TitleKm : r.TitleEn) ?? "Service",
                 (r.IsCustomer ? r.Business : r.Customer) ?? "CamCare user",
-                r.Quote));
+                r.Quote)
+            {
+                OthersWaiting = r.Others,
+                TimeHeld = r.Held,
+            });
     }
 }
 
@@ -194,6 +205,27 @@ internal sealed class BookingRepository(AppDbContext db) : IBookingRepository
             .Take(limit)
             .ToListAsync(cancellationToken);
     }
+
+    public Task LockRequestsOfAsync(Guid customerId, CancellationToken cancellationToken) =>
+        db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({"booking-requests:" + customerId.ToString("N")}, 0))", cancellationToken);
+
+    public async Task<IReadOnlyList<Booking>> ListOpenOfCustomerAsync(Guid customerId, CancellationToken cancellationToken) =>
+        await db.Bookings.AsNoTracking()
+            .Where(b => b.CustomerId == customerId
+                && (b.Status == BookingStatus.Requested || b.Status == BookingStatus.Accepted || b.Status == BookingStatus.InspectionScheduled
+                    || b.Status == BookingStatus.Quoted || b.Status == BookingStatus.PaymentPending || b.Status == BookingStatus.Paid
+                    || b.Status == BookingStatus.InProgress || b.Status == BookingStatus.AwaitingConfirmation))
+            .ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<Booking>> ListRequestsForTakenTimesAsync(int limit, CancellationToken cancellationToken) =>
+        await db.Bookings
+            .Where(b => b.Status == BookingStatus.Requested && b.BookingType == BookingType.FixedPrice
+                && db.Bookings.Any(p => p.ProviderId == b.ProviderId
+                    && (p.Status == BookingStatus.Paid || p.Status == BookingStatus.InProgress || p.Status == BookingStatus.AwaitingConfirmation)
+                    && p.ScheduledStart < b.ScheduledEnd && p.ScheduledEnd > b.ScheduledStart))
+            .OrderBy(b => b.CreatedAt)
+            .Take(limit)
+            .ToListAsync(cancellationToken);
 }
 
 internal sealed class QuotationRepository(AppDbContext db) : IQuotationRepository

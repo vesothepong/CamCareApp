@@ -27,6 +27,10 @@ public static class BookingStateMachine
     public static IReadOnlyCollection<(BookingStatus From, BookingStatus To)> AllMoves() =>
         Moves.SelectMany(pair => pair.Value.Select(to => (pair.Key, to))).ToList();
 
+    /// <summary>Paid and not finished: the time belongs to this booking for good.</summary>
+    public static bool IsPaidJob(BookingStatus status) =>
+        status is BookingStatus.Paid or BookingStatus.InProgress or BookingStatus.AwaitingConfirmation;
+
     /// <summary>Statuses in which the provider's time slot is taken (BR-09).</summary>
     public static bool HoldsSlot(BookingStatus status) =>
         status is BookingStatus.PaymentPending or BookingStatus.Paid or BookingStatus.InProgress or BookingStatus.AwaitingConfirmation;

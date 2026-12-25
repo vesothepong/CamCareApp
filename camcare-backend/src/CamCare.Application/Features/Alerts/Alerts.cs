@@ -25,6 +25,9 @@ public enum BookingAlert
     Accepted,
     Declined,
     Expired,
+
+    /// <summary>The provider's time went to another customer, who paid.</summary>
+    TimeTaken,
     QuotationSent,
     Started,
     Done,
@@ -190,6 +193,7 @@ public sealed class AlertService(INotificationStore store, IUserRepository users
         BookingAlert.Accepted => "booking_accepted",
         BookingAlert.Declined => "booking_declined",
         BookingAlert.Expired => "booking_expired",
+        BookingAlert.TimeTaken => "booking_declined",
         BookingAlert.QuotationSent => "quotation_received",
         BookingAlert.Started => "job_started",
         BookingAlert.Done => "job_done",
@@ -264,6 +268,9 @@ public static class AlertTexts
             BookingAlert.Expired => km
                 ? ($"គ្មានចម្លើយ៖ {c.Service}", $"{c.Other} មិនបានឆ្លើយទាន់ពេល។ មិនមានការគិតប្រាក់ទេ។ សូមមើលអ្នកផ្តល់សេវាស្រដៀងគ្នានៅក្នុង CamCare។")
                 : ($"No answer: {c.Service}", $"{c.Other} didn't answer in time. Nothing was charged. See similar providers in CamCare."),
+            BookingAlert.TimeTaken => km
+                ? ($"ពេលវេលានេះមានគេយកហើយ៖ {c.Service}", $"{c.Other} បានទទួលការកក់ផ្សេងសម្រាប់ {when}។ មិនមានការគិតប្រាក់ទេ។ សូមជ្រើសរើសពេលផ្សេង ឬអ្នកផ្តល់សេវាផ្សេង។")
+                : ($"Time taken: {c.Service}", $"{c.Other} took another booking for {when}. Nothing was charged. Choose another time or another provider."),
             BookingAlert.QuotationSent => km
                 ? ($"សម្រង់តម្លៃថ្មី៖ {amount}", $"{c.Other} បានផ្ញើតម្លៃសម្រាប់ {c.Service}។ សូមទទួលយក ឬស្នើតម្លៃថ្មី។")
                 : ($"New quotation: {amount}", $"{c.Other} sent a price for {c.Service}. Accept it or ask for a new price."),

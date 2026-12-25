@@ -68,6 +68,20 @@ public interface IBookingRepository
 
     /// <summary>Bookings whose time limit may have passed: unanswered requests, unpaid holds, unconfirmed jobs.</summary>
     Task<IReadOnlyList<Booking>> ListDueForTimeoutAsync(DateTimeOffset now, int limit, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Makes this customer's requests go one at a time until the open transaction ends, so two quick taps cannot both
+    /// find that nothing is waiting yet.
+    /// </summary>
+    Task LockRequestsOfAsync(Guid customerId, CancellationToken cancellationToken);
+
+    /// <summary>The customer's bookings that have not ended: from requested to waiting for confirmation.</summary>
+    Task<IReadOnlyList<Booking>> ListOpenOfCustomerAsync(Guid customerId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Fixed-price requests that wait for a time their provider now has a paid job in. They can no longer be accepted.
+    /// </summary>
+    Task<IReadOnlyList<Booking>> ListRequestsForTakenTimesAsync(int limit, CancellationToken cancellationToken);
 }
 
 public interface IQuotationRepository

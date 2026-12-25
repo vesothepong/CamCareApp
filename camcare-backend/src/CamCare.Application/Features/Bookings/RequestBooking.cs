@@ -80,6 +80,14 @@ public sealed class RequestBookingHandler(
             ? new TimeRange(start, end)
             : null;
 
+        await unitOfWork.CheckpointAsync(cancellationToken);
+        await bookings.LockRequestsOfAsync(customerId, cancellationToken);
+        var open = await bookings.ListOpenOfCustomerAsync(customerId, cancellationToken);
+        if (RequestLimits.Check(open, service.ProviderId, service.Id, slot) is { } refused)
+        {
+            return Result.Fail<BookingCreated>(ErrorKind.Conflict, refused.Code, refused.Message);
+        }
+
         var now = clock.UtcNow;
         if (slot is { } wanted && !await AvailabilityLookup.IsBookableAsync(service, wanted, schedule, bookings, now, cancellationToken))
         {
