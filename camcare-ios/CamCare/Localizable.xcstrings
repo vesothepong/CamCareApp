@@ -4286,12 +4286,12 @@
         }
       }
     },
-    "If they don't, the request ends and nothing is charged. Providers' answer time pauses from 21:00 to 07:00." : {
+    "If they don't, the request ends and nothing is charged. Providers' answer time pauses from 9:00 PM to 7:00 AM." : {
       "localizations" : {
         "km" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "បើពួកគេមិនឆ្លើយ សំណើនឹងបញ្ចប់ ហើយមិនមានការគិតប្រាក់ទេ។ ពេលវេលាឆ្លើយរបស់អ្នកផ្តល់សេវាឈប់រាប់ពីម៉ោង 21:00 ដល់ 07:00។"
+            "value" : "បើពួកគេមិនឆ្លើយ សំណើនឹងបញ្ចប់ ហើយមិនមានការគិតប្រាក់ទេ។ ពេលវេលាឆ្លើយរបស់អ្នកផ្តល់សេវាឈប់រាប់ពីម៉ោង 9:00 PM ដល់ 7:00 AM។"
           }
         }
       }

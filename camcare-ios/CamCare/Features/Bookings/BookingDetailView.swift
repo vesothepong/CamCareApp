@@ -246,7 +246,7 @@ struct BookingDetailView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(booking.otherPartyName ?? String(localized: "The provider")) answers by \(CambodiaTime.when(due))")
                     .font(Fonts.headline).foregroundStyle(Palette.ink)
-                Text("If they don't, the request ends and nothing is charged. Providers' answer time pauses from 21:00 to 07:00.")
+                Text("If they don't, the request ends and nothing is charged. Providers' answer time pauses from 9:00 PM to 7:00 AM.")
                     .font(Fonts.caption).foregroundStyle(Palette.muted)
             }
         } icon: {
