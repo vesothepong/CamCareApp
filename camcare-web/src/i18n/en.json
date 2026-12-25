@@ -280,7 +280,7 @@
       "cancelPaidConfirm": "Cancel and refund"
     },
     "help": {
-      "requested": "A customer wants this job. Accept or decline before the time runs out, or it expires. The clock pauses from 21:00 to 07:00.",
+      "requested": "A customer wants this job. Accept or decline before the time runs out, or it expires. The clock pauses from 9:00 PM to 7:00 AM.",
       "accepted_fixed": "Accepted. The customer pays with KHQR to confirm the time.",
       "accepted_quote": "Accepted. Book an inspection to look at the problem, or send a quotation straight away.",
       "inspection_scheduled": "Inspection booked. After your visit, send the customer a quotation.",

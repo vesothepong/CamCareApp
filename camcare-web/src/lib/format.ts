@@ -13,9 +13,18 @@ export function money(amount: number, currency: string, language: Language = 'en
   return new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(amount)
 }
 
-/** 24-hour time, "16:35", the same in both languages. */
-export const time: (date: Date | string, language?: Language) => string = (date) =>
-  new Intl.DateTimeFormat('en-GB', { timeZone: cambodiaZone, hour: '2-digit', minute: '2-digit' }).format(new Date(date))
+/** "16:35" in Cambodia time, the form that time boxes and the API work with. People see it through clock(). */
+export const time24 = (date: Date | string) =>
+  new Intl.DateTimeFormat('en-GB', { timeZone: cambodiaZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(date))
+
+/** "16:35" as people read it: "4:35 PM", the same in both languages, like the iOS app. The space never breaks the line. */
+export function clock(hhmm: string): string {
+  const hour = Number(hhmm.slice(0, 2))
+  return `${hour % 12 || 12}:${hhmm.slice(3, 5)}\u00a0${hour < 12 ? 'AM' : 'PM'}`
+}
+
+/** "4:35 PM" in Cambodia time. */
+export const time: (date: Date | string, language?: Language) => string = (date) => clock(time24(date))
 
 /**
  * Khmer month and weekday names. Written here because Chrome has no Khmer dates: it falls back to the computer's

@@ -9,7 +9,7 @@ describe('format', () => {
 
   it('always uses Cambodia time, whatever the computer is set to', () => {
     // 01:30 UTC is 08:30 in Phnom Penh (UTC+7).
-    expect(time('2026-12-18T01:30:00Z')).toBe('08:30')
+    expect(time('2026-12-18T01:30:00Z')).toBe('8:30\u00a0AM')
     expect(day('2026-12-17T20:00:00Z')).toContain('18')
     expect(apiDate(new Date('2026-12-17T20:00:00Z'))).toBe('2026-12-18')
   })
@@ -22,6 +22,6 @@ describe('Khmer dates', () => {
     expect(day(late, 'km')).toBe('ថ្ងៃច័ន្ទ 28 ធ្នូ')
     expect(longDate(late, 'km')).toBe('28 ធ្នូ 2026')
     expect(shortDay('2026-01-05T03:00:00Z', 'km')).toBe('5 មករា')
-    expect(time(late, 'km')).toBe('01:00')
+    expect(time(late, 'km')).toBe('1:00\u00a0AM')
   })
 })

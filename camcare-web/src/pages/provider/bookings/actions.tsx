@@ -4,10 +4,11 @@ import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { Field } from '@/components/ui/field'
+import { TimeSelect, timesFor } from '@/components/ui/time-select'
 import { Spinner } from '@/components/ui/spinner'
 import { TextareaField } from '@/components/ui/textarea'
 import { ApiError } from '@/lib/api'
-import { apiDate } from '@/lib/format'
+import { apiDate, time24 } from '@/lib/format'
 import { bookingsApi, cambodiaIso, type Booking } from '@/lib/bookings'
 
 export type ActionName = 'accept' | 'decline' | 'inspection' | 'start' | 'done' | 'cancel'
@@ -106,8 +107,7 @@ export function InspectionDialog({ open, onOpenChange, onConfirm, pending, error
     const start = cambodiaIso(date, startTime)
     const end = new Date(new Date(start).getTime() + minutes * 60_000)
     // Keep the +07:00 form for the end too, so both read as Cambodia time.
-    const endLocal = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Phnom_Penh', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(end)
-    onConfirm(start, cambodiaIso(apiDate(end), endLocal))
+    onConfirm(start, cambodiaIso(apiDate(end), time24(end)))
   }
 
   return (
@@ -127,7 +127,7 @@ export function InspectionDialog({ open, onOpenChange, onConfirm, pending, error
     >
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label={t('bookings.dialogs.date')} type="date" min={today} value={date} onChange={(e) => setDate(e.target.value)} />
-        <Field label={t('bookings.dialogs.startTime')} type="time" step={900} value={startTime} onChange={(e) => setStartTime(e.target.value)} />
+        <TimeSelect showLabel label={t('bookings.dialogs.startTime')} value={startTime} options={timesFor(startTime)} onChange={setStartTime} />
         <fieldset className="sm:col-span-2">
           <legend className="mb-1.5 text-[13px] font-medium text-ink">{t('bookings.dialogs.duration')}</legend>
           <div className="flex gap-2">

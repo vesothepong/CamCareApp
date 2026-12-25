@@ -23,6 +23,8 @@ export function Dialog({
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-ink/45" />
         <DialogPrimitive.Content
+          // Escape first closes an open list (a time list) inside the dialog, and only then the dialog itself.
+          onEscapeKeyDown={(e) => { if (document.querySelector('[role="dialog"] [role="listbox"]')) e.preventDefault() }}
           className={cn(
             'fixed z-50 flex max-h-[92dvh] w-full flex-col overflow-y-auto bg-surface shadow-xl focus:outline-none',
             'inset-x-0 bottom-0 rounded-t-[var(--radius-card)] pb-[env(safe-area-inset-bottom)]',

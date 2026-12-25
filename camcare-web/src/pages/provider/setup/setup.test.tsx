@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@/i18n'
 import { dayProblem, durationText, type Schedule, type Service } from '@/lib/setup'
 import { fakeApi, sampleMe, tokens } from '@/test/fakeApi'
-import { typedTime } from '@/components/ui/time-select'
+import { timesFor, typedTime } from '@/components/ui/time-select'
 import { nextBlock, toBlocks, toWeek } from './HoursTab'
 import { daysBetween, nextDay } from './TimeOffTab'
 
@@ -111,20 +111,22 @@ describe('services and hours', () => {
     provider([], { ...emptySchedule, workingHours: [{ weekday: 'monday', start: '08:15:00', end: '17:00:00' }] }, {})
     await renderApp('/provider/services?tab=hours')
     const from = await screen.findByLabelText('Monday From')
-    expect(from).toHaveTextContent('08:15') // saved before: kept as it is
+    expect(from).toHaveTextContent('8:15 AM') // saved before: kept as it is
     await userEvent.click(from)
-    await userEvent.click(screen.getByRole('option', { name: '17:30' }))
+    await userEvent.click(screen.getByRole('option', { name: '5:30\u00a0PM' }))
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
     expect(screen.getByText('Each block must end after it starts.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
     const to = screen.getByLabelText('Monday To')
     await userEvent.click(to)
-    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['17:00', '18:00', '18:30', '19:00', '19:30', '20:00', '20:30', '21:00', '21:30', '22:00', '22:30', '23:00', '23:30'])
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['5:00', '6:00', '6:30', '7:00', '7:30', '8:00', '8:30', '9:00', '9:30', '10:00', '10:30', '11:00', '11:30'].map((x) => `${x}\u00a0PM`))
     // Typing jumps to a time, Enter takes it.
-    await userEvent.keyboard('20{Enter}')
-    expect(to).toHaveTextContent('20:00')
-    expect(typedTime(['08:00', '08:30', '20:00'], '830')).toBe(1)
-    expect(typedTime(['08:00', '08:30', '20:00'], '8')).toBe(0)
+    await userEvent.keyboard('8{Enter}')
+    expect(to).toHaveTextContent('8:00 PM')
+    const all = timesFor('08:00')
+    const typed = (digits: string) => all[typedTime(all, digits)]
+    expect(['8', '5', '830', '17', '12', '1030', '2'].map(typed)).toEqual(['08:00', '17:00', '08:30', '17:00', '12:00', '10:30', '14:00'])
+    expect(typedTime(all, '29')).toBe(-1)
     expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
     expect(nextBlock([{ start: '08:00', end: '12:30' }])).toEqual({ start: '12:30', end: '14:30' })
     expect(nextBlock([{ start: '08:00', end: '22:30' }])).toEqual({ start: '22:30', end: '23:30' })

@@ -130,7 +130,7 @@ describe('the provider area before approval', () => {
     const { calls } = signedInProvider(application('pending'))
     await renderApp('/provider')
     await userEvent.click(await screen.findByRole('button', { name: 'Check again' }))
-    expect(await screen.findByText(/Still waiting for review. Last checked at \d\d:\d\d\./)).toBeInTheDocument()
+    expect(await screen.findByText(/Still waiting for review. Last checked at \d?\d:\d\d [AP]M\./)).toBeInTheDocument()
     expect(calls.filter((c) => c.key === 'GET /api/v1/provider/application')).toHaveLength(2)
   })
 

@@ -133,7 +133,7 @@ describe('the answer-by time', () => {
 
   it('shows a long overnight wait as the clock time it ends', () => {
     const t = i18n.getFixedT('en')
-    expect(countdownText(booking({ respondBy: '2026-12-17T01:00:00Z' }), 600, t)).toBe('Answer by 17 Dec, 08:00')
+    expect(countdownText(booking({ respondBy: '2026-12-17T01:00:00Z' }), 600, t)).toBe('Answer by 17 Dec, 8:00\u00a0AM')
     expect(countdownText(booking({ respondBy: '2026-12-17T01:00:00Z' }), 75, t)).toBe('Answer within 1 h 15 min')
   })
 })

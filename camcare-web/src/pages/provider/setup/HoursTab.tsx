@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { ErrorState, Skeleton } from '@/components/ui/states'
 import { Spinner } from '@/components/ui/spinner'
-import { TimeSelect } from '@/components/ui/time-select'
+import { TimeSelect, timesFor } from '@/components/ui/time-select'
 import { ApiError } from '@/lib/api'
 import { dayProblem, maxBlocksPerDay, setupApi, weekdays, type HoursBlock, type Schedule, type Weekday } from '@/lib/setup'
 import { cn } from '@/lib/utils'
@@ -15,9 +15,6 @@ import { scheduleKey, useSchedule } from './hooks'
 type Week = Record<Weekday, { start: string; end: string }[]>
 
 const short = (time: string) => time.slice(0, 5)
-
-/** "00:00", "00:30" … "23:30": customers book on the half hour, so the hours are set on it too. */
-const halfHours = Array.from({ length: 48 }, (_, i) => `${String(Math.floor(i / 2)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`)
 
 /** The next block of a day: from the latest end so far, two hours long, or null when the day is nearly over. */
 export function nextBlock(blocks: { start: string; end: string }[]) {
@@ -124,13 +121,6 @@ function HoursEditor({ schedule }: { schedule: Schedule }) {
       <SaveBar saved={saved} pending={save.isPending} error={save.error} invalid={!valid ? t('setup.hours.fix') : null} onSave={() => save.mutate()} />
     </div>
   )
-}
-
-/** The half hours to choose from; an end only offers times after its start. */
-function timesFor(value: string, after?: string) {
-  // The current value always stays in the list, even when a later start has just made it wrong: the day then says so.
-  const times = halfHours.filter((x) => x === value || !after || x > after)
-  return times.includes(value) ? times : [...times, value].sort()
 }
 
 /** The bottom of a settings form: one Save button, what went wrong, or that it worked. */

@@ -6,6 +6,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Field } from '@/components/ui/field'
+import { TimeSelect, timesFor } from '@/components/ui/time-select'
 import { Label } from '@/components/ui/label'
 import { ErrorState, Skeleton } from '@/components/ui/states'
 import { Spinner } from '@/components/ui/spinner'
@@ -14,7 +15,7 @@ import { ApiError } from '@/lib/api'
 import {
   bookingsApi, cambodiaIso, canQuote, lineAmount, maxQuotationLines, type Booking, type LineKind, type Quotation,
 } from '@/lib/bookings'
-import { apiDate, money, type Language } from '@/lib/format'
+import { apiDate, money, type Language, time24 } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
 type Line = { key: number; kind: LineKind; description: string; quantity: string; unitPrice: string }
@@ -79,7 +80,7 @@ function Builder({ booking, previous }: { booking: Booking; previous: Quotation 
   const [date, setDate] = useState(() => (last?.proposedStart ?? booking.scheduledStart) ? apiDate(new Date(last?.proposedStart ?? booking.scheduledStart!)) : apiDate(new Date(Date.now() + 2 * 864e5)))
   const [startTime, setStartTime] = useState(() => {
     const from = last?.proposedStart ?? booking.scheduledStart
-    return from ? new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Phnom_Penh', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(from)) : '09:00'
+    return from ? time24(from) : '09:00'
   })
   const [hours, setHours] = useState(2)
   const [validDays, setValidDays] = useState(3)
@@ -161,7 +162,7 @@ function Builder({ booking, previous }: { booking: Booking; previous: Quotation 
         <p className="mb-4 text-[14px] text-muted">{t('quotation.jobTimeHint')}</p>
         <div className="grid gap-4 sm:grid-cols-3">
           <Field label={t('quotation.date')} type="date" min={today} value={date} onChange={(e) => setDate(e.target.value)} />
-          <Field label={t('quotation.start')} type="time" step={1800} value={startTime} onChange={(e) => setStartTime(e.target.value)} />
+          <TimeSelect showLabel label={t('quotation.start')} value={startTime} options={timesFor(startTime)} onChange={setStartTime} />
           <Choice label={t('quotation.hours')} value={hours} options={[1, 2, 3, 4, 6, 8]} onChange={setHours} render={(h) => t('quotation.hoursValue', { h })} />
         </div>
         <div className="mt-4">
