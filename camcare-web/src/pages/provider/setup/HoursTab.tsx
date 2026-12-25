@@ -15,6 +15,17 @@ type Week = Record<Weekday, { start: string; end: string }[]>
 
 const short = (time: string) => time.slice(0, 5)
 
+/** "00:00", "00:30" … "23:30": customers book on the half hour, so the hours are set on it too. */
+const halfHours = Array.from({ length: 48 }, (_, i) => `${String(Math.floor(i / 2)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`)
+
+/** The next block of a day: from the latest end so far, two hours long, or null when the day is nearly over. */
+export function nextBlock(blocks: { start: string; end: string }[]) {
+  const start = blocks.map((b) => b.end).sort().at(-1) ?? '08:00'
+  if (start > '23:00') return null
+  const end = `${String(Number(start.slice(0, 2)) + 2).padStart(2, '0')}${start.slice(2)}`
+  return { start, end: end > '23:30' ? '23:30' : end }
+}
+
 export function toWeek(blocks: HoursBlock[]): Week {
   const week = Object.fromEntries(weekdays.map((d) => [d, [] as { start: string; end: string }[]])) as Week
   for (const b of blocks) week[b.weekday]?.push({ start: short(b.start), end: short(b.end) })
@@ -67,10 +78,11 @@ function HoursEditor({ schedule }: { schedule: Schedule }) {
           const blocks = week[day]
           const open = blocks.length > 0
           const problem = problems[day]
+          const next = nextBlock(blocks)
           return (
             <fieldset key={day} className="flex min-w-0 flex-col gap-3 p-4 sm:flex-row sm:items-start">
               <legend className="sr-only">{t(`setup.hours.days.${day}`)}</legend>
-              <div className="flex items-center justify-between gap-3 sm:w-48 sm:shrink-0 sm:pt-2">
+              <div className="flex items-center justify-between gap-3 sm:w-56 sm:shrink-0 sm:pt-0.5">
                 <span aria-hidden className="text-[15px] font-semibold text-ink">{t(`setup.hours.days.${day}`)}</span>
                 <label className="flex min-h-11 cursor-pointer items-center gap-2 text-[14px] text-muted">
                   <input type="checkbox" className="peer sr-only" checked={open}
@@ -78,28 +90,26 @@ function HoursEditor({ schedule }: { schedule: Schedule }) {
                   <span aria-hidden className={cn('relative h-6 w-11 rounded-full transition-colors peer-focus-visible:ring-3 peer-focus-visible:ring-primary/30', open ? 'bg-primary' : 'bg-border')}>
                     <span className={cn('absolute top-0.5 size-5 rounded-full bg-white shadow transition-transform', open ? 'translate-x-5.5' : 'translate-x-0.5')} />
                   </span>
-                  {open ? t('setup.hours.open') : t('setup.hours.closed')}
+                  {/* A fixed width keeps the switches of all days in one line. */}
+                  <span className="min-w-14">{open ? t('setup.hours.open') : t('setup.hours.closed')}</span>
                 </label>
               </div>
               {open && (
                 <div className="flex flex-1 flex-col gap-2">
                   {blocks.map((block, i) => (
                     <div key={i} className="flex items-center gap-2">
-                      <TimeInput label={`${t(`setup.hours.days.${day}`)} ${t('setup.hours.from')}`} value={block.start}
+                      <TimeSelect label={`${t(`setup.hours.days.${day}`)} ${t('setup.hours.from')}`} value={block.start}
                         onChange={(v) => change(day, blocks.map((b, j) => (j === i ? { ...b, start: v } : b)))} />
                       <span aria-hidden className="text-muted">–</span>
-                      <TimeInput label={`${t(`setup.hours.days.${day}`)} ${t('setup.hours.to')}`} value={block.end}
+                      <TimeSelect label={`${t(`setup.hours.days.${day}`)} ${t('setup.hours.to')}`} value={block.end} after={block.start}
                         onChange={(v) => change(day, blocks.map((b, j) => (j === i ? { ...b, end: v } : b)))} />
                       <Button variant="ghost" size="icon" className="shrink-0" aria-label={t('setup.hours.removeBlock')} onClick={() => change(day, blocks.filter((_, j) => j !== i))}>
                         <X />
                       </Button>
                     </div>
                   ))}
-                  {blocks.length < maxBlocksPerDay && (
-                    <Button variant="link" className="self-start" onClick={() => {
-                      const last = blocks[blocks.length - 1]
-                      change(day, [...blocks, { start: last ? last.end : '13:00', end: last && last.end < '22:00' ? `${String(Math.min(23, Number(last.end.slice(0, 2)) + 2)).padStart(2, '0')}:00` : '17:00' }])
-                    }}>
+                  {blocks.length < maxBlocksPerDay && next && (
+                    <Button variant="link" className="self-start" onClick={() => change(day, [...blocks, next])}>
                       <Plus />{t('setup.hours.addBlock')}
                     </Button>
                   )}
@@ -115,10 +125,16 @@ function HoursEditor({ schedule }: { schedule: Schedule }) {
   )
 }
 
-function TimeInput({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+/** A list of half hours, 24-hour like everywhere in CamCare. An end only offers times after its start. */
+function TimeSelect({ label, value, after, onChange }: { label: string; value: string; after?: string; onChange: (v: string) => void }) {
+  // The current value always stays in the list, even when a later start has just made it wrong: the day then says so.
+  const times = halfHours.filter((x) => x === value || !after || x > after)
+  const options = times.includes(value) ? times : [...times, value].sort()
   return (
-    <input type="time" step={900} aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}
-      className="min-h-12 w-full min-w-0 max-w-36 flex-1 rounded-[var(--radius-field)] border-[1.5px] border-border bg-surface px-2.5 text-[15px] sm:px-3 text-ink focus-visible:border-primary focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-primary/25" />
+    <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value)}
+      className="min-h-12 w-full min-w-0 max-w-32 flex-1 rounded-[var(--radius-field)] border-[1.5px] border-border bg-surface px-3 text-[15px] text-ink tabular-nums focus-visible:border-primary focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-primary/25">
+      {options.map((x) => <option key={x} value={x}>{x}</option>)}
+    </select>
   )
 }
 

@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@/i18n'
 import { dayProblem, durationText, type Schedule, type Service } from '@/lib/setup'
 import { fakeApi, sampleMe, tokens } from '@/test/fakeApi'
-import { toBlocks, toWeek } from './HoursTab'
+import { nextBlock, toBlocks, toWeek } from './HoursTab'
 import { daysBetween, nextDay } from './TimeOffTab'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -104,6 +104,23 @@ describe('services and hours', () => {
       categoryId: 'c-ac', titleEn: 'AC cleaning, one unit', titleKm: null, description: null,
       bookingType: 'fixed_price', basePrice: 25, currency: 'USD', durationMinutes: 90,
     })
+  })
+
+  it('refuses hours that end before they start, and offers half hours only', async () => {
+    provider([], { ...emptySchedule, workingHours: [{ weekday: 'monday', start: '08:15:00', end: '17:00:00' }] }, {})
+    await renderApp('/provider/services?tab=hours')
+    const from = await screen.findByLabelText('Monday From')
+    expect(from).toHaveValue('08:15') // saved before: kept as it is
+    await userEvent.selectOptions(from, '17:30')
+    expect(screen.getByText('Each block must end after it starts.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    const to = screen.getByLabelText('Monday To')
+    expect(within(to).getAllByRole('option').map((o) => o.textContent)).toEqual(['17:00', '18:00', '18:30', '19:00', '19:30', '20:00', '20:30', '21:00', '21:30', '22:00', '22:30', '23:00', '23:30'])
+    await userEvent.selectOptions(to, '20:00')
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
+    expect(nextBlock([{ start: '08:00', end: '12:30' }])).toEqual({ start: '12:30', end: '14:30' })
+    expect(nextBlock([{ start: '08:00', end: '22:30' }])).toEqual({ start: '22:30', end: '23:30' })
+    expect(nextBlock([{ start: '08:00', end: '23:30' }])).toBeNull()
   })
 
   it('saves the whole week of hours, with Monday copied to the other weekdays', async () => {
