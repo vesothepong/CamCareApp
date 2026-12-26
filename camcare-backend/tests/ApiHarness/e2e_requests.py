@@ -64,6 +64,7 @@ prov = f"test.{pid}.customer+provider.otp"
 s, svc = call("POST", "/api/v1/provider/services", {"categoryId": cat["id"], "titleEn": "Deep clean", "bookingType": "fixed_price", "basePrice": 40, "currency": "USD", "durationMinutes": 120}, prov)
 days = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
 call("PUT", "/api/v1/provider/schedule/hours", {"blocks": [{"weekday": d, "start": "07:00:00", "end": "20:00:00"} for d in days]}, prov)
+call("PUT", "/api/v1/provider/schedule/instant-booking", {"enabled": False}, prov)  # these checks are about requests the provider answers
 call("PUT", "/api/v1/provider/schedule/districts", {"districts": ["Chamkar Mon"]}, prov)
 cust = otp("+85512800200")["accessToken"]
 call("PATCH", "/api/v1/me", {"displayName": "Money Customer"}, cust)
@@ -79,7 +80,7 @@ def at(day, hour, minute=0):
 
 
 def ask(token, start, service=None):
-    body = {"serviceId": service or svc["id"], "addressLine": "Street 63", "addressDistrict": "Chamkar Mon", "problemDescription": None}
+    body = {"serviceId": service or svc["id"], "addressLine": "Street 63", "addressDistrict": "Chamkar Mon", "problemDescription": "Kitchen and two bathrooms" if service else None}
     if start is not None:
         body |= {"preferredStart": start.isoformat(), "preferredEnd": (start + timedelta(hours=2)).isoformat()}
     return call("POST", "/api/v1/bookings", body, token)
@@ -169,42 +170,91 @@ def quotation_check(start, token, bid=q1["id"]):
     return call("GET", f"/api/v1/bookings/{bid}/quotation/check?start={enc(start.isoformat())}&end={enc((start + timedelta(hours=2)).isoformat())}", token=token)
 
 
-call("POST", f"/api/v1/bookings/{q1['id']}/accept", token=prov)
-s, _ = call("POST", f"/api/v1/bookings/{q1['id']}/inspection", {"start": at(2, 14).isoformat(), "end": at(2, 15).isoformat()}, prov)
-alerts = call("GET", "/api/v1/notifications", token=cust)[1]
-visit = next((x for x in alerts["items"] if x["kind"] == "visit_booked" and x["bookingId"] == q1["id"]), None)
-check("the customer is told when the provider comes to look", s == 200 and visit is not None)
-
-# The provider needs another time: the old one counts until the customer says yes.
-ask_visit = lambda start, reason, token=prov: call("POST", f"/api/v1/bookings/{q1['id']}/inspection", {"start": start.isoformat(), "end": (start + timedelta(hours=1)).isoformat(), "reason": reason}, token)
-answer = lambda start, accept, token=cust: call("POST", f"/api/v1/bookings/{q1['id']}/visit/answer", {"start": start if isinstance(start, str) else start.isoformat(), "accept": accept}, token)
 moment = lambda text: datetime.fromisoformat(text.replace("Z", "+00:00"))
-kinds = lambda token: [x["kind"] for x in call("GET", "/api/v1/notifications", token=token)[1]["items"] if x["bookingId"] == q1["id"]]
-s, e = ask_visit(at(2, 16), None)
-check("changing a booked visit needs a reason", s == 422 and e["code"] == "booking.visit_reason")
-s, v = ask_visit(at(2, 16), "Another job is running late")
-check("asking changes nothing yet: the visit stays at 2 PM", s == 200 and moment(v["scheduledStart"]) == at(2, 14) and moment(v["proposedVisitStart"]) == at(2, 16))
-v = view(q1["id"], cust)
-check("the customer sees both times and the reason, and is told", moment(v["proposedVisitStart"]) == at(2, 16) and v["proposedVisitReason"] == "Another job is running late" and "visit_time_asked" in kinds(cust))
-check("only the customer can answer", answer(at(2, 16), True, prov)[0] == 403 and answer(at(2, 16), True, b_)[0] == 404)
-s, v = answer(at(2, 16), False)
-check("they keep the old time: the visit stays, and the provider is told", s == 200 and moment(v["scheduledStart"]) == at(2, 14) and v["proposedVisitStart"] is None and "visit_time_kept" in kinds(prov))
-ask_visit(at(2, 16), "Another job is running late")
-ask_visit(at(2, 17), "Sorry, one hour later still")
-s, e = answer(at(2, 16), True)
-check("they cannot accept a time that was changed a moment ago", s == 422 and e["code"] == "booking.visit_changed")
-s, v = answer(at(2, 17), True)
-check("they accept: now the visit moves, and the provider is told", s == 200 and moment(v["scheduledStart"]) == at(2, 17) and v["status"] == "inspection_scheduled" and "visit_time_accepted" in kinds(prov))
-s, talk = call("POST", f"/api/v1/bookings/{q1['id']}/conversation", token=cust)
-s, lines = call("GET", f"/api/v1/conversations/{talk['id']}/messages", token=cust)
-said = [x["body"] for x in (lines["items"] if isinstance(lines, dict) else lines)]
-check("the chat shows what was asked and answered", any("Asked to move the visit" in (x or "") and "running late" in x for x in said) and any("Accepted the visit time" in (x or "") for x in said))
+
+
+def png(n=0):
+    """A small real PNG."""
+    import struct, zlib
+    chunk = lambda kind, data: struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    rows = b"".join(b"\x00" + bytes([40 * n % 256, 90, 160]) * 8 for _ in range(8))
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 8, 8, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
+
+
+def add_photo(bid, token, data=None):
+    b = "----x" + uuid.uuid4().hex
+    body = f'--{b}\r\nContent-Disposition: form-data; name="photo"; filename="p.png"\r\nContent-Type: image/png\r\n\r\n'.encode() + (data or png()) + f"\r\n--{b}--\r\n".encode()
+    return call("POST", f"/api/v1/bookings/{bid}/photos", raw=body, token=token, ctype=f"multipart/form-data; boundary={b}")
+
+
+def talk(bid, token):
+    chat = call("POST", f"/api/v1/bookings/{bid}/conversation", token=token)[1]
+    found = call("GET", f"/api/v1/conversations/{chat['id']}/messages", token=token)[1]
+    return found["items"] if isinstance(found, dict) else found
+
+
+# The request is a card in the chat, with its photos.
+s, p = add_photo(q1["id"], cust)
+check("the customer adds a photo of the problem to the request", s == 200 and p["kind"] == "photo" and p["bookingId"] == q1["id"])
+check("nobody else can add one", add_photo(q1["id"], prov)[0] in (403, 404) and add_photo(q1["id"], b_)[0] == 404)
+check("a file that is not a photo is refused", add_photo(q1["id"], cust, b"hello there")[0] == 422)
+v = view(q1["id"], prov)
+check("the provider sees the photo and the words, but no address", len(v["photos"]) == 1 and v["problemDescription"] and v["addressLine"] is None)
+cards = [x["request"] for x in talk(q1["id"], prov) if x.get("request")]
+card = next(x for x in cards if x["bookingId"] == q1["id"])
+check("the request is a card in the chat with the service and its state, and no address",
+      card["status"] == "requested" and card["serviceTitle"] == "Big clean" and card["problem"] == v["problemDescription"] and "addressLine" not in card and card["respondBy"])
+chat = call("POST", f"/api/v1/bookings/{q1['id']}/conversation", token=prov)[1]
+s, _ = call("POST", f"/api/v1/conversations/{chat['id']}/messages", {"body": "How many rooms?"}, prov)
+check("the provider can ask something before giving a price", s == 200 and view(q1["id"], cust)["status"] == "requested")
 
 s, c = quotation_check(at(2, 16), prov)
 check("the quotation form gets the commission rate, and no clash at a free time", s == 200 and c["commissionRate"] == 12 and c["clashStart"] is None)
 s, c = quotation_check(at(3, 10), prov)
 check("it is told about the paid job at 9:00", s == 200 and datetime.fromisoformat(c["clashStart"].replace("Z", "+00:00")) == nine)
 check("only the provider can ask", quotation_check(at(2, 16), cust)[0] == 403 and quotation_check(at(2, 16), c_)[0] in (403, 404))
+
+# ---------- 3b. A price in the chat, accepted and paid before anyone travels ----------
+def send_price(bid, amount, start, token=prov, hours=2):
+    return call("POST", f"/api/v1/bookings/{bid}/quotation", {
+        "lines": [{"kind": "labor", "description": "Clean the house", "quantity": 1, "unitPrice": amount - 5}, {"kind": "material", "description": "Soap", "quantity": 1, "unitPrice": 5}],
+        "validUntil": (start + timedelta(days=2)).isoformat(), "proposedStart": start.isoformat(), "proposedEnd": (start + timedelta(hours=hours)).isoformat()}, token)
+
+
+def price_card(bid, token):
+    return [x["quotation"] for x in talk(bid, token) if x["kind"] == "quotation" and x["quotation"]["bookingId"] == bid][0]
+
+
+s, q = send_price(q1["id"], 45, at(2, 14))
+check("the provider sends a price straight from the request", s == 200 and view(q1["id"], cust)["status"] == "quoted")
+card = price_card(q1["id"], cust)
+check("the price card has the lines, the job time and ends when the job would start",
+      card["total"] == 45 and [x["description"] for x in card["lines"]] == ["Clean the house", "Soap"] and moment(card["jobStart"]) == at(2, 14)
+      and moment(card["validUntil"]) == at(2, 14) and card["bookingStatus"] == "quoted")
+s, q = send_price(q1["id"], 40, at(2, 14))
+check("a lower price replaces it", s == 200 and price_card(q1["id"], cust)["versionNo"] == 2)
+s, v = call("POST", f"/api/v1/bookings/{q1['id']}/quotation/{q['versions'][-1]['id']}/decision", {"decision": "accept"}, cust)
+check("accepting it waits for the payment, and the provider still has no address", s == 200 and v["status"] == "payment_pending" and v["total"] == 40 and view(q1["id"], prov)["addressLine"] is None)
+s, pay = call("POST", f"/api/v1/bookings/{q1['id']}/payments/khqr", token=cust)
+call("POST", f"/api/v1/dev/payments/{pay['id']}/simulate-paid", token=cust)
+call("GET", f"/api/v1/payments/{pay['id']}", token=cust)
+v = view(q1["id"], prov)
+check("once paid, the provider sees the address and the chat says so", v["status"] == "paid" and v["addressLine"] and any((x["body"] or "").startswith("Paid $40.00 in CamCare") for x in talk(q1["id"], prov))
+      and price_card(q1["id"], prov)["bookingStatus"] == "paid")
+s, e = send_price(q1["id"], 60, at(2, 14))
+check("a higher price for the same job after payment is refused", s == 422 and e["code"] == "quotation.wrong_status")
+s, e = add_photo(q1["id"], cust)
+check("photos go into the chat once the price is settled", s == 422 and e["code"] == "booking.photo_closed")
+
+q2 = next(x for x in call("GET", "/api/v1/bookings?as=provider&status=requested", token=prov)[1]["items"] if x["serviceId"] == quote["id"])
+s, _ = call("POST", f"/api/v1/bookings/{q2['id']}/decline", {"reason": "I don't have the tools"}, prov)
+check("the provider can say he can't do a job, and the chat shows it", s == 200 and any(x["body"] == "Can't do this job: I don't have the tools" for x in talk(q2["id"], prov)))
+s, q3 = ask(b_, None, quote["id"])
+s, q = send_price(q3["id"], 30, at(3, 15))
+s, v = call("POST", f"/api/v1/bookings/{q3['id']}/quotation/{q['versions'][0]['id']}/decision", {"decision": "reject"}, b_)
+check("the customer can say no, thank you", s == 200 and v["status"] == "rejected" and any(x["body"] == "Said no to the price: $30.00." for x in talk(q3["id"], b_)))
+s, e = send_price(c1["id"], 30, at(3, 15))
+check("a fixed-price job never gets a price", s == 422 and e["code"] == "booking.not_quote_based")
 
 # ---------- 4. At most five waiting ----------
 made = [ask(c_, at(d, 9))[0] for d in range(5, 10)]

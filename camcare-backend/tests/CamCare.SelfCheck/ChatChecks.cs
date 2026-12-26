@@ -33,7 +33,7 @@ internal static class ChatChecks
         var opened = Chat(Customer(customer)).OpenForBookingAsync(paidBooking, ct).Result.Value!;
         check("the customer opens the booking chat", () => opened.BookingId == paidBooking && opened.CustomerId == customer && opened.ProviderId == provider && opened.CanWrite);
         var earlier = Chat(Customer(customer)).GetMessagesAsync(opened.Id, null, 100, ct).Result.Value!.Count;
-        check("it is the chat they already had: the quotation cards of an earlier booking are in it", () => earlier == 5 && chats.Conversations.Count == chatsBefore);
+        check("it is the chat they already had: the quotation cards of an earlier booking are in it", () => earlier == 8 && chats.Conversations.Count == chatsBefore);
         check("the provider opening it gets the same chat, not a second one", () =>
             Chat(Provider(provider)).OpenForBookingAsync(paidBooking, ct).Result.Value!.Id == opened.Id && chats.Conversations.Count == chatsBefore);
         check("a stranger cannot open someone else's booking chat (404)", () =>
@@ -49,18 +49,18 @@ internal static class ChatChecks
         check("a stranger cannot read the chat (404)", () =>
             Chat(Customer(stranger)).GetMessagesAsync(opened.Id, null, 30, ct).Result.Failure?.Kind == ErrorKind.NotFound);
 
-        check("the provider's chat list shows the unread messages (the message and two earlier notes) and their newest booking", () =>
+        check("the provider's chat list shows the unread messages (the message, the price request with its 3 photos, and two notes) and their newest booking", () =>
         {
             var row = Chat(Provider(provider)).ListAsync(1, 20, ct).Result.Value!.Items.Single(i => i.Id == opened.Id);
-            return row.Unread == 3 && row.LastMessage == "Hello, is 9:00 still fine?"
+            return row.Unread == 7 && row.LastMessage == "Hello, is 9:00 still fine?"
                 && row.BookingCode == m.Bookings.Where(b => b.CustomerId == customer && b.ProviderId == provider).Reverse().MaxBy(b => b.CreatedAt)!.Code;
         });
-        check("the sender's own message is not unread for them", () => Chat(Customer(customer)).ListAsync(1, 20, ct).Result.Value!.Items.Single(i => i.Id == opened.Id).Unread == 3); // the booked visit and two quotation cards
+        check("the sender's own message is not unread for them", () => Chat(Customer(customer)).ListAsync(1, 20, ct).Result.Value!.Items.Single(i => i.Id == opened.Id).Unread == 2); // two price cards
 
         clock.Advance(TimeSpan.FromMinutes(1));
         var receipt = Chat(Provider(provider)).MarkReadAsync(opened.Id, ct).Result.Value!;
         check("the provider reads it: the new message is marked, read receipt pushed to the customer only", () =>
-            receipt.MessageIds.Contains(hello.Id) && receipt.MessageIds.Count == 3 && pushed.Receipts.Count == 1 && pushed.Receipts[0].User == customer);
+            receipt.MessageIds.Contains(hello.Id) && receipt.MessageIds.Count == 7 && pushed.Receipts.Count == 1 && pushed.Receipts[0].User == customer);
         check("reading again changes nothing and pushes nothing", () =>
             Chat(Provider(provider)).MarkReadAsync(opened.Id, ct).Result.Value!.MessageIds.Count == 0 && pushed.Receipts.Count == 1);
         check("the provider now has nothing unread", () => Chat(Provider(provider)).ListAsync(1, 20, ct).Result.Value!.Items.Single(i => i.Id == opened.Id).Unread == 0);
@@ -213,6 +213,9 @@ internal sealed class MemChats(MemMarket market) : IChatRepository
         Messages.Add(message);
         return Task.CompletedTask;
     }
+
+    public Task<IReadOnlyList<Guid>> ListBookingPhotosAsync(Guid bookingId, CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<Guid>>(Messages.Where(x => x.BookingId == bookingId && x.AttachmentId is not null).Select(x => x.AttachmentId!.Value).ToList());
 
     public Task<IReadOnlyList<Message>> ListMessagesAsync(Guid conversationId, DateTimeOffset? before, int limit, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<Message>>(Messages

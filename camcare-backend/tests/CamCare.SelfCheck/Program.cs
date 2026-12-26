@@ -73,9 +73,9 @@ Booking FixedBooking(TimeRange slot) => Booking.Request(customer, provider, serv
 var tomorrowTen = new TimeRange(now.AddDays(1).AddHours(1), now.AddDays(1).AddHours(2));
 
 Check("a new booking starts as requested", () => NewBooking().Status == BookingStatus.Requested);
-Check("a user cannot book themselves", () => Throws(() => Booking.Request(provider, provider, service, BookingType.QuoteBased, "USD", "x", "y", null, null, null, now), "booking.self"));
-Check("a booking needs an address", () => Throws(() => Booking.Request(customer, provider, service, BookingType.QuoteBased, "USD", " ", "y", null, null, null, now), "booking.address"));
-Check("a map pin is kept to 6 decimals", () => Booking.Request(customer, provider, service, BookingType.QuoteBased, "USD", "x", "y", null, null, null, now, new MapPin(11.55637512m, 104.92820951m)) is { Latitude: 11.556375m, Longitude: 104.928210m });
+Check("a user cannot book themselves", () => Throws(() => Booking.Request(provider, provider, service, BookingType.QuoteBased, "USD", "x", "y", null, "AC leaks", null, now), "booking.self"));
+Check("a booking needs an address", () => Throws(() => Booking.Request(customer, provider, service, BookingType.QuoteBased, "USD", " ", "y", null, "AC leaks", null, now), "booking.address"));
+Check("a map pin is kept to 6 decimals", () => Booking.Request(customer, provider, service, BookingType.QuoteBased, "USD", "x", "y", null, "AC leaks", null, now, new MapPin(11.55637512m, 104.92820951m)) is { Latitude: 11.556375m, Longitude: 104.928210m });
 Check("a booking works without a map pin", () => NewBooking() is { Latitude: null, Longitude: null });
 Check("a map pin outside Phnom Penh is refused", () => Throws(() => _ = new MapPin(37.785834m, -122.406417m), "booking.pin_outside"));
 Check("a fixed-price booking needs a time", () => Throws(() => Booking.Request(customer, provider, service, BookingType.FixedPrice, "USD", "x", "y", null, null, null, now), "booking.slot_required"));
@@ -84,7 +84,6 @@ Check("the full quote-based path works", () =>
 {
     var b = NewBooking();
     b.Accept(null, 12m, now);
-    b.ScheduleInspection(tomorrowTen, now);
     b.MarkQuoted(now);
     b.MarkQuoted(now.AddMinutes(5)); // a second version keeps it quoted
     b.AgreePrice(new Money(85m, "USD"), 12m, Guid.NewGuid(), tomorrowTen, now);
@@ -101,66 +100,34 @@ Check("a fixed-price booking goes straight to payment when accepted", () =>
     return b.Status == BookingStatus.PaymentPending && b.Total == 25m && b.CommissionAmount == 3.00m;
 });
 Check("a fixed-price service without a price cannot be accepted", () => Throws(() => FixedBooking(tomorrowTen).Accept(null, 12m, now), "booking.no_price"));
-Check("a fixed-price booking has no inspection", () =>
-{
-    var b = FixedBooking(tomorrowTen);
-    return Throws(() => b.ScheduleInspection(tomorrowTen, now), "booking.no_inspection");
-});
-Check("an inspection in the past is refused", () =>
+Check("a price request needs a description of the problem", () => Throws(() => Booking.Request(customer, provider, service, BookingType.QuoteBased, "USD", "x", "y", null, " ", null, now), "booking.problem_required"));
+Check("a provider sees the address of a price request only once it is paid", () =>
 {
     var b = NewBooking();
-    b.Accept(null, 12m, now);
-    return Throws(() => b.ScheduleInspection(new TimeRange(now.AddHours(-2), now.AddHours(-1)), now), "booking.inspection_past");
+    var seen = new List<bool>();
+    void Look() => seen.Add(CamCare.Application.Features.Marketplace.BookingView.For(b, provider).AddressLine is not null);
+    Look();
+    b.Accept(now);
+    b.MarkQuoted(now);
+    Look();
+    b.AgreePrice(new Money(85m, "USD"), 12m, Guid.NewGuid(), tomorrowTen, now);
+    Look();
+    b.MarkPaid(true, now);
+    Look();
+    var cancelled = NewBooking();
+    cancelled.Cancel("Not needed", false, now);
+    return seen.SequenceEqual([false, false, false, true])
+        && CamCare.Application.Features.Marketplace.BookingView.For(cancelled, provider).AddressLine is null
+        && CamCare.Application.Features.Marketplace.BookingView.For(cancelled, customer).AddressLine is not null;
 });
-Booking Visit(TimeRange? wanted)
+Check("a provider sees the address of a fixed-price job once it is paid too", () =>
 {
-    var b = Booking.Request(customer, provider, service, BookingType.QuoteBased, "USD", "Street 1", "Daun Penh", null, null, wanted, now);
-    b.Accept(null, 12m, now);
-    return b;
-}
-
-var tomorrowThree = new TimeRange(tomorrowTen.Start.AddHours(5), tomorrowTen.End.AddHours(5));
-Check("a visit at the customer's own time, or when they left the time open, is booked at once", () =>
-    Visit(tomorrowTen) is { } same && same.ProposeVisit(tomorrowTen, null, now) && same.Status == BookingStatus.InspectionScheduled
-    && Visit(null) is { } open && open.ProposeVisit(tomorrowThree, null, now) && open.ScheduledStart == tomorrowThree.Start);
-Check("another time than the customer's waits for their answer", () =>
-{
-    var b = Visit(tomorrowTen);
-    var booked = b.ProposeVisit(tomorrowThree, null, now);
-    var waits = !booked && b.Status == BookingStatus.Accepted && b.ScheduledStart == tomorrowTen.Start && b.ProposedVisitStart == tomorrowThree.Start;
-    b.AnswerVisit(tomorrowThree.Start, true, now);
-    return waits && b.Status == BookingStatus.InspectionScheduled && b.ScheduledStart == tomorrowThree.Start && b.ProposedVisitStart is null;
-});
-Check("a booked visit keeps its time until the customer accepts the new one", () =>
-{
-    var b = Visit(tomorrowTen);
-    b.ProposeVisit(tomorrowTen, null, now);
-    var noReason = Throws(() => b.ProposeVisit(tomorrowThree, " ", now), "booking.visit_reason");
-    b.ProposeVisit(tomorrowThree, "Another job runs late", now);
-    var stays = b.ScheduledStart == tomorrowTen.Start;
-    b.AnswerVisit(tomorrowThree.Start, false, now);
-    var kept = b.ScheduledStart == tomorrowTen.Start && b.ProposedVisitStart is null && b.ProposedVisitReason is null;
-    b.ProposeVisit(tomorrowThree, "Another job runs late", now);
-    b.AnswerVisit(tomorrowThree.Start, true, now);
-    return noReason && stays && kept && b.ScheduledStart == tomorrowThree.Start && b.Status == BookingStatus.InspectionScheduled;
-});
-Check("a customer cannot accept a time the provider has changed since, or one that has passed", () =>
-{
-    var b = Visit(tomorrowTen);
-    b.ProposeVisit(tomorrowThree, null, now);
-    return Throws(() => b.AnswerVisit(tomorrowTen.Start, true, now), "booking.visit_changed")
-        && Throws(() => b.AnswerVisit(tomorrowThree.Start, true, tomorrowThree.End), "booking.inspection_past")
-        && b.Status == BookingStatus.Accepted;
-});
-Check("a quotation or a cancellation ends the question about the visit", () =>
-{
-    var q = Visit(tomorrowTen);
-    q.ProposeVisit(tomorrowThree, null, now);
-    q.MarkQuoted(now);
-    var c = Visit(tomorrowTen);
-    c.ProposeVisit(tomorrowThree, null, now);
-    c.Cancel("Not needed", false, now);
-    return q.ProposedVisitStart is null && c.ProposedVisitStart is null;
+    var b = FixedBooking(tomorrowTen);
+    var before = CamCare.Application.Features.Marketplace.BookingView.For(b, provider).AddressLine;
+    b.Accept(25m, 12m, now);
+    var accepted = CamCare.Application.Features.Marketplace.BookingView.For(b, provider).AddressLine;
+    b.MarkPaid(true, now);
+    return before is null && accepted is null && CamCare.Application.Features.Marketplace.BookingView.For(b, provider).AddressLine is not null;
 });
 Check("a price cannot be agreed without a job time", () =>
 {
@@ -204,7 +171,7 @@ Check("a paid booking cannot be cancelled here", () =>
 });
 Check("an unanswered request expires after 2 hours, not before", () =>
 {
-    var b = NewBooking();
+    var b = FixedBooking(tomorrowTen);
     var early = b.ApplyTimeout(now.AddMinutes(119));
     var late = b.ApplyTimeout(now.AddHours(2));
     return !early && late && b.Status == BookingStatus.Expired;

@@ -85,6 +85,7 @@ def verified_provider(phone, name, price):
     s, svc = call("POST", "/api/v1/provider/services", {"categoryId": cat["id"], "titleEn": "Deep clean", "bookingType": "fixed_price", "basePrice": price,
                                                        "currency": "USD", "durationMinutes": 120}, tok)
     call("PUT", "/api/v1/provider/schedule/hours", {"blocks": [{"weekday": d, "start": "07:00:00", "end": "20:00:00"} for d in days]}, tok)
+    call("PUT", "/api/v1/provider/schedule/instant-booking", {"enabled": False}, tok)  # these checks are about requests the provider answers
     call("PUT", "/api/v1/provider/schedule/districts", {"districts": ["Toul Kork"]}, tok)
     return pid, tok, svc
 
@@ -161,7 +162,7 @@ call("GET", f"/api/v1/payments/{pay['id']}", token=cust)
 check("the payment alerts the provider", "booking_paid" in kinds(prov))
 s, d = call("POST", "/test/telegram/deliver")
 sent = call("GET", "/test/telegram/sent/9001")[1]["messages"]
-check("the provider's new alerts reach Telegram, title first", d["sent"] >= 1 and any(m.startswith("Paid: Deep clean\n$40.00 is held by CamCare") for m in sent))
+check("the provider's new alerts reach Telegram, title first", d["sent"] >= 1 and any(m.startswith("New paid job: Deep clean\n") and "$40.00 is held by CamCare" in m for m in sent))
 check("alerts from before the link are not sent to Telegram", not any(m.startswith("New request") for m in sent))
 s, d = call("POST", "/test/telegram/deliver")
 check("each alert reaches Telegram once", d["sent"] == 0)

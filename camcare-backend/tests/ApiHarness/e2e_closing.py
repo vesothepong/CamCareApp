@@ -72,6 +72,7 @@ prov = f"test.{pid}.customer+provider.otp"
 s, svc = call("POST", "/api/v1/provider/services", {"categoryId": cat["id"], "titleEn": "Deep clean", "bookingType": "fixed_price", "basePrice": 40, "currency": "USD", "durationMinutes": 120}, prov)
 days = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
 call("PUT", "/api/v1/provider/schedule/hours", {"blocks": [{"weekday": d, "start": "07:00:00", "end": "20:00:00"} for d in days]}, prov)
+call("PUT", "/api/v1/provider/schedule/instant-booking", {"enabled": False}, prov)  # these checks are about requests the provider answers
 call("PUT", "/api/v1/provider/schedule/districts", {"districts": ["Chamkar Mon"]}, prov)
 cust = otp("+85512830200")["accessToken"]
 call("PATCH", "/api/v1/me", {"displayName": "Money Customer"}, cust)

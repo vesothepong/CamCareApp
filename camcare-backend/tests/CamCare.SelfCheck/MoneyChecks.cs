@@ -60,11 +60,11 @@ internal static class MoneyChecks
         quoted.MarkQuoted(now);
         quoted.AgreePrice(new Money(81m, "USD"), 12m, Guid.NewGuid(), slot, now, new Money(40m, "USD"));
         check("commission is 12% of the $40 labour, not of the $81 total ($4.80)", () => quoted.CommissionAmount == 4.80m && quoted.Total == 81m);
-        var fixedJob = Booking.Request(customer, provider, Guid.NewGuid(), BookingType.FixedPrice, "USD", "[Street]", "Daun Penh", null, null, slot, now);
+        var fixedJob = Booking.Request(customer, provider, Guid.NewGuid(), BookingType.FixedPrice, "USD", "[Street]", "Daun Penh", null, "AC install", slot, now);
         fixedJob.Accept(now);
         fixedJob.AgreeFixedPrice(25m, 12m, now);
         check("a fixed price counts as labour: 12% of $25 is $3.00", () => fixedJob.CommissionAmount == 3.00m);
-        var tooBig = Booking.Request(customer, provider, Guid.NewGuid(), BookingType.QuoteBased, "USD", "[Street]", "Daun Penh", null, null, slot, now);
+        var tooBig = Booking.Request(customer, provider, Guid.NewGuid(), BookingType.QuoteBased, "USD", "[Street]", "Daun Penh", null, "AC install", slot, now);
         tooBig.Accept(now);
         tooBig.MarkQuoted(now);
         check("a commission base larger than the total is refused", () => throws(() => tooBig.AgreePrice(new Money(10m, "USD"), 12m, null, slot, now, new Money(11m, "USD")), "booking.commission_base"));
@@ -72,7 +72,7 @@ internal static class MoneyChecks
         // ---- Booking moves ----
         Booking Paid()
         {
-            var b = Booking.Request(customer, provider, Guid.NewGuid(), BookingType.FixedPrice, "USD", "[Street]", "Daun Penh", null, null, slot, now);
+            var b = Booking.Request(customer, provider, Guid.NewGuid(), BookingType.FixedPrice, "USD", "[Street]", "Daun Penh", null, "AC install", slot, now);
             b.Accept(now);
             b.AgreeFixedPrice(20m, 12m, now);
             b.MarkPaid(true, now);

@@ -18,13 +18,15 @@ internal static class AlertChecks
         DateTimeOffset At(int day, int hour, int minute = 0) => CambodiaTime.At(new DateOnly(2026, 12, day), new TimeOnly(hour, minute));
 
         // ---- The reply window ----
-        check("a request at 09:00 must be answered by 11:00", () => ResponseDeadline.For(At(7, 9), null) == At(7, 11));
-        check("the clock stops at 21:00: a request at 20:00 is due at 08:00 next morning", () => ResponseDeadline.For(At(7, 20), null) == At(8, 8));
-        check("a request sent at night waits for the morning: 23:00 is due at 09:00", () => ResponseDeadline.For(At(7, 23), null) == At(8, 9));
-        check("a request at 05:00 is also due at 09:00", () => ResponseDeadline.For(At(7, 5), null) == At(7, 9));
-        check("the answer is due 1 hour before the job when that comes first", () => ResponseDeadline.For(At(7, 8, 30), At(7, 10)) == At(7, 9));
-        check("the provider always gets at least 15 minutes", () => ResponseDeadline.For(At(7, 8, 30), At(7, 8, 40)) == At(7, 8, 45));
-        check("a request on a later day keeps the full 2 hours", () => ResponseDeadline.For(At(7, 9), At(9, 9)) == At(7, 11));
+        check("a request at 09:00 must be answered by 11:00", () => ResponseDeadline.For(At(7, 9), null, ResponseDeadline.Window) == At(7, 11));
+        check("the clock stops at 21:00: a request at 20:00 is due at 08:00 next morning", () => ResponseDeadline.For(At(7, 20), null, ResponseDeadline.Window) == At(8, 8));
+        check("a request sent at night waits for the morning: 23:00 is due at 09:00", () => ResponseDeadline.For(At(7, 23), null, ResponseDeadline.Window) == At(8, 9));
+        check("a request at 05:00 is also due at 09:00", () => ResponseDeadline.For(At(7, 5), null, ResponseDeadline.Window) == At(7, 9));
+        check("the answer is due 1 hour before the job when that comes first", () => ResponseDeadline.For(At(7, 8, 30), At(7, 10), ResponseDeadline.Window) == At(7, 9));
+        check("the provider always gets at least 15 minutes", () => ResponseDeadline.For(At(7, 8, 30), At(7, 8, 40), ResponseDeadline.Window) == At(7, 8, 45));
+        check("a request on a later day keeps the full 2 hours", () => ResponseDeadline.For(At(7, 9), At(9, 9), ResponseDeadline.Window) == At(7, 11));
+
+        check("a price request gets 6 hours of daytime: 18:00 is due at 10:00 next morning", () => ResponseDeadline.For(At(7, 18), null, ResponseDeadline.QuoteWindow) == At(8, 10));
 
         var customer = Guid.NewGuid();
         var provider = Guid.NewGuid();
@@ -37,17 +39,17 @@ internal static class AlertChecks
             var b = Request(At(7, 9));
             var due = b.RespondBy;
             b.Accept(At(7, 9, 30));
-            return due == At(7, 11) && b.RespondBy is null;
+            return due == At(7, 15) && b.RespondBy is null;
         });
-        check("a request at 20:30 is still open at 22:30 and expires at 08:30 next morning", () =>
+        check("a price request at 20:30 is still open at 22:30 and expires at 12:30 next day", () =>
         {
             var b = Request(At(7, 20, 30));
-            return !b.ApplyTimeout(At(7, 22, 30)) && !b.ApplyTimeout(At(8, 8, 29)) && b.ApplyTimeout(At(8, 8, 30)) && b.Status == BookingStatus.Expired;
+            return !b.ApplyTimeout(At(7, 22, 30)) && !b.ApplyTimeout(At(8, 12, 29)) && b.ApplyTimeout(At(8, 12, 30)) && b.Status == BookingStatus.Expired;
         });
         check("the booking view carries the answer-by time", () =>
         {
             var b = Request(At(7, 9));
-            return CamCare.Application.Features.Marketplace.BookingView.For(b, customer).RespondBy == At(7, 11);
+            return CamCare.Application.Features.Marketplace.BookingView.For(b, customer).RespondBy == At(7, 15);
         });
 
         // ---- Alert texts ----
@@ -65,6 +67,11 @@ internal static class AlertChecks
         {
             var (title, body) = AlertTexts.ForBooking(BookingAlert.Requested, "en", context);
             return title == "New request: AC cleaning" && body == "Daun Penh, Tue 8 Dec, 9:00 AM. Accept by Mon 7 Dec, 11:00 AM, or it expires.";
+        });
+        check("a price request asks for a price instead", () =>
+        {
+            var (title, body) = AlertTexts.ForBooking(BookingAlert.Requested, "en", context with { FixedPrice = false });
+            return title == "Price asked: AC cleaning" && body == "Daun Penh, Tue 8 Dec, 9:00 AM. Send a price by Mon 7 Dec, 11:00 AM, or the request expires.";
         });
         check("Khmer alerts write the time as day/month and hour", () => AlertTexts.Time(At(8, 9), khmer: true) == "08/12 ម៉ោង 9:00 AM");
         check("each kind of booking alert goes to the right side", () =>
@@ -92,7 +99,7 @@ internal static class AlertChecks
             new TimeRange(now.AddDays(1), now.AddDays(1).AddHours(1)), now);
         alerts.BookingAsync(booking, BookingAlert.Requested, ct).Wait();
         check("a new request alerts the provider, in their language", () =>
-            store.Rows.Count == 1 && store.Rows[0].UserId == english.Id && store.Rows[0].Kind == "booking_requested" && store.Rows[0].Title == "New request: AC cleaning");
+            store.Rows.Count == 1 && store.Rows[0].UserId == english.Id && store.Rows[0].Kind == "booking_requested" && store.Rows[0].Title == "Price asked: AC cleaning");
         check("alerts never carry the customer's address", () => store.Rows.All(r => !(r.Title + r.Body).Contains("Street", StringComparison.Ordinal)));
 
         alerts.BookingAsync(booking, BookingAlert.Accepted, ct).Wait();
@@ -180,7 +187,7 @@ internal static class AlertChecks
         alerts.BookingAsync(booking, BookingAlert.Started, ct).Wait();
         check("new alerts go to the linked chat, title then text", () =>
             delivery.HandleAsync(ct).Result == 2 && telegram.SentTo(khmerChat).Count(t => t.EndsWith("CamCare", StringComparison.Ordinal)) == 2
-            && telegram.SentTo(khmerChat)[^2].StartsWith("សម្រង់តម្លៃថ្មី៖ $40.00\n", StringComparison.Ordinal));
+            && telegram.SentTo(khmerChat)[^2].StartsWith("តម្លៃសម្រាប់អ្នក៖ $40.00\n", StringComparison.Ordinal));
         check("each alert is sent once", () => delivery.HandleAsync(ct).Result == 0);
 
         telegram.FailNext = 1;

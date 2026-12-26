@@ -37,17 +37,17 @@ internal static class MarketplaceChecks
 
         CategoryAdminHandler Categories(ICurrentUser u) => new(u, m, m, m);
         ProviderServicesHandler Services(ICurrentUser u) => new(u, m, m, m);
-        ScheduleHandler Schedule(ICurrentUser u) => new(u, m, m, m, clock);
+        ScheduleHandler Schedule(ICurrentUser u) => new(u, m, m.Providers, m, m, clock);
         var noReviews = new MemReviewStore(m);
         DiscoveryHandler Discovery() => new(m, m.Providers, m, m, m, noReviews, new CamCare.Application.Features.Trust.ProviderPhotoLinks(new MemTrustStore(m, new MemUsers(), noReviews), new MemStorage()), clock);
         var alerts = new RecordingAlerts();
-        RequestBookingHandler Request(ICurrentUser u) => new(u, m, m, m, m, m, alerts, clock);
         // The chat parts (Phase 8.4 to 8.6) share these stand-ins with the booking steps, so quotation cards land in the same chats.
         var chats = new MemChats(m);
         var pushed = new FakeChatNotifier();
         var files = new MemStorage();
         var attachments = new MemAttachments();
-        var views = new MessageViewBuilder(attachments, files, m);
+        var views = new MessageViewBuilder(attachments, files, m, m, m, m);
+        RequestBookingHandler Request(ICurrentUser u) => new(u, m, m, m, m, m, new BookingChatPoster(chats, pushed, views), m, alerts, clock);
         BookingLifecycleHandler Life(ICurrentUser u) => new(u, m, m, m, m, m, m, new BookingChatPoster(chats, pushed, views), m, alerts, clock);
 
         var tuesday = new DateOnly(2026, 12, 8);
@@ -95,6 +95,11 @@ internal static class MarketplaceChecks
             throws(() => _ = Schedule(Provider(provider)).SetHoursAsync([.. week, new HoursBlock(DayOfWeek.Monday, new TimeOnly(16, 0), new TimeOnly(18, 0))], ct).GetAwaiter().GetResult(), "hours.overlap"));
         var schedule = Schedule(Provider(provider)).SetHoursAsync(week, ct).Result.Value!;
         check("a provider sets six days of 08:00 to 17:00", () => schedule.WorkingHours.Count == 6);
+        check("instant booking is on until the provider switches it off", () =>
+            schedule.InstantBooking && Discovery().GetProfileAsync(provider, "en", ct).Result.Value!.Services.Single(s => s.Id == clean.Id).InstantBooking
+            && !Discovery().GetProfileAsync(provider, "en", ct).Result.Value!.Services.Single(s => s.Id == acService.Id).InstantBooking
+            && !Schedule(Provider(provider)).SetInstantBookingAsync(false, ct).Result.Value!.InstantBooking
+            && !Discovery().GetProfileAsync(provider, "en", ct).Result.Value!.Services.Single(s => s.Id == clean.Id).InstantBooking);
         check("districts are de-duplicated ignoring case", () =>
             Schedule(Provider(provider)).SetDistrictsAsync(["Daun Penh", "daun penh", "Chamkar Mon"], ct).Result.Value!.Districts.Count == 2);
 
@@ -135,7 +140,7 @@ internal static class MarketplaceChecks
             var at = Local(tuesday, 9, 0, 120);
             string? Code(IReadOnlyCollection<Booking> open, Guid from, TimeRange? time) => CamCare.Application.Features.Bookings.RequestLimits.Check(open, from, clean.Id, time)?.Code;
             Booking With(Guid otherProvider, TimeRange? time, BookingType type = BookingType.FixedPrice) =>
-                Booking.Request(who, otherProvider, clean.Id, type, "USD", "Street 1", "Daun Penh", null, null, time, clock.UtcNow);
+                Booking.Request(who, otherProvider, clean.Id, type, "USD", "Street 1", "Daun Penh", null, "Work", time, clock.UtcNow);
             var waiting = new[] { With(provider, at) };
             var untimed = new[] { With(provider, null, BookingType.QuoteBased) };
             var five = Enumerable.Range(0, 5).Select(_ => With(Guid.NewGuid(), at)).ToList();
@@ -227,7 +232,7 @@ internal static class MarketplaceChecks
             Life(Provider(provider)).DeclineAsync(rival.Id, "Already booked at that time", ct).Result.Value!.Status == BookingStatus.Declined);
 
         // ---- Time limits ----
-        var timeouts = new ProcessTimeoutsHandler(m, m, alerts, clock);
+        var timeouts = new ProcessTimeoutsHandler(m, m, alerts, new BookingChatPoster(chats, pushed, views), clock);
         clock.Advance(TimeSpan.FromMinutes(14));
         check("the payment hold lasts 15 minutes", () => timeouts.HandleAsync(ct).Result == 0);
         clock.Advance(TimeSpan.FromMinutes(1));
@@ -241,7 +246,7 @@ internal static class MarketplaceChecks
         var gateway = new FakeKhqrGateway();
         var payments = new MemPayments(m);
         var merchant = new KhqrMerchant("camcare@devb", "CamCare", "Phnom Penh");
-        var confirmer = new PaymentConfirmer(gateway, payments, merchant, m, m, alerts, clock, m);
+        var confirmer = new PaymentConfirmer(gateway, payments, merchant, m, m, alerts, clock, m, new BookingChatPoster(chats, pushed, views));
         PaymentHandler Pay(ICurrentUser u) => new(u, m, payments, confirmer, gateway, merchant, m, m, clock);
         var due = m.Bookings.Single(b => b.Id == second.Id);
 
@@ -331,7 +336,7 @@ internal static class MarketplaceChecks
         // Paid while Bakong did not answer: asking for a new code finds that payment instead of asking for the money twice.
         clock.Set(start);
         var darkPayments = new MemPayments(m);
-        var darkConfirmer = new PaymentConfirmer(gateway, darkPayments, merchant, m, m, alerts, clock, m);
+        var darkConfirmer = new PaymentConfirmer(gateway, darkPayments, merchant, m, m, alerts, clock, m, new BookingChatPoster(chats, pushed, views));
         var darkPay = new PaymentHandler(Customer(customer), m, darkPayments, darkConfirmer, gateway, merchant, m, m, clock);
         var dark = Request(Customer(customer)).HandleAsync(Book(clean.Id, Local(tuesday, 15, 0, 60)), ct).Result.Value!;
         Life(Provider(provider)).AcceptAsync(dark.Id, ct).Wait();
@@ -349,10 +354,24 @@ internal static class MarketplaceChecks
         // ---- Quote-based path ----
         clock.Set(start);
         var quoteReq = Request(Customer(customer)).HandleAsync(Book(acService.Id, null) with { ProblemDescription = "AC leaks water" }, ct).Result.Value!;
-        Life(Provider(provider)).AcceptAsync(quoteReq.Id, ct).Wait();
-        var inspection = Local(tuesday, 14, 0, 30);
-        check("the provider schedules an inspection", () =>
-            Life(Provider(provider)).ScheduleInspectionAsync(quoteReq.Id, inspection.Start, inspection.End, null, ct).Result.Value!.Status == BookingStatus.InspectionScheduled);
+        check("a price request without a description is refused", () =>
+            throws(() => _ = Request(Customer(customer2)).HandleAsync(Book(acService.Id, null) with { ProblemDescription = " " }, ct).GetAwaiter().GetResult(), "booking.problem_required"));
+        check("a price request is not accepted: the provider sends a price", () =>
+            throws(() => _ = Life(Provider(provider)).AcceptAsync(quoteReq.Id, ct).GetAwaiter().GetResult(), "booking.price_first"));
+        var requestFiles = new MemStorage();
+        var requestPhotos = new MemAttachments();
+        var photoHandler = new ChatHandler(Customer(customer), chats, m, m, pushed, requestPhotos, requestFiles, views, m, alerts, clock);
+        var firstPhoto = photoHandler.AddRequestPhotoAsync(quoteReq.Id, TestImages.JpegWithGps(1), ct).Result;
+        check("the customer adds a photo of the problem", () => firstPhoto.Value is { Kind: MessageKind.Photo, PhotoUrl: not null } sent && sent.BookingId == quoteReq.Id);
+        check("nobody else can add one", () =>
+            new ChatHandler(Provider(provider), chats, m, m, pushed, requestPhotos, requestFiles, views, m, alerts, clock).AddRequestPhotoAsync(quoteReq.Id, TestImages.JpegWithGps(1), ct).Result.Failure?.Kind == ErrorKind.NotFound);
+        check("the booking page shows it, to both people", () =>
+            new[] { Customer(customer), Provider(provider) }.All(u =>
+                new BookingExtras(u, m, chats, requestPhotos, requestFiles, m).ApplyAsync(Life(u).GetAsync(quoteReq.Id, ct).Result.Value!, ct).Result.Photos?.Count == 1));
+        photoHandler.AddRequestPhotoAsync(quoteReq.Id, TestImages.JpegWithGps(1), ct).Wait();
+        photoHandler.AddRequestPhotoAsync(quoteReq.Id, TestImages.JpegWithGps(1), ct).Wait();
+        check("three photos at most", () => photoHandler.AddRequestPhotoAsync(quoteReq.Id, TestImages.JpegWithGps(1), ct).Result.Failure?.Code == "booking.photo_limit");
+        pushed.Messages.Clear();
         var jobSlot = Local(new DateOnly(2026, 12, 10), 9, 0, 120);
         var lines = new List<QuotationLineInput>
         {
@@ -363,7 +382,7 @@ internal static class MarketplaceChecks
         // Times arrive from the app in Phnom Penh time (+07:00); storage needs them in UTC.
         var quote = new SendQuotationCommand(lines, CambodiaTime.ToLocal(start.AddDays(5)), null, CambodiaTime.ToLocal(jobSlot.Start), CambodiaTime.ToLocal(jobSlot.End));
         var v1 = Life(Provider(provider)).SendQuotationAsync(quoteReq.Id, quote, ct).Result.Value!;
-        check("a quotation of 85.00 is sent and the booking is quoted", () =>
+        check("the provider sends a price of 85.00 straight from the request, and the booking is quoted", () =>
             v1.Versions.Single().Total == 85m && Life(Customer(customer)).GetAsync(quoteReq.Id, ct).Result.Value!.Status == BookingStatus.Quoted);
         check("only the customer decides on a quotation", () =>
             Life(Provider(provider)).DecideQuotationAsync(quoteReq.Id, v1.Versions[0].Id, QuotationDecision.Accept, ct).Result.Failure?.Code == "booking.customer_only");
@@ -388,15 +407,19 @@ internal static class MarketplaceChecks
         });
         check("each card knows its own booking", () => chatViews.Where(x => x.Quotation is not null).All(x => x.Quotation!.BookingId == quoteReq.Id));
         check("the card text works as a notification", () =>
-            chatViews.Where(x => x.Kind == MessageKind.Quotation).Select(x => x.Body).SequenceEqual(["Quotation: $85.00", "Revised quotation (version 2): $75.00"]));
+            chatViews.Where(x => x.Kind == MessageKind.Quotation).Select(x => x.Body).SequenceEqual(["Price: $85.00", "New price: $75.00"]));
         check("the customer's decisions appear as notes in their name", () =>
-            chatViews.Where(x => x.Kind == MessageKind.System && x.SenderId == customer).Select(x => (x.SenderId, x.Body)).SequenceEqual([
-                (customer, "Asked for a new price (version 1)."), (customer, "Accepted the quotation (version 2).")]));
-        check("the booked visit is in the chat too", () => chatViews.Single(x => x.Kind == MessageKind.System && x.SenderId == provider).Body == "Visit booked: Tue 8 Dec, 2:00 PM.");
+            chatViews.Where(x => x.Kind == MessageKind.System && x.SenderId == customer && x.Request is null).Select(x => (x.SenderId, x.Body)).SequenceEqual([
+                (customer, "Asked for a new price."), (customer, "Accepted the price: $75.00.")]));
+        check("the request itself is a card in the chat, with its state as it is now and no address", () =>
+            chatViews.Single(x => x.Request?.BookingId == quoteReq.Id) is { } card && card.SenderId == customer && card.Body == "Asked for a price: AC leaks water"
+            && card.Request is { Status: BookingStatus.PaymentPending, Problem: "AC leaks water" });
+        check("a price card shows its lines, the job time and where the booking stands", () =>
+            chatViews.Last(x => x.Kind == MessageKind.Quotation).Quotation is { Lines.Count: 2, BookingStatus: BookingStatus.PaymentPending } price && price.JobStart == jobSlot.Start);
         check("each card and note was pushed live to both people", () =>
-            pushed.Messages.Count == 5 && pushed.Messages.All(x => x.Users.Order().SequenceEqual(new[] { customer, provider }.Order())));
+            pushed.Messages.Count == 4 && pushed.Messages.All(x => x.Users.Order().SequenceEqual(new[] { customer, provider }.Order())));
         check("a refused quotation step posts nothing", () =>
-            Life(Provider(provider)).DecideQuotationAsync(quoteReq.Id, v2.Versions[1].Id, QuotationDecision.Accept, ct).Result.IsSuccess == false && pushed.Messages.Count == 5);
+            Life(Provider(provider)).DecideQuotationAsync(quoteReq.Id, v2.Versions[1].Id, QuotationDecision.Accept, ct).Result.IsSuccess == false && pushed.Messages.Count == 4);
         check("accepting version 2 sets the price, the job time from the quotation, and waits for payment", () =>
             agreed.Status == BookingStatus.PaymentPending && agreed.Total == 75m && agreed.ScheduledStart == jobSlot.Start);
         check("the AC category's 10% override applies to the labour only: 10% of $45 (the $30 pipe is a material) is 4.50", () =>
@@ -575,13 +598,26 @@ internal sealed class MemMarket : ICatalogRepository, IScheduleRepository, IBook
     public Task<IReadOnlyList<Booking>> ListOpenOfCustomerAsync(Guid customerId, CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<Booking>>(Bookings.Where(b => b.CustomerId == customerId && (BookingStateMachine.HoldsSlot(b.Status)
             || b.Status is BookingStatus.Requested or BookingStatus.Accepted or BookingStatus.InspectionScheduled or BookingStatus.Quoted)).ToList());
+    public Task<bool> BooksInstantlyAsync(Guid providerId, CancellationToken cancellationToken) =>
+        Task.FromResult(Providers.All.Any(p => p.Id == providerId && p.InstantBooking));
+
     public Task<IReadOnlyList<Booking>> ListRequestsForTakenTimesAsync(int limit, CancellationToken ct) =>
-        Task.FromResult<IReadOnlyList<Booking>>(Bookings.Where(b => b is { Status: BookingStatus.Requested, BookingType: BookingType.FixedPrice, Slot: { } slot }
-            && Bookings.Any(p => p.ProviderId == b.ProviderId && BookingStateMachine.IsPaidJob(p.Status) && p.Slot is { } taken && taken.Overlaps(slot))).Take(limit).ToList());
+        Task.FromResult<IReadOnlyList<Booking>>(Bookings.Where(b => WantedTime(b) is { } wanted
+            && Bookings.Any(p => p.ProviderId == b.ProviderId && BookingStateMachine.IsPaidJob(p.Status) && p.Slot is { } taken && taken.Overlaps(wanted))).Take(limit).ToList());
+
+    private TimeRange? WantedTime(Booking b) => b.Status switch
+    {
+        BookingStatus.Requested => b.Slot,
+        BookingStatus.Quoted => Quotations.FirstOrDefault(q => q.BookingId == b.Id)?.Latest is { Status: QuotationStatus.Pending } price ? price.ProposedSlot : null,
+        _ => null,
+    };
 
     // Quotations
     public Task<Quotation?> FindByBookingAsync(Guid bookingId, CancellationToken ct) => Task.FromResult(Quotations.FirstOrDefault(q => q.BookingId == bookingId));
     Task IQuotationRepository.AddAsync(Quotation quotation, CancellationToken ct) { Quotations.Add(quotation); return Task.CompletedTask; }
+
+    public Task<IReadOnlyList<Booking>> FindManyAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<Booking>>(Bookings.Where(b => ids.Contains(b.Id)).ToList());
 
     public Task<IReadOnlyList<QuotationVersion>> FindVersionsAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<QuotationVersion>>(Quotations.SelectMany(q => q.Versions).Where(v => ids.Contains(v.Id)).ToList());

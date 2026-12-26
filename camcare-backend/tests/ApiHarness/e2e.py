@@ -57,6 +57,7 @@ check("and a quote-based service (201)", s == 201)
 # Schedule
 days = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday"]
 s, sch = call("PUT", "/api/v1/provider/schedule/hours", {"blocks": [{"weekday": d, "start": "08:00:00", "end": "17:00:00"} for d in days]}, prov)
+call("PUT", "/api/v1/provider/schedule/instant-booking", {"enabled": False}, prov)  # these checks are about requests the provider answers
 check("the provider sets Monday to Saturday, 08:00 to 17:00", s == 200 and len(sch["workingHours"]) == 6)
 s, b = call("PUT", "/api/v1/provider/schedule/hours", {"blocks": [{"weekday": "monday", "start": "08:00:00", "end": "12:00:00"}, {"weekday": "monday", "start": "11:00:00", "end": "13:00:00"}]}, prov)
 check("overlapping hours are refused (422 hours.overlap)", s == 422 and b.get("code") == "hours.overlap")
@@ -141,15 +142,16 @@ check("after 15 minutes unpaid the booking expires and the time is free again", 
 # Quote-based path
 s, q = call("POST", "/api/v1/bookings", {**book, "serviceId": acs["id"], "problemDescription": "AC leaks water"}, cust)
 qid = q["id"]
-call("POST", f"/api/v1/bookings/{qid}/accept", token=prov)
-s, v = call("POST", f"/api/v1/bookings/{qid}/inspection", {"start": iso(at(14)), "end": iso(at(14, 30))}, prov)
-check("the customer left the time open, so the inspection the provider chose is booked at once", s == 200 and v["status"] == "inspection_scheduled" and v["proposedVisitStart"] is None)
+s, b = call("POST", f"/api/v1/bookings/{qid}/accept", token=prov)
+check("a price request is not accepted, it is answered with a price (422 booking.price_first)", s == 422 and b.get("code") == "booking.price_first")
+s, b = call("POST", "/api/v1/bookings", {**book, "serviceId": acs["id"], "problemDescription": "  "}, cust2)
+check("a price request needs a description (422 booking.problem_required)", s == 422 and b.get("code") == "booking.problem_required")
 lines = [{"kind": "labor", "description": "Labor", "quantity": 1.5, "unitPrice": 30}, {"kind": "material", "description": "Drain pipe", "quantity": 1, "unitPrice": 30}, {"kind": "inspection", "description": "Inspection fee", "quantity": 1, "unitPrice": 10}]
 job = (at(9) + timedelta(days=1), at(11) + timedelta(days=1))
 if job[0].weekday() == 6: job = (job[0] + timedelta(days=1), job[1] + timedelta(days=1))
 quote = {"lines": lines, "validUntil": iso(now + timedelta(days=5)), "proposedStart": iso(job[0]), "proposedEnd": iso(job[1])}
 s, qv = call("POST", f"/api/v1/bookings/{qid}/quotation", quote, prov)
-check("a quotation of 85.00 is sent", s == 200 and qv["versions"][0]["total"] == 85)
+check("the provider answers the request with a price of 85.00", s == 200 and qv["versions"][0]["total"] == 85)
 s, b = call("POST", f"/api/v1/bookings/{qid}/quotation", quote, cust)
 check("a customer cannot send a quotation (403)", s == 403)
 v1id = qv["versions"][0]["id"]
@@ -167,6 +169,7 @@ s, v = call("POST", f"/api/v1/bookings/{qid}/quotation/{qv['versions'][1]['id']}
 check("accepting version 2: payment_pending, 75.00, job time from the quotation", s == 200 and v["status"] == "payment_pending" and v["total"] == 75
       and datetime.fromisoformat(v["scheduledStart"]) == job[0])
 s, v = call("GET", f"/api/v1/bookings/{qid}", token=prov)
+check("the provider still does not see the address: the customer has not paid", v["addressLine"] is None and v["latitude"] is None and v["addressDistrict"] == "Daun Penh")
 check("the category's 10% override applies to labour only: 10% of the 45.00 labour (the pipe is a material) is 4.50", v["commissionAmount"] == 4.5)
 
 s, lst = call("GET", "/api/v1/bookings", token=cust)
@@ -193,6 +196,8 @@ check("development: simulate the bank transfer (204)", s == 204)
 s, p2 = call("GET", f"/api/v1/payments/{pay['id']}", token=cust)
 check("the next check finds the transfer: payment succeeded, booking paid, code hidden",
       s == 200 and p2["status"] == "succeeded" and p2["bookingStatus"] == "paid" and p2["qr"] is None and p2["paidAt"] is not None)
+s, v = call("GET", f"/api/v1/bookings/{qid}", token=prov)
+check("now that it is paid, the provider sees the address and the pin", v["addressLine"] == "[Street 1]" and v["latitude"] == 11.556375)
 s, b = call("POST", f"/api/v1/bookings/{qid}/payments/khqr", token=cust)
 check("a paid booking gets no new code (409 payment.not_due)", s == 409 and b.get("code") == "payment.not_due")
 
@@ -230,7 +235,7 @@ notes = [x for x in reversed(early) if x["kind"] == "system"]
 check("the booking chat already holds the quotation cards (version 1 superseded, version 2 accepted)",
       s == 200 and [c["quotation"]["versionNo"] for c in cards] == [1, 2]
       and [c["quotation"]["status"] for c in cards] == ["superseded", "accepted"] and cards[1]["quotation"]["total"] == 75)
-check("and the customer's decisions as notes", [n["body"] for n in notes if not n["body"].startswith("Visit booked: ")] == ["Asked for a new price (version 1).", "Accepted the quotation (version 2)."])
+check("and the customer's decisions as notes", [n["body"] for n in notes if not n.get("request")] == ["Asked for a new price.", "Accepted the price: $75.00.", "Paid $75.00 in CamCare. The provider can now see the address."])
 
 # The provider's app is connected to the hub (SignalR long polling, the plain-HTTP fallback of WebSockets).
 import threading
