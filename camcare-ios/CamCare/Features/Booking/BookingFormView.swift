@@ -1,7 +1,8 @@
+import PhotosUI
 import SwiftUI
 
-/// Requesting a service: pick a day and a time, where, and a note. A fixed-price service needs a time;
-/// for a quote-based one the time is the customer's preferred visit, and can be left open.
+/// Requesting a service. A fixed-price one needs a day, a time and a place. For the others the customer asks for a price:
+/// first what is wrong, with photos, then where and, if they want, when.
 struct BookingFormView: View {
     let service: ServiceInfo
     let providerName: String
@@ -14,6 +15,7 @@ struct BookingFormView: View {
     /// The provider works by district, so only those can be chosen.
     private let byDistrict: Bool
     @State private var choosingPlace = false
+    @State private var pickedPhotos: [PhotosPickerItem] = []
     @Environment(\.dismiss) private var dismiss
     @FocusState private var focusedField: Field?
 
@@ -34,8 +36,10 @@ struct BookingFormView: View {
 
     var body: some View {
         Group {
-            if let created = model.created {
-                BookingSentView(created: created, service: service, providerName: providerName) { dismiss() }
+            if let created = model.created, created.status == "payment_pending" {
+                InstantPayView(created: created, service: service, providerName: providerName, start: model.selectedSlot?.start) { dismiss() }
+            } else if let created = model.created {
+                BookingSentView(created: created, service: service, providerName: providerName, photosMissing: model.photosMissing) { dismiss() }
             } else {
                 form
             }
@@ -46,13 +50,22 @@ struct BookingFormView: View {
     }
 
     private var isQuote: Bool { service.bookingType == .quoteBased }
+    private var isInstant: Bool { service.instantBooking == true }
 
     private var form: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 ScreenHeader(
-                    title: isQuote ? String(localized: "Request a visit") : String(localized: "Book \(service.title)"),
+                    title: isQuote ? String(localized: "Ask for a price") : String(localized: "Book \(service.title)"),
                     subtitle: isQuote ? String(localized: "\(providerName), \(service.title)") : String(localized: "\(providerName), fixed price"))
+                if model.usedDraft {
+                    Label("We kept what you wrote last time. Change anything you like.", systemImage: "checkmark.circle")
+                        .font(Fonts.caption).foregroundStyle(Palette.muted)
+                }
+                if isQuote {
+                    photoSection
+                    noteSection
+                }
                 daySection
                 timeSection
                 addressSection
@@ -64,7 +77,7 @@ struct BookingFormView: View {
                 if let reach, !reach.serves {
                     OutsideAreaCard(providerName: providerName, categoryId: service.categoryId)
                 }
-                noteSection
+                if !isQuote { noteSection }
 
                 if let error = model.error {
                     Text(error)
@@ -76,7 +89,8 @@ struct BookingFormView: View {
                 }
 
                 Text(isQuote
-                     ? String(localized: "The provider answers within 2 hours and may visit to inspect first. You only pay after you accept their quotation.")
+                     ? String(localized: "It's free to ask. The provider may ask something in the chat, then sends a price. You pay only if you like it, and they come after you pay.")
+                     : isInstant ? String(localized: "You pay with KHQR in the next step, and the job is booked as soon as you pay. Free cancellation until 3 hours before.")
                      : String(localized: "The provider answers within 2 hours. You pay with KHQR after they accept."))
                     .font(Fonts.caption)
                     .foregroundStyle(Palette.muted)
@@ -90,7 +104,7 @@ struct BookingFormView: View {
             HStack(spacing: 16) {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(whenText).font(Fonts.caption).foregroundStyle(Palette.muted).lineLimit(1)
-                    Text(service.basePrice.map { Format.money($0, service.currency) } ?? String(localized: "Quote first"))
+                    Text(service.basePrice.map { Format.money($0, service.currency) } ?? String(localized: "Free to ask"))
                         .font(Fonts.app(18, .semibold, relativeTo: .headline)).foregroundStyle(Palette.ink).lineLimit(1)
                 }
                 .fixedSize()
@@ -101,7 +115,7 @@ struct BookingFormView: View {
                     if model.sending {
                         ProgressView().tint(Palette.onPrimary)
                     } else {
-                        Text(isQuote ? String(localized: "Send request") : String(localized: "Request booking"))
+                        Text(isQuote ? String(localized: "Ask for a price") : isInstant ? String(localized: "Book and pay") : String(localized: "Request booking"))
                     }
                 }
                 .buttonStyle(.primary)
@@ -110,6 +124,7 @@ struct BookingFormView: View {
         }
         .task {
             if model.pin == nil, let place = places.place { model.fill(from: place) }
+            if let draft = RequestDraftStore.shared.draft(for: service) { model.fill(from: draft) }
             if model.address.isEmpty || model.district.isEmpty || model.pin == nil { editingAddress = true }
             await model.loadDays()
             await model.loadSlots()
@@ -128,6 +143,15 @@ struct BookingFormView: View {
             let answer = await ProviderReach.check(service.providerId, pin: pin, district: model.district)
             if !Task.isCancelled { reach = answer }
         }
+        .onChange(of: pickedPhotos) { _, items in
+            guard !items.isEmpty else { return }
+            pickedPhotos = []
+            Task {
+                for item in items {
+                    await model.addPhoto(try? await item.loadTransferable(type: Data.self))
+                }
+            }
+        }
         .fullScreenCover(isPresented: $choosingPlace) {
             LocationPickerView(start: model.pin, provider: (service.providerId, providerName)) { point, found in
                 // Kept for the whole app, so "See providers who do" searches near this place too.
@@ -144,7 +168,7 @@ struct BookingFormView: View {
             && model.pin != nil
             && reach?.serves != false
             && model.sameRequest == nil
-            && (isQuote || model.selectedSlot != nil)
+            && (isQuote ? model.hasProblem : model.selectedSlot != nil)
     }
 
     /// "Sat 19 Dec, 09:00" once a time is picked.
@@ -208,7 +232,7 @@ struct BookingFormView: View {
             if let same = model.sameRequest {
                 YourBookingCard(booking: same, sameService: true,
                                 note: same.scheduledStart == nil ? String(localized: "You can ask again after this one is paid or cancelled.")
-                                                                 : String(localized: "To ask for another visit, pick a different time."))
+                                                                 : String(localized: "To ask about another job, pick a different time."))
             }
             ForEach(model.mineOnDay) { booking in
                 YourBookingCard(booking: booking, sameService: false, note: isQuote ? nil : String(localized: "You can still pick a different time below."))
@@ -261,6 +285,7 @@ struct BookingFormView: View {
             VStack(alignment: .leading, spacing: 12) {
                 SectionTitle("Address")
                     .padding(.top, 6)
+                if isQuote { addressPrivacy }
                 mapSection
                 VStack(alignment: .leading, spacing: 6) {
                     AppTextField(label: "House, street and area", text: $model.address, prompt: "House 12, Street 51")
@@ -302,10 +327,18 @@ struct BookingFormView: View {
         } else {
             VStack(spacing: 10) {
                 addressSummary
+                if isQuote { addressPrivacy }
                 if let pin = model.pin { PinPreview(point: pin, height: 110) } else { mapSection }
             }
             .padding(.top, 4)
         }
+    }
+
+    private var addressPrivacy: some View {
+        Label("The provider sees only the area now, and the exact address after you pay.", systemImage: "lock")
+            .font(Fonts.caption).foregroundStyle(Palette.muted)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// The pin: a button to set it, then a small map with ways to change or remove it.
@@ -377,13 +410,57 @@ struct BookingFormView: View {
         .shadow(color: Palette.cardShadow, radius: 7, y: 4)
     }
 
+    // MARK: Photos
+
+    private var photoSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionTitle("Show the problem", note: "Up to 3 photos")
+                .padding(.top, 6)
+            HStack(spacing: 8) {
+                ForEach(model.photos) { photo in
+                    Image(uiImage: photo.preview)
+                        .resizable().scaledToFill()
+                        .frame(width: 92, height: 92)
+                        .clipShape(.rect(cornerRadius: 14))
+                        .accessibilityLabel("Photo of the problem")
+                        .overlay(alignment: .topTrailing) {
+                            Button { model.removePhoto(photo) } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .font(.system(size: 22))
+                                    .symbolRenderingMode(.palette)
+                                    .foregroundStyle(.white, Color.black.opacity(0.6))
+                                    .frame(width: 44, height: 44, alignment: .topTrailing)
+                                    .padding(4)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Remove photo")
+                        }
+                }
+                if model.photos.count < BookingFormModel.maxPhotos {
+                    PhotosPicker(selection: $pickedPhotos, maxSelectionCount: BookingFormModel.maxPhotos - model.photos.count, matching: .images) {
+                        VStack(spacing: 4) {
+                            Image(systemName: "camera").font(.system(size: 22, weight: .medium))
+                            Text(model.photos.isEmpty ? "Add a photo" : "Add").font(Fonts.app(13, .medium, relativeTo: .subheadline))
+                        }
+                        .foregroundStyle(Palette.primaryDark)
+                        .frame(maxWidth: model.photos.isEmpty ? .infinity : 92, minHeight: 92)
+                        .background(Palette.primaryTint, in: .rect(cornerRadius: 14))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            Text("A clear photo helps the provider give you the right price.").font(Fonts.caption).foregroundStyle(Palette.muted)
+            if let photoError = model.photoError { Text(photoError).font(Fonts.caption).foregroundStyle(Palette.danger) }
+        }
+    }
+
     // MARK: Note
 
     private var noteSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            SectionTitle(isQuote ? "What's the problem?" : "Note for the provider", note: "Optional")
+            SectionTitle(isQuote ? "What is wrong?" : "Note for the provider", note: isQuote ? nil : "Optional")
                 .padding(.top, 4)
-            TextField(isQuote ? "For example: the AC is leaking water and makes a noise." : "Two split units in the bedrooms. Please bring a ladder.",
+            TextField(isQuote ? "For example: water drips from the AC in the bedroom since yesterday. It is on the wall." : "Two split units in the bedrooms. Please bring a ladder.",
                       text: $model.problem, axis: .vertical)
                 .lineLimit(3...8)
                 .font(Fonts.app(14, .regular, relativeTo: .body))
@@ -391,7 +468,7 @@ struct BookingFormView: View {
                 .background(Palette.surface, in: .rect(cornerRadius: 14))
                 .overlay(RoundedRectangle(cornerRadius: 14).stroke(focusedField == .problem ? Palette.primary : Palette.border, lineWidth: focusedField == .problem ? 1.5 : 1))
                 .focused($focusedField, equals: .problem)
-                .accessibilityLabel(isQuote ? Text("What's the problem?") : Text("Note for the provider"))
+                .accessibilityLabel(isQuote ? Text("What is wrong?") : Text("Note for the provider"))
             if model.problem.count > 1800 {
                 Text(verbatim: "\(model.problem.count)/2000").font(Fonts.caption).foregroundStyle(model.problem.count > 2000 ? Palette.danger : Palette.muted)
                     .frame(maxWidth: .infinity, alignment: .trailing)
@@ -402,6 +479,7 @@ struct BookingFormView: View {
     private func send() async {
         focusedField = nil
         if await model.send() {
+            RequestDraftStore.shared.clear()
             if let pin = model.pin {
                 places.save(JobPlace(address: model.address.trimmingCharacters(in: .whitespaces), district: model.district, pin: pin))
             }
@@ -592,7 +670,12 @@ private struct BookingSentView: View {
     let created: BookingCreated
     let service: ServiceInfo
     let providerName: String
+    /// Photos that did not reach the server; the request itself did.
+    let photosMissing: Bool
     let done: () -> Void
+    @State private var chatting = false
+
+    private var isQuote: Bool { service.bookingType == .quoteBased }
 
     var body: some View {
         VStack(spacing: 20) {
@@ -604,7 +687,8 @@ private struct BookingSentView: View {
                 .background(Palette.success, in: .circle)
                 .accessibilityHidden(true)
             Text("Request sent").font(Fonts.title).foregroundStyle(Palette.ink)
-            Text("\(providerName) has 2 hours to answer your request for \(service.title). We'll let you know.")
+            Text(isQuote ? "\(providerName) may ask you something in the chat, then sends a price for \(service.title). We'll let you know."
+                         : "\(providerName) has 2 hours to answer your request for \(service.title). We'll let you know.")
                 .font(Fonts.body)
                 .foregroundStyle(Palette.muted)
                 .multilineTextAlignment(.center)
@@ -615,11 +699,77 @@ private struct BookingSentView: View {
             }
             .padding(14)
             .card()
+            if photosMissing {
+                Text("Your request was sent, but a photo didn't go through. Send it in the chat.")
+                    .font(Fonts.app(13, .medium, relativeTo: .subheadline))
+                    .foregroundStyle(Palette.warning)
+                    .multilineTextAlignment(.center)
+            }
             Spacer()
-            Text("Follow it in the Bookings tab.").font(Fonts.caption).foregroundStyle(Palette.muted)
-            Button("Done", action: done).buttonStyle(.primary)
+            if isQuote {
+                Button("Open the chat") { chatting = true }.buttonStyle(.primary)
+                Button("Done", action: done).buttonStyle(.secondary)
+            } else {
+                Text("Follow it in the Bookings tab.").font(Fonts.caption).foregroundStyle(Palette.muted)
+                Button("Done", action: done).buttonStyle(.primary)
+            }
         }
         .padding(Metrics.screenPadding)
+        .navigationDestination(isPresented: $chatting) {
+            ChatView(opener: .booking(created.id, title: providerName))
+                .toolbar(.visible, for: .navigationBar)
+        }
+    }
+}
+
+/// After an instant booking: the time is held, and paying makes it theirs. The payment opens by itself.
+private struct InstantPayView: View {
+    let created: BookingCreated
+    let service: ServiceInfo
+    let providerName: String
+    let start: Date?
+    let done: () -> Void
+    @State private var paying = false
+    @State private var opened = false
+    @State private var paid = false
+
+    private var time: String { start.map { CambodiaTime.when($0) } ?? "" }
+
+    var body: some View {
+        VStack(spacing: 20) {
+            Spacer()
+            Image(systemName: paid ? "checkmark" : "clock")
+                .font(.system(size: 34, weight: .bold))
+                .foregroundStyle(.white)
+                .frame(width: 80, height: 80)
+                .background(paid ? Palette.success : Palette.primary, in: .circle)
+                .accessibilityHidden(true)
+            Text(paid ? "Booked" : "Pay to book this time").font(Fonts.title).foregroundStyle(Palette.ink)
+            Text(paid ? "\(providerName) comes on \(time). CamCare keeps your money safe until the job is done."
+                      : "\(time) is kept for you for 15 minutes. If you don't pay, it's free for others again.")
+                .font(Fonts.body)
+                .foregroundStyle(Palette.muted)
+                .multilineTextAlignment(.center)
+            Spacer()
+            if paid {
+                Text("Follow it in the Bookings tab.").font(Fonts.caption).foregroundStyle(Palette.muted)
+                Button("Done", action: done).buttonStyle(.primary)
+            } else {
+                Button("Pay \(service.basePrice.map { Format.money($0, service.currency) } ?? "") with KHQR") { paying = true }.buttonStyle(.primary)
+                Button("Not now", action: done).buttonStyle(.secondary)
+            }
+        }
+        .padding(Metrics.screenPadding)
+        .sheet(isPresented: $paying) {
+            NavigationStack {
+                KhqrPaymentView(bookingId: created.id, serviceTitle: service.title) { paid = true }
+            }
+        }
+        .task {
+            guard !opened else { return }
+            opened = true
+            paying = true
+        }
     }
 }
 
@@ -642,6 +792,12 @@ final class BookingFormModel {
     /// The district the map gives for the pin. Nil when the map doesn't know it: only then the customer chooses one.
     private(set) var mapDistrict: String?
     var problem = ""
+    /// Photos of the problem, sent with a price request. The backend takes up to 3 (ChatHandler.MaxRequestPhotos).
+    private(set) var photos: [ProblemPhoto] = []
+    private(set) var photoError: String?
+    private(set) var photosMissing = false
+    private(set) var usedDraft = false
+    static let maxPhotos = 3
     private(set) var sending = false
     private(set) var error: String?
     private(set) var created: BookingCreated?
@@ -668,11 +824,43 @@ final class BookingFormModel {
         pin = place.pin
     }
 
+    /// Starts from an earlier request that ended without a job. What is typed already is never replaced.
+    func fill(from draft: RequestDraft) {
+        guard problem.isEmpty, photos.isEmpty else { return }
+        problem = draft.problem
+        if service.bookingType == .quoteBased { photos = Array(draft.photos.prefix(Self.maxPhotos)) }
+        usedDraft = true
+    }
+
     /// The map's answer for a pin. It replaces a district chosen by hand; an answer for an earlier pin is ignored.
     func mapSays(district found: String?, at point: MapPoint) {
         guard point == pin else { return }
         mapDistrict = found
         if let found { district = found }
+    }
+
+    /// A price needs a few words about the problem; the backend has the same rule.
+    var hasProblem: Bool { !problem.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    func addPhoto(_ data: Data?) {
+        guard photos.count < Self.maxPhotos else { return }
+        guard let data, let jpeg = PhotoPrep.jpeg(from: data), let preview = UIImage(data: jpeg) else {
+            photoError = String(localized: "This photo could not be read. Try another one.")
+            return
+        }
+        photoError = nil
+        photos.append(ProblemPhoto(jpeg: jpeg, preview: preview))
+    }
+
+    func removePhoto(_ photo: ProblemPhoto) { photos.removeAll { $0.id == photo.id } }
+
+    /// The request exists already, so a photo that fails never undoes it: the customer can send it in the chat.
+    private func sendPhotos(to booking: UUID) async {
+        for photo in photos {
+            let sent: ChatMessage? = try? await api.upload("api/v1/bookings/\(booking.uuidString)/photos", file: photo.jpeg, field: "photo",
+                                                           filename: "photo.jpg", mimeType: "image/jpeg")
+            if sent == nil { photosMissing = true }
+        }
     }
 
     /// Keeps the open bookings with this provider out of all the customer's bookings.
@@ -775,7 +963,7 @@ final class BookingFormModel {
         sending = true
         defer { sending = false }
         do throws(APIError) {
-            created = try await api.post("api/v1/bookings", body: Body(
+            let booking: BookingCreated = try await api.post("api/v1/bookings", body: Body(
                 serviceId: service.id,
                 addressLine: address.trimmingCharacters(in: .whitespaces),
                 addressDistrict: district,
@@ -784,15 +972,21 @@ final class BookingFormModel {
                 preferredEnd: selectedSlot?.end,
                 latitude: pin?.latitude,
                 longitude: pin?.longitude))
+            await sendPhotos(to: booking.id)
+            created = booking
             error = nil
             return true
-        } catch where error.code == "booking.slot_unavailable" {
-            self.error = error.message
+        } catch where error.code == "booking.slot_unavailable" || error.code == "booking.slot_taken" {
+            self.error = String(localized: "Someone just took this time. Choose another one.")
             selectedSlot = nil
             await loadSlots()
             return false
         } catch where error.code == "booking.already_requested" {
             self.error = String(localized: "You already asked this provider for this time. Open that booking, or choose another time.")
+            await loadMine()
+            return false
+        } catch where error.code == "booking.pay_first" {
+            self.error = String(localized: "You have a booking that waits for your payment. Pay it or cancel it first.")
             await loadMine()
             return false
         } catch where error.code == "booking.too_many_waiting" {

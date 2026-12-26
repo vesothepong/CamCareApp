@@ -276,7 +276,7 @@ struct ProviderProfileView: View {
             .fixedSize()
             if let main = p.services.first(where: { $0.bookingType == .fixedPrice }) ?? p.services.first {
                 NavigationLink(value: Route.book(main, providerName: p.businessName, districts: p.bookingDistricts)) {
-                    Text(main.bookingType == .quoteBased ? String(localized: "Request a visit") : String(localized: "Book \(main.title)"))
+                    Text(main.bookingType == .quoteBased ? String(localized: "Ask for a price") : String(localized: "Book \(main.title)"))
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                 }
@@ -328,7 +328,7 @@ private struct ServiceRow: View {
     private var isQuote: Bool { service.bookingType == .quoteBased }
 
     private var subtitle: String {
-        if isQuote { return String(localized: "Inspection first, then a quotation") }
+        if isQuote { return String(localized: "Send a photo, get a price") }
         if let length = Format.duration(service.durationMinutes) { return String(localized: "About \(length), fixed price") }
         return String(localized: "Fixed price")
     }
@@ -338,6 +338,10 @@ private struct ServiceRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(service.title).font(Fonts.app(15, .semibold, relativeTo: .headline)).foregroundStyle(Palette.ink)
                 Text(subtitle).font(Fonts.app(13, .regular, relativeTo: .subheadline)).foregroundStyle(Palette.muted)
+                if service.instantBooking == true {
+                    Label("Book instantly, no waiting", systemImage: "bolt.fill")
+                        .font(Fonts.app(13, .medium, relativeTo: .subheadline)).foregroundStyle(Palette.primaryDark)
+                }
                 if let description = service.description, !description.isEmpty {
                     Text(description).font(Fonts.caption).foregroundStyle(Palette.muted).lineLimit(2)
                 }
@@ -349,7 +353,7 @@ private struct ServiceRow: View {
             }
             Spacer(minLength: 8)
             NavigationLink(value: Route.book(service, providerName: providerName, districts: districts)) {
-                Text(isQuote ? String(localized: "Request visit") : String(localized: "Book"))
+                Text(isQuote ? String(localized: "Ask for a price") : String(localized: "Book"))
                     .font(Fonts.app(14, .semibold, relativeTo: .subheadline))
                     .padding(.horizontal, isQuote ? 14 : 18)
                     .frame(minHeight: 44)
@@ -357,7 +361,7 @@ private struct ServiceRow: View {
                     .background(isQuote ? Palette.primaryTint : Palette.primary, in: .rect(cornerRadius: Metrics.controlRadius))
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(isQuote ? Text("Request a visit for \(service.title)") : Text("Book \(service.title)"))
+            .accessibilityLabel(isQuote ? Text("Ask for a price for \(service.title)") : Text("Book \(service.title)"))
         }
         .padding(14)
         .background(Palette.surface, in: .rect(cornerRadius: 18))

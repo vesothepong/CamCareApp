@@ -128,6 +128,8 @@ struct ServiceInfo: Codable, Identifiable, Hashable, Sendable {
     let basePrice: Decimal?
     let currency: String
     let durationMinutes: Int?
+    /// Paying books it at once, without waiting for the provider. Only on a provider's page.
+    var instantBooking: Bool? = nil
 }
 
 /// How the backend sorts search results.
@@ -252,7 +254,7 @@ struct Booking: Codable, Identifiable, Hashable, Sendable {
     let statusChangedAt: Date
     var serviceTitle: String?
     var otherPartyName: String?
-    /// While the request waits for the provider: when it ends without an answer (2 hours counted 07:00 to 21:00).
+    /// While the request waits for the provider: when it ends without an answer (2 hours counted 07:00 to 21:00, 6 for a price request).
     var respondBy: Date? = nil
     /// The pin the customer set on the map. Missing on bookings made without one.
     var latitude: Double? = nil
@@ -262,23 +264,20 @@ struct Booking: Codable, Identifiable, Hashable, Sendable {
     /// A cancelled booking: true when the provider cancelled it, false when the customer did.
     var cancelledByProvider: Bool? = nil
 
-    /// A visit time the provider asks for. `scheduledStart` is the only time that counts until the customer accepts it.
-    var proposedVisitStart: Date? = nil
-    var proposedVisitReason: String? = nil
+    /// Photos sent with a price request, as links that work for 15 minutes. Only on the booking page.
+    var photos: [URL]? = nil
 
-    /// The visit time to answer, unless it has passed already.
-    func visitToAnswer(at now: Date = .now) -> Date? {
-        guard status == .accepted || status == .inspectionScheduled, let proposedVisitStart, proposedVisitStart > now else { return nil }
-        return proposedVisitStart
-    }
+    /// Another customer paid for the time first. CamCare closed this request; the provider declined nobody.
+    var timeWasTaken: Bool { status == .declined && cancelReason == "The provider took another booking for this time." }
 
-    /// The booking waits for the customer: a quotation, a payment, a finished job, or a visit time to answer.
-    var needsCustomer: Bool { status.needsCustomer || visitToAnswer() != nil }
+    /// The customer did not pay within 15 minutes, so the time went back to everyone.
+    var wasNotPaid: Bool { status == .expired && cancelReason == "The payment was not completed in time." }
 
     /// It ended because of the provider, not the customer: other providers are offered.
     var endedByProvider: Bool {
         switch status {
-        case .declined, .expired: true
+        case .declined: true
+        case .expired: !wasNotPaid
         case .cancelled, .refunded: cancelledByProvider == true
         default: false
         }

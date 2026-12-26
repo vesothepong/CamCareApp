@@ -269,7 +269,7 @@ struct ScreenHeader: View {
     }
 }
 
-/// The lighter blue button of the new screens ("Request visit", "Message").
+/// The lighter blue button of the new screens ("Ask for a price", "Message").
 struct TintedButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label

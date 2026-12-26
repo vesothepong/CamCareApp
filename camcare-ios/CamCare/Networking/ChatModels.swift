@@ -8,16 +8,59 @@ enum MessageKind: String, Codable, Sendable {
     }
 }
 
-/// A quotation as it is now, shown as a card inside the chat.
-struct QuotationCardInfo: Codable, Hashable, Sendable {
+/// A price as it is now, shown as a card inside the chat.
+struct QuotationCardInfo: Codable, Hashable, Identifiable, Sendable {
     let versionId: UUID
     let versionNo: Int
     let total: Decimal
     let currency: String
     let status: QuotationStatus
     let validUntil: Date
-    /// The booking it is for: one chat can hold quotations of several bookings.
+    /// The booking it is for: one chat can hold prices of several bookings.
     var bookingId: UUID? = nil
+    var lines: [QuotationLine]? = nil
+    var note: String? = nil
+    /// When the provider will do the job for this price.
+    var jobStart: Date? = nil
+    var jobEnd: Date? = nil
+    /// Where the booking stands: an accepted price still has to be paid.
+    var bookingStatus: BookingStatus? = nil
+
+    var id: UUID { versionId }
+
+    /// What the customer can still do with this price.
+    enum Step: Equatable { case answer, pay, paid, replaced, declined, tooLate, ended }
+
+    func step(at now: Date = .now) -> Step {
+        switch status {
+        case .superseded: return .replaced
+        case .rejected: return .declined
+        case .expired: return .tooLate
+        case .accepted:
+            switch bookingStatus {
+            case .paymentPending: return .pay
+            case .expired: return .tooLate
+            case .cancelled, .refunded: return .ended
+            default: return .paid
+            }
+        case .pending:
+            if let bookingStatus, bookingStatus != .quoted { return .ended }
+            return validUntil > now ? .answer : .tooLate
+        case .revisionRequested, .unknown: return .ended
+        }
+    }
+}
+
+/// A price request as it is now, shown as a card inside the chat.
+struct RequestCardInfo: Codable, Hashable, Sendable {
+    let bookingId: UUID
+    let bookingCode: String
+    let status: BookingStatus
+    let serviceTitle: String?
+    let serviceTitleKm: String?
+    let problem: String?
+    let district: String
+    let start: Date?
 }
 
 /// One chat message (REST answers and the live "message" event have the same shape).
@@ -32,6 +75,50 @@ struct ChatMessage: Codable, Identifiable, Hashable, Sendable {
     let quotation: QuotationCardInfo?
     let sentAt: Date
     var readAt: Date?
+    /// The booking of a price request's card, and of the photos sent with it.
+    var bookingId: UUID? = nil
+    var request: RequestCardInfo? = nil
+}
+
+/// The messages as the chat shows them: a request's photos go on its card. Photos whose card is on an earlier page
+/// that is not loaded yet stay where they are.
+struct ChatLines: Equatable {
+    let shown: [ChatMessage]
+    let photos: [UUID: [URL]]
+
+    init(_ messages: [ChatMessage]) {
+        let cards = Set(messages.compactMap { $0.request == nil ? nil : $0.bookingId })
+        func isOnCard(_ message: ChatMessage) -> Bool {
+            guard message.kind == .photo, let booking = message.bookingId else { return false }
+            return cards.contains(booking)
+        }
+        shown = messages.filter { !isOnCard($0) }
+        var found: [UUID: [URL]] = [:]
+        for message in messages where isOnCard(message) {
+            if let booking = message.bookingId, let url = message.photoUrl { found[booking, default: []].append(url) }
+        }
+        photos = found
+    }
+}
+
+/// The short notes the backend writes into a chat, in the app's language. People's own words stay as they wrote them.
+enum ChatNote {
+    static func text(_ body: String) -> String {
+        if body == "Asked for a new price." { return String(localized: "Asked for a new price.") }
+        if body == "The provider took another booking for this time." { return String(localized: "The provider took another booking for this time.") }
+        if let price = inside(body, "Accepted the price: ", ".") { return String(localized: "Accepted the price: \(price).") }
+        if let price = inside(body, "Said no to the price: ", ".") { return String(localized: "Said no to the price: \(price).") }
+        if let price = inside(body, "Paid ", " in CamCare. The provider can now see the address.") {
+            return String(localized: "Paid \(price) in CamCare. The provider can now see the address.")
+        }
+        if let reason = inside(body, "Can't do this job: ", "") { return String(localized: "Can't do this job: \(reason)") }
+        return body
+    }
+
+    private static func inside(_ body: String, _ start: String, _ end: String) -> String? {
+        guard body.hasPrefix(start), body.hasSuffix(end), body.count > start.count + end.count else { return nil }
+        return String(body.dropFirst(start.count).dropLast(end.count))
+    }
 }
 
 /// The live "read" event: the other person read these messages.

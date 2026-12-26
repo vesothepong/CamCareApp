@@ -271,7 +271,7 @@ private struct TopProviderCard: View {
             Avatar(name: provider.businessName, size: 44, letters: 2, photoUrl: provider.photoUrl)
             VStack(alignment: .leading, spacing: 1) {
                 Text(provider.businessName).font(Fonts.app(14, .semibold, relativeTo: .subheadline)).foregroundStyle(Palette.ink).lineLimit(1)
-                Text(provider.fromPrice.map { String(localized: "From \(Format.money($0, provider.currency ?? "USD"))") } ?? String(localized: "Price after inspection"))
+                Text(provider.fromPrice.map { String(localized: "From \(Format.money($0, provider.currency ?? "USD"))") } ?? String(localized: "Price on request"))
                     .font(Fonts.caption).foregroundStyle(Palette.muted).lineLimit(1)
                 if let away = Format.distance(provider.distanceKm) {
                     Text(away).font(Fonts.caption).foregroundStyle(Palette.muted).lineLimit(1)
@@ -339,14 +339,13 @@ private struct NextJobCard: View {
         if booking.status == .paid, let start = booking.scheduledStart {
             return String(localized: "Paid. They come at \(CambodiaTime.time(start)).")
         }
-        if booking.visitToAnswer() != nil { return String(localized: "The provider asks for another visit time.") }
         return booking.status.label
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
-                Text(booking.needsCustomer ? String(localized: "Needs your answer") : String(localized: "Your next job"))
+                Text(booking.status.needsCustomer ? String(localized: "Needs your answer") : String(localized: "Your next job"))
                     .font(Fonts.app(13, .medium, relativeTo: .subheadline))
                 Spacer()
                 if let start = booking.scheduledStart {
@@ -398,7 +397,7 @@ private struct CategoryTile: View {
                 .foregroundStyle(Palette.ink)
                 .lineLimit(2)
                 .multilineTextAlignment(.leading)
-            Text(category.defaultBookingType == .quoteBased ? "Price after inspection" : "Fixed price")
+            Text(category.defaultBookingType == .quoteBased ? "Price on request" : "Fixed price")
                 .font(Fonts.caption)
                 .foregroundStyle(Palette.muted)
         }
@@ -429,7 +428,7 @@ final class HomeModel {
     var nextJob: Booking? {
         let active = jobs.filter { !$0.status.isPast && BookingJourney($0) != nil && $0.status != .completed }
         let soonest: (Booking, Booking) -> Bool = { ($0.scheduledStart ?? .distantFuture) < ($1.scheduledStart ?? .distantFuture) }
-        return active.filter(\.needsCustomer).min(by: soonest) ?? active.min(by: soonest)
+        return active.filter(\.status.needsCustomer).min(by: soonest) ?? active.min(by: soonest)
     }
 
     func loadJobs() async {

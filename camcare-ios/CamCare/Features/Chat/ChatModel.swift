@@ -102,7 +102,7 @@ final class ChatModel {
         return try await APIClient.shared.get("api/v1/conversations/\(conversation.id.uuidString)/messages", query: query)
     }
 
-    /// Adds messages, replacing ones we already have (a fresh photo link, a quotation's new status), oldest first.
+    /// Adds messages, replacing ones we already have (a fresh photo link, a price's new state), oldest first.
     private func merge(_ incoming: [ChatMessage]) {
         var byId = Dictionary(messages.map { ($0.id, $0) }, uniquingKeysWith: { _, new in new })
         for message in incoming { byId[message.id] = message }
@@ -117,6 +117,8 @@ final class ChatModel {
         case .message(let message) where message.conversationId == conversation.id:
             merge([message])
             newestChange += 1
+            // A card or a note means a price, an answer or a payment: the cards already on screen have a new state too.
+            if message.kind == .system || message.kind == .quotation { await reloadLatest() }
             if message.senderId != myId { await markRead() }
         case .read(let receipt) where receipt.conversationId == conversation.id:
             let ids = Set(receipt.messageIds)
@@ -134,6 +136,32 @@ final class ChatModel {
     func markRead() async {
         guard let conversation else { return }
         let _: ReadReceipt? = try? await APIClient.shared.post("api/v1/conversations/\(conversation.id.uuidString)/read")
+    }
+
+    // MARK: Prices
+
+    /// The price being answered, so its buttons show progress and can't be tapped twice.
+    private(set) var answering: UUID?
+    private(set) var priceError: String?
+
+    /// Accepts a price (it then waits 15 minutes for the payment) or says no. True when the backend took the answer.
+    func answer(_ price: QuotationCardInfo, accept: Bool) async -> Bool {
+        guard let booking = price.bookingId, answering == nil else { return false }
+        struct Body: Encodable { let decision: String }
+        answering = price.versionId
+        defer { answering = nil }
+        do throws(APIError) {
+            let _: Booking = try await APIClient.shared.post(
+                "api/v1/bookings/\(booking.uuidString)/quotation/\(price.versionId.uuidString)/decision",
+                body: Body(decision: accept ? "accept" : "reject"))
+            priceError = nil
+            await reloadLatest()
+            return true
+        } catch {
+            if !error.isCancelled { priceError = error.message }
+            await reloadLatest() // the price may have been replaced a moment ago
+            return false
+        }
     }
 
     // MARK: Sending

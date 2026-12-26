@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// One booking: its status and what happens next, the details, the quotation (for quote-based jobs), and the customer's actions.
+/// One booking: its status and what happens next, the details, the price (for jobs without a fixed one), and the customer's actions.
 struct BookingDetailView: View {
     let onChange: (Booking) -> Void
 
@@ -10,7 +10,7 @@ struct BookingDetailView: View {
     @State private var error: String?
     @State private var askCancel = false
     @State private var cancelReason = ""
-    @State private var pendingDecision: Decision?
+    @State private var refusing = false
     @State private var paying = false
     @State private var chatting = false
     /// For a finished job: whether it can be rated, and the customer's review once written.
@@ -27,10 +27,7 @@ struct BookingDetailView: View {
     /// Counts finished actions, so the phone gives a short success tap each time.
     @State private var successes = 0
 
-    enum Decision: String, Identifiable {
-        case accept, requestRevision = "request_revision", reject
-        var id: String { rawValue }
-    }
+    private enum Decision: String { case accept, reject }
 
     init(booking: Booking, onChange: @escaping (Booking) -> Void) {
         _booking = State(initialValue: booking)
@@ -41,7 +38,7 @@ struct BookingDetailView: View {
 
     private var journey: BookingJourney? { BookingJourney(booking) }
 
-    /// The latest quotation version, when it waits for the customer's answer.
+    /// The latest price, when it waits for the customer's answer.
     private var pendingQuotation: QuotationVersion? {
         guard booking.status == .quoted, let latest = quotation?.versions.last, latest.status == .pending else { return nil }
         return latest
@@ -72,10 +69,13 @@ struct BookingDetailView: View {
                 if booking.status == .requested, booking.timeHeld == true {
                     timeHeldCard
                 }
-                if let asked = booking.visitToAnswer() {
-                    VisitTimeCard(booking: booking, asked: asked) { accept in
-                        Task { await answerVisit(asked, accept: accept) }
+                if booking.timeWasTaken || booking.wasNotPaid {
+                    NavigationLink {
+                        BookAgainView(booking: booking)
+                    } label: {
+                        Label("Choose another time", systemImage: "calendar")
                     }
+                    .buttonStyle(.primary)
                 }
                 if let alternatives {
                     alternativesSection(alternatives)
@@ -98,14 +98,13 @@ struct BookingDetailView: View {
                 if let latest = quotation?.versions.last {
                     QuotationCardView(version: latest, isLatest: true)
                     if pendingQuotation != nil {
-                        HStack(spacing: 10) {
-                            Button("Ask for a new price") { pendingDecision = .requestRevision }.buttonStyle(.secondary)
-                            Button("Decline") { pendingDecision = .reject }.buttonStyle(.secondary)
-                        }
+                        Text("Too high, or something to change? Write to the provider. They can send a new price.")
+                            .font(Fonts.caption).foregroundStyle(Palette.muted)
+                        Button("No, thank you") { refusing = true }.buttonStyle(.secondary)
                     }
                     let older = quotation!.versions.dropLast()
                     if !older.isEmpty {
-                        DisclosureGroup("Earlier versions (\(older.count))") {
+                        DisclosureGroup("Earlier prices (\(older.count))") {
                             VStack(spacing: 12) {
                                 ForEach(older.reversed()) { QuotationCardView(version: $0, isLatest: false) }
                             }
@@ -198,12 +197,9 @@ struct BookingDetailView: View {
                 }
             }
         }
-        .confirmationDialog(dialogTitle, isPresented: Binding(get: { pendingDecision != nil }, set: { if !$0 { pendingDecision = nil } }),
-                            titleVisibility: .visible, presenting: pendingDecision) { decision in
-            Button(dialogButton(decision), role: decision == .reject ? .destructive : nil) {
-                Task { await decide(decision) }
-            }
-            Button("Not now", role: .cancel) {}
+        .confirmationDialog("Say no to this price? Your request ends.", isPresented: $refusing, titleVisibility: .visible) {
+            Button("No, thank you", role: .destructive) { Task { _ = await decide(.reject) } }
+            Button("Keep it", role: .cancel) {}
         }
     }
 
@@ -239,7 +235,7 @@ struct BookingDetailView: View {
         VStack(alignment: .leading, spacing: 10) {
             StatusPill(text: booking.status.label, kind: booking.status.pillKind)
             Text(BookingStatus.explanation(of: booking)).font(Fonts.body).foregroundStyle(Palette.ink)
-            if let reason = booking.cancelReason, !reason.isEmpty, booking.status.isPast {
+            if let reason = booking.cancelReason, !reason.isEmpty, booking.status.isPast, !booking.timeWasTaken, !booking.wasNotPaid {
                 Text("Reason: \(BookingEndReason.text(reason))").font(Fonts.caption).foregroundStyle(Palette.muted)
             }
         }
@@ -284,9 +280,13 @@ struct BookingDetailView: View {
     /// The request ended without a job: others who do the same work, nearby first.
     private func alternativesSection(_ found: Alternatives) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Try another provider").font(Fonts.headline).foregroundStyle(Palette.ink)
+            Text(isQuote ? "Ask another provider" : "Try another provider").font(Fonts.headline).foregroundStyle(Palette.ink)
             Text(found.providers.isEmpty ? "No other provider does this work yet." : "They do the same work, closest to your address first.")
                 .font(Fonts.caption).foregroundStyle(Palette.muted)
+            if isQuote, !found.providers.isEmpty {
+                Label("Your photos and description are kept, so you don't write them again.", systemImage: "checkmark.circle")
+                    .font(Fonts.caption).foregroundStyle(Palette.muted)
+            }
             ForEach(found.providers) { provider in
                 NavigationLink(value: Route.provider(provider.providerId)) {
                     ProviderCard(provider: provider)
@@ -334,8 +334,11 @@ struct BookingDetailView: View {
             Button("Confirm the job is done") { Task { await run("confirm") } }
                 .buttonStyle(.primary)
         } else if let version = pendingQuotation {
-            Button("Accept \(Format.money(version.total, version.currency))") { pendingDecision = .accept }
-                .buttonStyle(.primary)
+            Button("Accept and pay \(Format.money(version.total, version.currency))") {
+                Task { if await decide(.accept) { paying = true } }
+            }
+            .buttonStyle(.primary)
+            PayInAppNote()
         } else if canRate {
             Button {
                 rating = true
@@ -354,10 +357,25 @@ struct BookingDetailView: View {
             DetailRow(icon: "mappin.and.ellipse", title: "Address",
                       value: [booking.addressLine, booking.addressDistrict].compactMap { $0 }.joined(separator: ", "))
             if let point = booking.mapPoint { PinPreview(point: point) }
+            if isQuote, [.requested, .quoted, .paymentPending].contains(booking.status) {
+                Text("The provider sees only the area now, and the exact address after you pay.").font(Fonts.caption).foregroundStyle(Palette.muted)
+            }
             if let problem = booking.problemDescription, !problem.isEmpty {
                 DetailRow(icon: "text.bubble", title: "Your note", value: problem)
             }
-            DetailRow(icon: "banknote", title: "Total", value: booking.total.map { Format.money($0, booking.currency) } ?? (isQuote ? String(localized: "After the quotation") : "–"))
+            if let photos = booking.photos, !photos.isEmpty {
+                HStack(spacing: 8) {
+                    ForEach(photos, id: \.self) { url in
+                        AsyncImage(url: url) { $0.resizable().scaledToFill() } placeholder: { ProgressView() }
+                            .frame(width: 84, height: 84)
+                            .background(Palette.neutralTint)
+                            .clipShape(.rect(cornerRadius: 12))
+                            .accessibilityLabel("Photo of the problem")
+                    }
+                }
+                .padding(.leading, 34)
+            }
+            DetailRow(icon: "banknote", title: "Total", value: booking.total.map { Format.money($0, booking.currency) } ?? (isQuote ? String(localized: "When you have a price") : "–"))
             DetailRow(icon: "number", title: "Booking code", value: booking.code)
         }
         .padding(16)
@@ -384,23 +402,6 @@ struct BookingDetailView: View {
         return String(localized: "You get the full \(refund) back.")
     }
 
-    private var dialogTitle: String {
-        switch pendingDecision {
-        case .accept: String(localized: "Accept this quotation? You then pay with KHQR.")
-        case .requestRevision: String(localized: "Ask the provider for a new price?")
-        case .reject: String(localized: "Decline this quotation? The booking ends.")
-        case nil: ""
-        }
-    }
-
-    private func dialogButton(_ decision: Decision) -> String {
-        switch decision {
-        case .accept: String(localized: "Accept quotation")
-        case .requestRevision: String(localized: "Ask for a new price")
-        case .reject: String(localized: "Decline quotation")
-        }
-    }
-
     private func refresh() async {
         do throws(APIError) {
             let fresh: Booking = try await APIClient.shared.get("api/v1/bookings/\(booking.id.uuidString)",
@@ -424,6 +425,9 @@ struct BookingDetailView: View {
         } else {
             alternatives = nil
         }
+        if booking.endedByProvider || booking.wasNotPaid {
+            Task { await RequestDraftStore.shared.keep(booking, categoryId: alternatives?.categoryId) }
+        }
 
         if BookingMoney.worthLoading(booking.status) {
             if let fresh: BookingMoney = try? await APIClient.shared.get("api/v1/bookings/\(booking.id.uuidString)/money") {
@@ -437,29 +441,21 @@ struct BookingDetailView: View {
         do throws(APIError) {
             quotation = try await APIClient.shared.get("api/v1/bookings/\(booking.id.uuidString)/quotation")
         } catch where error.status == 404 {
-            quotation = nil // no quotation yet
+            quotation = nil // no price yet
         } catch {
             if error.isCancelled { return } // the screen closed or refreshed: not a network problem
             self.error = error.message
         }
     }
 
-    private func decide(_ decision: Decision) async {
-        guard let version = quotation?.versions.last else { return }
+    /// True when the backend took the answer.
+    private func decide(_ decision: Decision) async -> Bool {
+        guard let version = quotation?.versions.last else { return false }
         struct Body: Encodable { let decision: String }
-        await perform {
+        return await perform {
             try await APIClient.shared.post("api/v1/bookings/\(booking.id.uuidString)/quotation/\(version.id.uuidString)/decision",
                                             body: Body(decision: decision.rawValue))
         }
-    }
-
-    /// Says which time the customer saw, so a time that the provider changed a moment ago is never accepted by mistake.
-    private func answerVisit(_ start: Date, accept: Bool) async {
-        struct Body: Encodable { let start: Date; let accept: Bool }
-        await perform {
-            try await APIClient.shared.post("api/v1/bookings/\(booking.id.uuidString)/visit/answer", body: Body(start: start, accept: accept))
-        }
-        if error != nil { await refresh() } // the time may have changed: show the booking as it is now
     }
 
     private func cancel() async {
@@ -476,7 +472,8 @@ struct BookingDetailView: View {
     }
 
     /// Runs one booking action. Swift does not carry the API's typed error through these closures, so it is checked here.
-    private func perform(_ call: () async throws -> Booking) async {
+    @discardableResult
+    private func perform(_ call: () async throws -> Booking) async -> Bool {
         working = true
         defer { working = false }
         do {
@@ -484,64 +481,19 @@ struct BookingDetailView: View {
             error = nil
             successes += 1
             await refresh()
+            return true
         } catch let failure as APIError {
             error = failure.message
+            return false
         } catch {
             self.error = String(localized: "Something went wrong. Please try again.")
+            return false
         }
     }
 
     private func update(_ fresh: Booking) {
         booking = fresh.keepingLabels(of: booking)
         onChange(booking)
-    }
-}
-
-/// The provider asks for another visit time: both times, why, and the customer's answer. Until then the first one counts.
-private struct VisitTimeCard: View {
-    let booking: Booking
-    let asked: Date
-    let answer: (Bool) -> Void
-
-    private var isBooked: Bool { booking.status == .inspectionScheduled }
-
-    private var title: String {
-        let provider = booking.otherPartyName ?? String(localized: "The provider")
-        return isBooked ? String(localized: "\(provider) asks to change the visit")
-                        : String(localized: "\(provider) asks for another visit time")
-    }
-
-    private static func text(_ date: Date) -> String { "\(CambodiaTime.day(date)), \(CambodiaTime.time(date))" }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(title)
-                .font(Fonts.headline).foregroundStyle(Palette.ink)
-                .fixedSize(horizontal: false, vertical: true)
-            if let current = booking.scheduledStart {
-                time(isBooked ? "Now" : "You asked for", current, strong: false)
-            }
-            time("New time", asked, strong: true)
-            if let reason = booking.proposedVisitReason, !reason.isEmpty {
-                Text("Reason: \(reason)").font(Fonts.body).foregroundStyle(Palette.muted)
-            }
-            Button("Accept new time") { answer(true) }.buttonStyle(.primary)
-            Button(isBooked ? "Keep old time" : "Keep my time") { answer(false) }.buttonStyle(.secondary)
-            Text("Nothing changes until you accept.").font(Fonts.caption).foregroundStyle(Palette.muted)
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.warningTint, in: .rect(cornerRadius: Metrics.fieldRadius))
-    }
-
-    private func time(_ label: LocalizedStringKey, _ date: Date, strong: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(label).font(Fonts.caption).foregroundStyle(Palette.muted)
-            Text(verbatim: Self.text(date))
-                .font(strong ? Fonts.headline : Fonts.body)
-                .foregroundStyle(strong ? Palette.primaryDark : Palette.ink)
-        }
-        .accessibilityElement(children: .combine)
     }
 }
 
@@ -588,7 +540,7 @@ private struct DetailRow: View {
     }
 }
 
-/// One version of a quotation: its lines, total, validity and the provider's note.
+/// One price: its lines, total, validity and the provider's note.
 struct QuotationCardView: View {
     let version: QuotationVersion
     let isLatest: Bool
@@ -596,7 +548,7 @@ struct QuotationCardView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text(version.versionNo == 1 ? "Quotation" : "Quotation, version \(version.versionNo)")
+                Text("Price")
                     .font(Fonts.headline).foregroundStyle(Palette.ink)
                 Spacer()
                 StatusPill(text: statusText, kind: statusKind)
@@ -639,10 +591,10 @@ struct QuotationCardView: View {
 
     private var statusText: String {
         switch version.status {
-        case .pending: String(localized: "Waiting for you")
+        case .pending: String(localized: "Your turn")
         case .accepted: String(localized: "Accepted")
         case .revisionRequested: String(localized: "New price asked")
-        case .rejected: String(localized: "Declined")
+        case .rejected: String(localized: "You said no")
         case .expired: String(localized: "Expired")
         case .superseded: String(localized: "Replaced")
         case .unknown: String(localized: "Updated")

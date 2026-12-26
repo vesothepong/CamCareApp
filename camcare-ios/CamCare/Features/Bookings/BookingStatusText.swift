@@ -7,7 +7,7 @@ extension BookingStatus {
         case .requested: String(localized: "Waiting for provider")
         case .accepted: String(localized: "Accepted")
         case .inspectionScheduled: String(localized: "Visit booked")
-        case .quoted: String(localized: "Quotation ready")
+        case .quoted: String(localized: "Price ready")
         case .paymentPending: String(localized: "Waiting for payment")
         case .paid: String(localized: "Paid")
         case .inProgress: String(localized: "Job in progress")
@@ -15,7 +15,7 @@ extension BookingStatus {
         case .completed: String(localized: "Completed")
         case .declined: String(localized: "Declined")
         case .expired: String(localized: "Expired")
-        case .rejected: String(localized: "Quotation declined")
+        case .rejected: String(localized: "Price not accepted")
         case .cancelled: String(localized: "Cancelled")
         case .disputed: String(localized: "Problem reported")
         case .refunded: String(localized: "Refunded")
@@ -36,21 +36,22 @@ extension BookingStatus {
 
     /// What the status means for this booking: the general sentence, or who cancelled it.
     static func explanation(of booking: Booking) -> String {
-        switch (booking.status, booking.cancelledByProvider) {
+        if booking.timeWasTaken { return String(localized: "Another customer booked this time first. Nothing was charged.") }
+        if booking.wasNotPaid { return String(localized: "You didn't pay in time, so the time is free for others again. Nothing was charged.") }
+        return switch (booking.status, booking.cancelledByProvider) {
         case (.cancelled, true?): String(localized: "Sorry, the provider cancelled this booking.")
         case (.cancelled, false?): String(localized: "You cancelled this booking.")
-        case (.inspectionScheduled, _) where booking.scheduledStart != nil:
-            String(localized: "Visit: \(CambodiaTime.when(booking.scheduledStart ?? .now)). The provider looks at the problem, then sends you a price. Nothing to pay yet.")
         default: booking.status.explanation(isQuote: booking.bookingType == .quoteBased)
         }
     }
 
     func explanation(isQuote: Bool) -> String {
         switch self {
+        case .requested where isQuote: String(localized: "The provider looks at your request, may ask something in the chat, then sends you a price.")
         case .requested: String(localized: "The provider has 2 hours to answer. If they don't, the request expires and nothing is charged.")
-        case .accepted: isQuote ? String(localized: "The provider will tell you when they come to look, or send you a price straight away.") : String(localized: "Accepted. You can pay now to confirm the time.")
-        case .inspectionScheduled: String(localized: "The provider will visit to look at the problem, then send a quotation.")
-        case .quoted: String(localized: "Review the quotation below: accept it, ask for a new price, or decline.")
+        case .accepted: isQuote ? String(localized: "The provider will send you a price.") : String(localized: "Accepted. You can pay now to confirm the time.")
+        case .inspectionScheduled: String(localized: "The provider will send you a price.")
+        case .quoted: String(localized: "Your price is ready. Accept and pay to book the job, or say no.")
         case .paymentPending: String(localized: "Pay within 15 minutes with KHQR to confirm the booking, or the time is released.")
         case .paid: String(localized: "Paid. The provider will come at the booked time.")
         case .inProgress: String(localized: "The provider has started the job.")
@@ -58,7 +59,7 @@ extension BookingStatus {
         case .completed: String(localized: "Done. Thank you for using CamCare.")
         case .declined: String(localized: "The provider could not take this job. Try another provider.")
         case .expired: String(localized: "The provider didn't answer in time. Nothing was charged.")
-        case .rejected: String(localized: "You declined the quotation.")
+        case .rejected: String(localized: "You said no to the price. Nothing was charged.")
         case .cancelled: String(localized: "This booking was cancelled.")
         case .disputed: String(localized: "CamCare support is looking at the problem you reported.")
         case .refunded: String(localized: "The payment was refunded.")

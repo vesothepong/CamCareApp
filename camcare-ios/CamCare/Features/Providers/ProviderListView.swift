@@ -122,7 +122,7 @@ struct ProviderCard: View {
                 if let reply = Format.response(provider.avgResponseMinutes) {
                     Text(reply).font(Fonts.caption).foregroundStyle(Palette.muted)
                 }
-                Text(provider.fromPrice.map { String(localized: "From \(Format.money($0, provider.currency ?? "USD"))") } ?? String(localized: "Price after inspection"))
+                Text(provider.fromPrice.map { String(localized: "From \(Format.money($0, provider.currency ?? "USD"))") } ?? String(localized: "Price on request"))
                     .font(Fonts.app(14, .semibold, relativeTo: .subheadline))
                     .foregroundStyle(Palette.primaryDark)
             }

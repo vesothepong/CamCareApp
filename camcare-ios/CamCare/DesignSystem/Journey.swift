@@ -6,8 +6,8 @@ import SwiftUI
 
 // MARK: - Journey
 
-/// The steps a booking goes through, and which one is happening now. A quotation job has one more: the provider may
-/// come to look before they give a price.
+/// The steps a booking goes through, and which one is happening now. The second one is the provider's answer: a yes for a
+/// fixed-price job, a price for the others.
 /// Bookings that ended early (declined, cancelled…) have no journey: their screens show the status instead.
 struct BookingJourney: Equatable {
     let steps: [String]
@@ -16,21 +16,16 @@ struct BookingJourney: Equatable {
 
     init?(_ booking: Booking) {
         let quote = booking.bookingType == .quoteBased
-        let agreeing: [String] = quote
-            ? [String(localized: "Visit, if needed"), String(localized: "Quotation")]
-            : [String(localized: "Accepted")]
-        let job: [String] = [String(localized: "Paid"), String(localized: "Job day"), String(localized: "Done")]
-        steps = [String(localized: "Requested")] + agreeing + job
-        let paid = quote ? 3 : 2
+        steps = [quote ? String(localized: "Asked") : String(localized: "Requested"),
+                 quote ? String(localized: "Price") : String(localized: "Accepted"),
+                 String(localized: "Paid"), String(localized: "Job day"), String(localized: "Done")]
         switch booking.status {
-        case .requested: current = quote ? 0 : 1
-        case .inspectionScheduled: current = 1
+        case .requested, .inspectionScheduled, .quoted: current = 1
         case .accepted: current = quote ? 1 : 2
-        case .quoted: current = quote ? 2 : 1
-        case .paymentPending: current = paid
-        case .paid, .inProgress: current = paid + 1
-        case .awaitingConfirmation: current = paid + 2
-        case .completed: current = paid + 3
+        case .paymentPending: current = 2
+        case .paid, .inProgress: current = 3
+        case .awaitingConfirmation: current = 4
+        case .completed: current = 5
         default: return nil
         }
     }
@@ -46,7 +41,7 @@ struct BookingJourney: Equatable {
 }
 
 extension BookingStatus {
-    /// The booking waits for the customer: a quotation to answer, a payment, or a finished job to confirm.
+    /// The booking waits for the customer: a price to answer, a payment, or a finished job to confirm.
     var needsCustomer: Bool {
         self == .quoted || self == .paymentPending || self == .awaitingConfirmation
     }

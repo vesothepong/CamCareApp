@@ -33,6 +33,7 @@ struct TelegramLink: Codable, Sendable {
 
 /// Other providers of the same service, after a request ended without a job.
 struct Alternatives: Codable, Sendable {
+    var categoryId: UUID? = nil
     let district: String
     let providers: [ProviderSummary]
 }

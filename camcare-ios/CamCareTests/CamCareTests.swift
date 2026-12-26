@@ -123,6 +123,10 @@ struct BookingTests {
         #expect(visit.sameRequest != nil)
         visit.keepMine([booking(quote, .paid, nil)])
         #expect(visit.sameRequest == nil)
+        visit.problem = "  "
+        #expect(!visit.hasProblem)
+        visit.problem = "The AC drips"
+        #expect(visit.hasProblem)
     }
 
     @Test func unknownStatusesDoNotBreakTheApp() throws {
@@ -130,24 +134,40 @@ struct BookingTests {
         #expect(status == .unknown)
     }
 
-    @Test func anAskedVisitTimeWaitsForTheCustomer() throws {
-        func booking(_ status: String) throws -> Booking {
+    @Test @MainActor func aRequestThatEndedCanBeSentAgainWithoutWritingItAgain() async throws {
+        func booking(_ status: String, _ reason: String) throws -> Booking {
             let json = """
             {"id":"0193b7a2-0000-7000-8000-000000000010","code":"CC-1064","status":"\(status)","bookingType":"quote_based",
-            "serviceId":"0193b7a2-0000-7000-8000-000000000011","providerId":"0193b7a2-0000-7000-8000-000000000013",
-            "addressDistrict":"Toul Kork","currency":"USD","createdAt":"2026-12-16T01:00:00Z","statusChangedAt":"2026-12-16T01:05:00Z",
-            "scheduledStart":"2030-01-15T02:00:00Z","proposedVisitStart":"2030-01-15T08:00:00Z","proposedVisitReason":"Running late"}
+            "serviceId":"0193b7a2-0000-7000-8000-000000000011","providerId":"0193b7a2-0000-7000-8000-000000000013","problemDescription":"The AC drips",
+            "addressDistrict":"Toul Kork","currency":"USD","cancelReason":"\(reason)","createdAt":"2026-12-16T01:00:00Z","statusChangedAt":"2026-12-16T01:05:00Z"}
             """
             return try JSONCoding.decoder.decode(Booking.self, from: Data(json.utf8))
         }
-        let visit = try booking("inspection_scheduled")
-        #expect(visit.visitToAnswer() == JSONCoding.parseDate("2030-01-15T08:00:00Z") && visit.needsCustomer)
-        let later = try #require(JSONCoding.parseDate("2030-01-15T09:00:00Z"))
-        #expect(visit.visitToAnswer(at: later) == nil) // it has passed
-        #expect(try booking("cancelled").visitToAnswer() == nil)
+        let taken = try booking("declined", "The provider took another booking for this time.")
+        #expect(taken.timeWasTaken && taken.endedByProvider)
+        let unpaid = try booking("expired", "The payment was not completed in time.")
+        #expect(unpaid.wasNotPaid && !unpaid.endedByProvider)
+        #expect(try !booking("declined", "No tools").timeWasTaken)
+
+        func service(_ category: UUID) -> ServiceInfo {
+            ServiceInfo(id: UUID(), providerId: UUID(), categoryId: category, title: "AC repair", description: nil,
+                        bookingType: .quoteBased, basePrice: nil, currency: "USD", durationMinutes: 120)
+        }
+        let category = UUID()
+        let store = RequestDraftStore()
+        await store.keep(taken, categoryId: category)
+        let sameWork = service(category)
+        let draft = try #require(store.draft(for: sameWork))
+        #expect(store.draft(for: service(UUID())) == nil)
+        let model = BookingFormModel(service: sameWork)
+        model.fill(from: draft)
+        #expect(model.problem == "The AC drips" && model.usedDraft)
+        model.problem = "Something else"
+        model.fill(from: draft)
+        #expect(model.problem == "Something else")
     }
 
-    @Test func aQuotationJobShowsTheVisitStep() throws {
+    @Test func aPriceComesBeforeThePaymentAndTheJob() throws {
         func journey(_ type: String, _ status: String) throws -> BookingJourney? {
             let json = """
             {"id":"0193b7a2-0000-7000-8000-000000000010","code":"CC-1064","status":"\(status)","bookingType":"\(type)",
@@ -156,10 +176,11 @@ struct BookingTests {
             """
             return BookingJourney(try JSONCoding.decoder.decode(Booking.self, from: Data(json.utf8)))
         }
-        #expect(try journey("quote_based", "requested")?.current == 0)
-        #expect(try journey("quote_based", "inspection_scheduled")?.current == 1)
-        #expect(try journey("quote_based", "quoted")?.current == 2)
-        #expect(try journey("quote_based", "payment_pending")?.current == 3)
+        #expect(try journey("quote_based", "requested")?.current == 1)
+        #expect(try journey("quote_based", "requested")?.steps[1] == "Price")
+        #expect(try journey("quote_based", "quoted")?.current == 1)
+        #expect(try journey("quote_based", "payment_pending")?.current == 2)
+        #expect(try journey("quote_based", "paid")?.current == 3)
         #expect(try journey("quote_based", "completed")?.isFinished == true)
         #expect(try journey("fixed_price", "requested")?.current == 1)
         #expect(try journey("fixed_price", "payment_pending")?.current == 2)
@@ -244,15 +265,53 @@ struct ChatTests {
         #expect(ChatCenter.preview(of: message) == "Photo")
     }
 
-    @Test func quotationCardDecodes() throws {
-        let json = """
-        {"id":"0193b7a2-0000-7000-8000-000000000032","conversationId":"0193b7a2-0000-7000-8000-000000000031",
-        "senderId":"0193b7a2-0000-7000-8000-000000000013","kind":"quotation","body":"Includes gas refill",
-        "photoUrl":null,"quotation":{"versionId":"0193b7a2-0000-7000-8000-000000000033","versionNo":2,"total":45.50,
-        "currency":"USD","status":"pending","validUntil":"2026-12-18T00:00:00Z"},"sentAt":"2026-12-16T05:00:00Z","readAt":null}
-        """
-        let message = try JSONCoding.decoder.decode(ChatMessage.self, from: Data(json.utf8))
-        #expect(message.quotation?.versionNo == 2 && message.quotation?.status == .pending)
+    @Test func aPriceCardSaysWhatTheCustomerCanDo() throws {
+        func card(_ status: String, _ booking: String) throws -> QuotationCardInfo {
+            let json = """
+            {"id":"0193b7a2-0000-7000-8000-000000000032","conversationId":"0193b7a2-0000-7000-8000-000000000031",
+            "senderId":"0193b7a2-0000-7000-8000-000000000013","kind":"quotation","body":"Price: $15.00",
+            "photoUrl":null,"quotation":{"versionId":"0193b7a2-0000-7000-8000-000000000033","bookingId":"0193b7a2-0000-7000-8000-000000000010",
+            "versionNo":2,"total":15,"currency":"USD","status":"\(status)","validUntil":"2030-01-15T02:00:00Z","jobStart":"2030-01-15T02:00:00Z",
+            "jobEnd":"2030-01-15T04:00:00Z","note":null,"bookingStatus":"\(booking)",
+            "lines":[{"kind":"labor","description":"Fix the leak","quantity":1,"unitPrice":15,"amount":15}]},"sentAt":"2026-12-16T05:00:00Z","readAt":null}
+            """
+            return try #require(try JSONCoding.decoder.decode(ChatMessage.self, from: Data(json.utf8)).quotation)
+        }
+        #expect(try card("pending", "quoted").step() == .answer)
+        #expect(try card("accepted", "payment_pending").step() == .pay)
+        #expect(try card("accepted", "paid").step() == .paid)
+        #expect(try card("accepted", "expired").step() == .tooLate)
+        #expect(try card("superseded", "quoted").step() == .replaced)
+        #expect(try card("rejected", "rejected").step() == .declined)
+        #expect(try card("pending", "cancelled").step() == .ended)
+        let later = try #require(JSONCoding.parseDate("2030-01-15T02:00:01Z"))
+        #expect(try card("pending", "quoted").step(at: later) == .tooLate)
+        #expect(try card("pending", "quoted").lines?.first?.description == "Fix the leak")
+    }
+
+    @Test func aRequestsPhotosGoOnItsCard() throws {
+        func message(_ id: Int, _ rest: String) throws -> ChatMessage {
+            let json = """
+            {"id":"0193b7a2-0000-7000-8000-0000000000\(id)","conversationId":"0193b7a2-0000-7000-8000-000000000031",
+            "senderId":"0193b7a2-0000-7000-8000-000000000012","quotation":null,"sentAt":"2026-12-16T05:00:\(id)Z","readAt":null,\(rest)}
+            """
+            return try JSONCoding.decoder.decode(ChatMessage.self, from: Data(json.utf8))
+        }
+        let booking = "0193b7a2-0000-7000-8000-000000000010"
+        let photo = try message(41, "\"kind\":\"photo\",\"body\":null,\"photoUrl\":\"https://files.test/a.jpg\",\"bookingId\":\"\(booking)\"")
+        let card = try message(40, """
+        "kind":"system","body":"Asked for a price: Leak","photoUrl":null,"bookingId":"\(booking)","request":{"bookingId":"\(booking)","bookingCode":"CC-1070",
+        "status":"requested","serviceTitle":"AC repair","serviceTitleKm":null,"problem":"Leak","district":"Sen Sok","distanceKm":4,"start":null,"end":null,"respondBy":null}
+        """)
+        let lines = ChatLines([card, photo])
+        #expect(lines.shown.map(\.id) == [card.id] && lines.photos.values.first?.count == 1)
+        #expect(ChatLines([photo]).shown.count == 1) // its card is on an earlier page
+    }
+
+    @Test func notesReadInTheAppsLanguageAndPeoplesWordsStay() {
+        #expect(ChatNote.text("Accepted the price: $15.00.") == "Accepted the price: $15.00.")
+        #expect(ChatNote.text("Can't do this job: No tools") == "Can't do this job: No tools")
+        #expect(ChatNote.text("Paid me in cash") == "Paid me in cash")
     }
 
     @Test func aWaitingRefundKnowsWhetherItHasAnAccount() throws {

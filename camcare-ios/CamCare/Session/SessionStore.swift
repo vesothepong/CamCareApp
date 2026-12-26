@@ -237,6 +237,7 @@ final class SessionStore {
     /// Ends this session on the server too, so the saved refresh token can never be used again.
     func signOut() async {
         JobPlaceStore.shared.clear()
+        RequestDraftStore.shared.clear()
         if let refresh = tokens?.refreshToken {
             struct Body: Encodable { let refreshToken: String }
             do throws(APIError) {
@@ -256,6 +257,7 @@ final class SessionStore {
         let _: Empty = try await api.post("api/v1/me/delete", body: Body(password: password, confirm: true))
         endLocally(reason: .deleted)
         JobPlaceStore.shared.clear()
+        RequestDraftStore.shared.clear()
     }
 
     /// The welcome screen showed why the person was signed out.

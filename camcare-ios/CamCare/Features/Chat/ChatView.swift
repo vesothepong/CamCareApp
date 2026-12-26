@@ -1,11 +1,13 @@
 import PhotosUI
 import SwiftUI
 
-/// One chat: messages with day headers, photos, quotation cards and "Seen", plus a composer for text and photos.
+/// One chat: messages with day headers, photos, request and price cards, and "Seen", plus a composer for text and photos.
 struct ChatView: View {
     @State private var model: ChatModel
     @State private var pickedPhoto: PhotosPickerItem?
     @State private var viewing: URL?
+    @State private var paying: QuotationCardInfo?
+    @State private var refusing: QuotationCardInfo?
     @State private var listenerId: UUID?
     @FocusState private var composing: Bool
     @Environment(ChatCenter.self) private var center
@@ -71,12 +73,37 @@ struct ChatView: View {
         .fullScreenCover(item: $viewing) { url in
             PhotoViewer(url: url)
         }
+        .sheet(item: $paying, onDismiss: { Task { await model.reloadLatest() } }) { price in
+            if let bookingId = price.bookingId {
+                NavigationStack {
+                    KhqrPaymentView(bookingId: bookingId, serviceTitle: nil) {
+                        Task { await model.reloadLatest() }
+                    }
+                }
+            }
+        }
+        .confirmationDialog("Say no to this price? Your request ends.", isPresented: Binding(get: { refusing != nil }, set: { if !$0 { refusing = nil } }),
+                            titleVisibility: .visible, presenting: refusing) { price in
+            Button("No, thank you", role: .destructive) { Task { _ = await model.answer(price, accept: false) } }
+            Button("Keep talking", role: .cancel) {}
+        } message: { _ in
+            Text("If the price is too high, you can write to the provider first. They can send a new price.")
+        }
+    }
+
+    private func acceptAndPay(_ price: QuotationCardInfo) async {
+        if price.step() == .pay {
+            paying = price
+        } else if await model.answer(price, accept: true) {
+            paying = price
+        }
     }
 
     // MARK: Messages
 
     private var messageList: some View {
-        ScrollViewReader { proxy in
+        let lines = ChatLines(model.messages)
+        return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 6) {
                     if model.hasOlder {
@@ -87,8 +114,8 @@ struct ChatView: View {
                     if model.messages.isEmpty && model.outgoing.isEmpty {
                         emptyState
                     }
-                    ForEach(Array(model.messages.enumerated()), id: \.element.id) { index, message in
-                        let previous = index > 0 ? model.messages[index - 1] : nil
+                    ForEach(Array(lines.shown.enumerated()), id: \.element.id) { index, message in
+                        let previous = index > 0 ? lines.shown[index - 1] : nil
                         if previous.map({ !CambodiaTime.calendar.isDate($0.sentAt, inSameDayAs: message.sentAt) }) ?? true {
                             DayHeader(date: message.sentAt)
                         }
@@ -96,6 +123,11 @@ struct ChatView: View {
                                    isMine: message.senderId == center.myId,
                                    showSeen: message.id == lastSeenMineId,
                                    otherName: model.opener.title,
+                                   photos: message.bookingId.flatMap { lines.photos[$0] } ?? [],
+                                   answering: model.answering != nil && model.answering == message.quotation?.versionId,
+                                   priceError: message.quotation?.step() == .answer ? model.priceError : nil,
+                                   onAccept: { price in Task { await acceptAndPay(price) } },
+                                   onRefuse: { refusing = $0 },
                                    onOpenPhoto: { viewing = $0 },
                                    onPhotoFailed: { Task { await model.refreshPhotoLinks() } })
                     }
@@ -228,13 +260,24 @@ private struct MessageRow: View {
     let isMine: Bool
     let showSeen: Bool
     let otherName: String
+    /// For a request's card: the photos sent with it.
+    let photos: [URL]
+    let answering: Bool
+    let priceError: String?
+    let onAccept: (QuotationCardInfo) -> Void
+    let onRefuse: (QuotationCardInfo) -> Void
     let onOpenPhoto: (URL) -> Void
     let onPhotoFailed: () -> Void
 
     var body: some View {
         switch message.kind {
+        case .system where message.request != nil:
+            if let request = message.request {
+                RequestBubble(request: request, photos: photos, onOpenPhoto: onOpenPhoto, onPhotoFailed: onPhotoFailed)
+                    .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
+            }
         case .system:
-            Text(message.body ?? "")
+            Text(ChatNote.text(message.body ?? ""))
                 .font(Fonts.caption)
                 .foregroundStyle(Palette.muted)
                 .multilineTextAlignment(.center)
@@ -243,7 +286,7 @@ private struct MessageRow: View {
                 .frame(maxWidth: .infinity)
         case .quotation:
             if let quote = message.quotation {
-                QuotationBubble(quote: quote)
+                PriceBubble(price: quote, busy: answering, error: priceError, onAccept: { onAccept(quote) }, onRefuse: { onRefuse(quote) })
                     .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
             }
         default:
@@ -319,49 +362,153 @@ private struct MessageRow: View {
     }
 }
 
-private struct QuotationBubble: View {
-    let quote: QuotationCardInfo
+/// What the customer asked, with their photos and where the request stands.
+private struct RequestBubble: View {
+    let request: RequestCardInfo
+    let photos: [URL]
+    let onOpenPhoto: (URL) -> Void
+    let onPhotoFailed: () -> Void
+
+    private var service: String? {
+        Format.apiLanguage == "km" ? request.serviceTitleKm ?? request.serviceTitle : request.serviceTitle
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Label(quote.versionNo == 1 ? "Quotation" : "Quotation, version \(quote.versionNo)", systemImage: "doc.text")
-                    .font(Fonts.label).foregroundStyle(Palette.primaryDark)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("You asked for a price").font(Fonts.headline).foregroundStyle(Palette.ink)
+                Spacer(minLength: 8)
+                StatusPill(text: request.status.label, kind: request.status.pillKind)
+            }
+            if let service { Text(service).font(Fonts.caption).foregroundStyle(Palette.muted) }
+            if !photos.isEmpty {
+                HStack(spacing: 6) {
+                    ForEach(photos, id: \.self) { url in
+                        Button { onOpenPhoto(url) } label: {
+                            AsyncImage(url: url) { phase in
+                                switch phase {
+                                case .success(let image): image.resizable().scaledToFill()
+                                case .failure: Image(systemName: "photo.badge.exclamationmark").foregroundStyle(Palette.muted).onAppear(perform: onPhotoFailed)
+                                default: ProgressView()
+                                }
+                            }
+                            .frame(maxWidth: .infinity)
+                            .frame(height: photos.count == 1 ? 160 : 90)
+                            .background(Palette.neutralTint)
+                            .clipShape(.rect(cornerRadius: 12))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Photo of the problem")
+                        .accessibilityHint("Opens the photo full screen")
+                    }
+                }
+            }
+            if let problem = request.problem { Text(problem).font(Fonts.body).foregroundStyle(Palette.ink) }
+            Label(request.start.map { CambodiaTime.when($0) } ?? String(localized: "Any time that suits them"), systemImage: "calendar")
+                .font(Fonts.caption).foregroundStyle(Palette.muted)
+            NavigationLink {
+                BookingLoaderView(bookingId: request.bookingId)
+            } label: {
+                Text("Open booking").font(Fonts.label).foregroundStyle(Palette.primaryDark).frame(minHeight: 44)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(14)
+        .frame(maxWidth: 310, alignment: .leading)
+        .card()
+    }
+}
+
+/// The provider's price. Everything the customer needs is on it: the lines, the time, and the two answers.
+private struct PriceBubble: View {
+    let price: QuotationCardInfo
+    let busy: Bool
+    let error: String?
+    let onAccept: () -> Void
+    let onRefuse: () -> Void
+
+    var body: some View {
+        let step = price.step()
+        let open = step == .answer || step == .pay
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Price").font(Fonts.headline).foregroundStyle(Palette.ink)
+                Spacer(minLength: 8)
+                StatusPill(text: Self.label(step), kind: open ? .active : (step == .paid ? .done : .ended))
+            }
+            if step != .replaced, let lines = price.lines {
+                ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(line.description)
+                        Spacer(minLength: 12)
+                        Text(Format.money(line.amount, price.currency))
+                    }
+                    .font(Fonts.body).foregroundStyle(Palette.ink)
+                }
+                Divider()
+            }
+            HStack(alignment: .firstTextBaseline) {
+                Text("Total").font(Fonts.headline)
                 Spacer(minLength: 12)
-                StatusPill(text: statusText, kind: quote.status == .pending ? .active : (quote.status == .accepted ? .done : .ended))
+                Text(Format.money(price.total, price.currency)).font(Fonts.app(20, .semibold, relativeTo: .title3))
             }
-            Text(Format.money(quote.total, quote.currency)).font(Fonts.title).foregroundStyle(Palette.ink)
-            if quote.status == .pending {
-                Text("See every line, then accept, ask for a new price, or decline.").font(Fonts.caption).foregroundStyle(Palette.muted)
+            .foregroundStyle(step == .replaced ? Palette.muted : Palette.ink)
+            if step != .replaced, let start = price.jobStart {
+                Label("Job time: \(CambodiaTime.when(start))", systemImage: "calendar").font(Fonts.caption).foregroundStyle(Palette.muted)
             }
-            if let bookingId = quote.bookingId {
+            if let note = price.note, !note.isEmpty {
+                Text(verbatim: "“\(note)”").font(Fonts.body).foregroundStyle(Palette.muted)
+            }
+            if open {
+                PayInAppNote()
+                if let error { Text(error).font(Fonts.caption).foregroundStyle(Palette.danger) }
+                Button(action: onAccept) {
+                    if busy {
+                        ProgressView().tint(Palette.onPrimary)
+                    } else {
+                        Text(step == .pay ? "Pay \(Format.money(price.total, price.currency))" : "Accept and pay \(Format.money(price.total, price.currency))")
+                    }
+                }
+                .buttonStyle(.primary)
+                .disabled(busy)
+                if step == .answer {
+                    Button("No, thank you", action: onRefuse).buttonStyle(.secondary).disabled(busy)
+                }
+            } else if step == .paid, let bookingId = price.bookingId {
                 NavigationLink {
                     BookingLoaderView(bookingId: bookingId)
                 } label: {
-                    Text("View quotation")
-                        .font(Fonts.label)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .foregroundStyle(quote.status == .pending ? Palette.onPrimary : Palette.primaryDark)
-                        .background(quote.status == .pending ? Palette.primary : Palette.primaryTint, in: .rect(cornerRadius: 12))
+                    Text("Open booking").font(Fonts.label).foregroundStyle(Palette.primaryDark).frame(minHeight: 44)
                 }
                 .buttonStyle(.plain)
             }
         }
         .padding(14)
-        .frame(maxWidth: 280, alignment: .leading)
+        .frame(maxWidth: 310, alignment: .leading)
         .card()
+        .opacity(step == .replaced ? 0.75 : 1)
     }
 
-    private var statusText: String {
-        switch quote.status {
-        case .pending: String(localized: "Waiting for you")
-        case .accepted: String(localized: "Accepted")
-        case .revisionRequested: String(localized: "New price asked")
-        case .rejected: String(localized: "Declined")
-        case .expired: String(localized: "Expired")
-        case .superseded: String(localized: "Replaced")
-        case .unknown: String(localized: "Updated")
+    static func label(_ step: QuotationCardInfo.Step) -> String {
+        switch step {
+        case .answer: String(localized: "Your turn")
+        case .pay: String(localized: "Waiting for payment")
+        case .paid: String(localized: "Paid")
+        case .replaced: String(localized: "Replaced")
+        case .declined: String(localized: "You said no")
+        case .tooLate: String(localized: "Expired")
+        case .ended: String(localized: "Ended")
         }
+    }
+}
+
+/// Wherever a price is paid: money given outside the app can't be protected.
+struct PayInAppNote: View {
+    var body: some View {
+        Label("Pay only in CamCare. We can't refund money paid outside the app.", systemImage: "lock.shield")
+            .font(Fonts.caption)
+            .foregroundStyle(Palette.muted)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 
