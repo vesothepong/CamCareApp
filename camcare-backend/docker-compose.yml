@@ -28,6 +28,8 @@ services:
       - ./db/migrations/017_payout_khqr.sql:/docker-entrypoint-initdb.d/017-payout-khqr.sql:ro
       - ./db/migrations/018_cancelled_by.sql:/docker-entrypoint-initdb.d/018-cancelled-by.sql:ro
       - ./db/migrations/019_visit_time.sql:/docker-entrypoint-initdb.d/019-visit-time.sql:ro
+      - ./db/migrations/020_price_first.sql:/docker-entrypoint-initdb.d/020-price-first.sql:ro
+      - ./db/migrations/021_instant_booking.sql:/docker-entrypoint-initdb.d/021-instant-booking.sql:ro
       - dbdata:/var/lib/postgresql/data
     ports:
       # Only this computer can reach the database (not other devices on the same Wi-Fi).
