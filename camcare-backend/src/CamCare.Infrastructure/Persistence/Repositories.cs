@@ -30,6 +30,9 @@ internal sealed class ProviderDirectory(AppDbContext db) : IProviderDirectory
             .Where(p => p.Id == providerId)
             .Select(p => (ProviderStatus?)p.Status)
             .FirstOrDefaultAsync(cancellationToken);
+
+    public Task<bool> BooksInstantlyAsync(Guid providerId, CancellationToken cancellationToken) =>
+        db.ProviderApplications.AsNoTracking().AnyAsync(p => p.Id == providerId && p.InstantBooking, cancellationToken);
 }
 
 internal sealed class CatalogRepository(AppDbContext db) : ICatalogRepository
@@ -158,6 +161,9 @@ internal sealed class BookingRepository(AppDbContext db) : IBookingRepository
     public Task<Booking?> FindAsync(Guid id, CancellationToken cancellationToken) =>
         db.Bookings.FirstOrDefaultAsync(b => b.Id == id, cancellationToken);
 
+    public async Task<IReadOnlyList<Booking>> FindManyAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
+        await db.Bookings.AsNoTracking().Where(b => ids.Contains(b.Id)).ToListAsync(cancellationToken);
+
     public async Task<(IReadOnlyList<Booking> Items, int Total)> ListAsync(BookingListQuery query, CancellationToken cancellationToken)
     {
         var mine = db.Bookings.AsNoTracking()
@@ -219,10 +225,13 @@ internal sealed class BookingRepository(AppDbContext db) : IBookingRepository
 
     public async Task<IReadOnlyList<Booking>> ListRequestsForTakenTimesAsync(int limit, CancellationToken cancellationToken) =>
         await db.Bookings
-            .Where(b => b.Status == BookingStatus.Requested && b.BookingType == BookingType.FixedPrice
+            .Where(b => (b.Status == BookingStatus.Requested || b.Status == BookingStatus.Quoted)
                 && db.Bookings.Any(p => p.ProviderId == b.ProviderId
                     && (p.Status == BookingStatus.Paid || p.Status == BookingStatus.InProgress || p.Status == BookingStatus.AwaitingConfirmation)
-                    && p.ScheduledStart < b.ScheduledEnd && p.ScheduledEnd > b.ScheduledStart))
+                    // A request is for the time the customer asked for; a price is for the time the provider put in it.
+                    && ((b.Status == BookingStatus.Requested && p.ScheduledStart < b.ScheduledEnd && p.ScheduledEnd > b.ScheduledStart)
+                        || (b.Status == BookingStatus.Quoted && db.Quotations.Any(q => q.BookingId == b.Id && q.Versions.Any(v =>
+                            v.Status == QuotationStatus.Pending && p.ScheduledStart < v.ProposedEnd && p.ScheduledEnd > v.ProposedStart))))))
             .OrderBy(b => b.CreatedAt)
             .Take(limit)
             .ToListAsync(cancellationToken);
@@ -239,7 +248,7 @@ internal sealed class QuotationRepository(AppDbContext db) : IQuotationRepositor
     public async Task AddAsync(Quotation quotation, CancellationToken cancellationToken) => await db.Quotations.AddAsync(quotation, cancellationToken);
 
     public async Task<IReadOnlyList<QuotationVersion>> FindVersionsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken) =>
-        await db.Set<QuotationVersion>().AsNoTracking().Where(v => ids.Contains(v.Id)).ToListAsync(cancellationToken);
+        await db.Set<QuotationVersion>().AsNoTracking().Include(v => v.Lines).Where(v => ids.Contains(v.Id)).ToListAsync(cancellationToken);
 
     public async Task<IReadOnlyDictionary<Guid, Guid>> FindVersionBookingsAsync(IReadOnlyCollection<Guid> versionIds, CancellationToken cancellationToken) =>
         await db.Quotations.AsNoTracking()

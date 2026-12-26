@@ -61,6 +61,9 @@ public interface IBookingRepository
 
     Task<Booking?> FindAsync(Guid id, CancellationToken cancellationToken);
 
+    /// <summary>Bookings by id, to read only: for the cards in the chat.</summary>
+    Task<IReadOnlyList<Booking>> FindManyAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
+
     Task<(IReadOnlyList<Booking> Items, int Total)> ListAsync(BookingListQuery query, CancellationToken cancellationToken);
 
     /// <summary>Time a provider is already committed to: bookings that hold a slot and overlap the range.</summary>
@@ -79,7 +82,8 @@ public interface IBookingRepository
     Task<IReadOnlyList<Booking>> ListOpenOfCustomerAsync(Guid customerId, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Fixed-price requests that wait for a time their provider now has a paid job in. They can no longer be accepted.
+    /// Requests that wait for a time their provider now has a paid job in, and prices sent for such a time. Neither can
+    /// become a job any more.
     /// </summary>
     Task<IReadOnlyList<Booking>> ListRequestsForTakenTimesAsync(int limit, CancellationToken cancellationToken);
 }
@@ -90,7 +94,7 @@ public interface IQuotationRepository
 
     Task AddAsync(Quotation quotation, CancellationToken cancellationToken);
 
-    /// <summary>Quotation versions by id, for the cards in the chat.</summary>
+    /// <summary>Quotation versions by id with their lines, for the cards in the chat.</summary>
     Task<IReadOnlyList<QuotationVersion>> FindVersionsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
 
     /// <summary>Which booking each quotation version is for, so a card in the chat can open the right one.</summary>

@@ -6,6 +6,7 @@ using CamCare.Application.Features.Marketplace;
 using CamCare.Domain;
 using CamCare.Domain.Bookings;
 using CamCare.Domain.Common;
+using CamCare.Domain.Messaging;
 using CamCare.Domain.Quotations;
 
 namespace CamCare.Application.Features.Bookings;
@@ -21,7 +22,7 @@ public enum QuotationDecision { Accept, RequestRevision, Reject }
 
 /// <summary>
 /// Every step of a booking after the request (use cases UC-06 to UC-12). Each step checks who is acting:
-/// the provider accepts, inspects, quotes, starts and finishes; the customer decides on quotations and confirms.
+/// the provider accepts or sends a price, starts and finishes; the customer decides on the price and confirms.
 /// </summary>
 public sealed class BookingLifecycleHandler(
     ICurrentUser user,
@@ -79,13 +80,18 @@ public sealed class BookingLifecycleHandler(
     public Task<Result<BookingView>> AcceptAsync(Guid bookingId, CancellationToken cancellationToken) =>
         AsProviderAsync(bookingId, "booking.accepted", BookingAlert.Accepted, async (booking, now) =>
         {
+            if (booking.BookingType == BookingType.QuoteBased)
+            {
+                throw new DomainException("booking.price_first", "Send a price for this job. The customer pays in the app before you travel.");
+            }
+
             if (booking.Slot is { } slot && slot.Start <= now)
             {
                 throw new DomainException("booking.slot_past", "The requested time has passed. Decline and ask the customer to book again.");
             }
 
             // The database refuses two jobs at one time whatever happens; asking first gives an answer the provider can act on.
-            if (booking is { BookingType: BookingType.FixedPrice, Slot: { } time }
+            if (booking is { Slot: { } time }
                 && (await bookings.ListHoldingRangesAsync(booking.ProviderId, time.Start, time.End, cancellationToken)).Count > 0)
             {
                 throw new DataConflictException("booking.time_held", "You already accepted another customer for this time. If they don't pay within 15 minutes, you can accept this one.");
@@ -95,81 +101,26 @@ public sealed class BookingLifecycleHandler(
                 ?? throw new DomainException("service.not_found", "The service of this booking no longer exists.");
             var rate = await commissions.GetRateAsync(booking.ProviderId, service.CategoryId, now, cancellationToken);
             booking.Accept(now);
-            if (booking.BookingType == BookingType.FixedPrice)
+
+            // The database records every status step and allows no jump from requested to payment_pending,
+            // so "accepted" is written first. Both writes stay in one transaction.
+            await unitOfWork.CheckpointAsync(cancellationToken);
+            booking.AgreeFixedPrice(service.BasePrice, rate, now);
+        }, cancellationToken);
+
+    public async Task<Result<BookingView>> DeclineAsync(Guid bookingId, string reason, CancellationToken cancellationToken)
+    {
+        var result = await AsProviderAsync(bookingId, "booking.declined", BookingAlert.Declined, async (booking, now) =>
+        {
+            booking.Decline(reason, now);
+            if (booking.BookingType == BookingType.QuoteBased)
             {
-                // The database records every status step and allows no jump from requested to payment_pending,
-                // so "accepted" is written first. Both writes stay in one transaction.
-                await unitOfWork.CheckpointAsync(cancellationToken);
-                booking.AgreeFixedPrice(service.BasePrice, rate, now);
+                await chat.NoteAsync(booking, booking.ProviderId, $"Can't do this job: {booking.CancelReason}", null, now, cancellationToken);
             }
         }, cancellationToken);
 
-    public Task<Result<BookingView>> DeclineAsync(Guid bookingId, string reason, CancellationToken cancellationToken) =>
-        AsProviderAsync(bookingId, "booking.declined", BookingAlert.Declined, (booking, now) =>
-        {
-            booking.Decline(reason, now);
-            return Task.CompletedTask;
-        }, cancellationToken);
-
-    /// <summary>
-    /// The provider chooses a visit time. The customer's own time is booked at once; any other time, and any change of a
-    /// booked visit, is only a question: the old time counts until the customer accepts the new one.
-    /// </summary>
-    public async Task<Result<BookingView>> ScheduleInspectionAsync(Guid bookingId, DateTimeOffset start, DateTimeOffset end, string? reason, CancellationToken cancellationToken)
-    {
-        Booking? visited = null;
-        var booked = false;
-        var result = await AsProviderAsync(bookingId, "booking.visit_time_chosen", null, async (booking, now) =>
-        {
-            visited = booking;
-            var time = new TimeRange(start, end);
-            var asked = AlertTexts.Time(time.Start, khmer: false);
-            var old = AlertTexts.Time(booking.ScheduledStart, khmer: false);
-            var changing = booking.Status == BookingStatus.InspectionScheduled;
-            booked = booking.ProposeVisit(time, reason, now);
-            var note = booked ? $"Visit booked: {asked}."
-                : changing ? $"Asked to move the visit from {old} to {asked}."
-                : $"Asked to visit on {asked} instead of {old}.";
-            await chat.NoteAsync(booking, booking.ProviderId, booking.ProposedVisitReason is { } why ? $"{note} Reason: {why}" : note, null, now, cancellationToken);
-        }, cancellationToken);
-
-        if (result.IsSuccess)
-        {
-            await chat.PublishAsync(cancellationToken);
-            await alerts.BookingAsync(visited!, booked ? BookingAlert.VisitBooked : BookingAlert.VisitTimeAsked, cancellationToken);
-        }
-
-        return result;
-    }
-
-    /// <summary>The customer accepts the visit time the provider asked for, or keeps things as they are.</summary>
-    public async Task<Result<BookingView>> AnswerVisitAsync(Guid bookingId, DateTimeOffset start, bool accept, CancellationToken cancellationToken)
-    {
-        var (failure, booking, userId) = await LoadForParticipantAsync(bookingId, cancellationToken);
-        if (failure is not null)
-        {
-            return Guard.Fail<BookingView>(failure);
-        }
-
-        if (booking!.CustomerId != userId)
-        {
-            return Result.Fail<BookingView>(ErrorKind.Forbidden, "booking.customer_only", "Only the customer can answer this.");
-        }
-
-        var now = clock.UtcNow;
-        booking.AnswerVisit(start.ToUniversalTime(), accept, now);
-        var time = AlertTexts.Time(booking.ScheduledStart, khmer: false);
-        await chat.NoteAsync(booking, userId, accept ? $"Accepted the visit time: {time}." : $"Can't do the new time. It stays {time}.", null, now, cancellationToken);
-        await audit.RecordAsync(userId, accept ? "booking.visit_time_accepted" : "booking.visit_time_kept", "booking", booking.Id, cancellationToken);
-        await unitOfWork.SaveChangesAsync(cancellationToken);
         await chat.PublishAsync(cancellationToken);
-        await alerts.BookingAsync(booking, accept ? BookingAlert.VisitTimeAccepted : BookingAlert.VisitTimeKept, cancellationToken);
-        if (accept)
-        {
-            await alerts.BookingAsync(booking, BookingAlert.VisitBooked, cancellationToken);
-        }
-
-        return Result.Ok(BookingView.For(booking, userId));
+        return result;
     }
 
     /// <summary>
@@ -206,9 +157,30 @@ public sealed class BookingLifecycleHandler(
         decimal sentTotal = 0m;
         var outcome = await AsProviderAsync(bookingId, "quotation.sent", null, async (booking, now) =>
         {
-            if (booking.Status is not (BookingStatus.Accepted or BookingStatus.InspectionScheduled or BookingStatus.Quoted))
+            if (booking.BookingType != BookingType.QuoteBased)
             {
-                throw new DomainException("quotation.wrong_status", "A quotation can be sent after accepting the request and before payment.");
+                throw new DomainException("booking.not_quote_based", "This job has a fixed price.");
+            }
+
+            // Accepted and InspectionScheduled are left from the time a provider accepted first and could visit before quoting.
+            if (booking.Status is not (BookingStatus.Requested or BookingStatus.Accepted or BookingStatus.InspectionScheduled or BookingStatus.Quoted))
+            {
+                throw new DomainException("quotation.wrong_status", "You can send a price only while the customer is waiting for one, and before they accept it.");
+            }
+
+            // A price is a promise for a time, so it can't be for a time that belongs to another customer.
+            var jobTime = new TimeRange(command.ProposedStart, command.ProposedEnd);
+            if ((await bookings.ListHoldingRangesAsync(booking.ProviderId, jobTime.Start, jobTime.End, cancellationToken)).Count > 0)
+            {
+                throw new DataConflictException("quotation.time_taken", "You already have a job at that time. Choose another time.");
+            }
+
+            if (booking.Status == BookingStatus.Requested)
+            {
+                // Sending a price is saying yes to the job. The database records every step, so "accepted" is written
+                // first; both writes stay in one transaction.
+                booking.Accept(now);
+                await unitOfWork.CheckpointAsync(cancellationToken);
             }
 
             var quotation = await quotations.FindByBookingAsync(bookingId, cancellationToken);
@@ -219,7 +191,9 @@ public sealed class BookingLifecycleHandler(
             }
 
             var lines = command.Lines.Select(l => new QuotationLine(l.Kind, l.Description, l.Quantity, new Money(l.UnitPrice, booking.Currency))).ToList();
-            var version = quotation.AddVersion(lines, command.ValidUntil, command.Note, now, new TimeRange(command.ProposedStart, command.ProposedEnd));
+            // A price for a job at 9:00 means nothing after 9:00.
+            var validUntil = command.ProposedStart < command.ValidUntil ? command.ProposedStart : command.ValidUntil;
+            var version = quotation.AddVersion(lines, validUntil, command.Note, now, jobTime);
             booking.MarkQuoted(now);
 
             // The card goes into the booking chat in the same save, so the quotation and its card exist together.
@@ -287,6 +261,12 @@ public sealed class BookingLifecycleHandler(
         switch (decision)
         {
             case QuotationDecision.Accept:
+                if (decided is { Status: QuotationStatus.Pending, ProposedSlot: { } job } && (await bookings.ListHoldingRangesAsync(booking.ProviderId, job.Start, job.End, cancellationToken)).Count > 0)
+                {
+                    // Paid jobs close the prices for their time, so here another customer has accepted and is paying.
+                    throw new DataConflictException("booking.time_held", "Another customer is paying for this time right now. Try again in 15 minutes, or ask the provider for another time.");
+                }
+
                 var version = quotation.Accept(versionId, now);
                 var service = await catalog.FindServiceAsync(booking.ServiceId, cancellationToken)
                     ?? throw new DomainException("service.not_found", "The service of this booking no longer exists.");
@@ -296,20 +276,20 @@ public sealed class BookingLifecycleHandler(
                 booking.AgreePrice(version.Total, rate, version.Id, version.ProposedSlot, now, commissionBase);
                 action = "quotation.accepted";
                 alert = BookingAlert.QuotationAccepted;
-                note = $"Accepted the quotation (version {version.VersionNo}).";
+                note = $"Accepted the price: {Conversation.Money(version.TotalAmount, version.Currency)}.";
                 break;
             case QuotationDecision.RequestRevision:
                 quotation.RequestRevision(versionId);
                 action = "quotation.revision_requested";
                 alert = BookingAlert.RevisionRequested;
-                note = $"Asked for a new price (version {decided?.VersionNo}).";
+                note = "Asked for a new price.";
                 break;
             default:
                 quotation.Reject(versionId);
                 booking.RejectQuotation(now);
                 action = "quotation.rejected";
                 alert = BookingAlert.QuotationDeclined;
-                note = $"Declined the quotation (version {decided?.VersionNo}).";
+                note = decided is null ? "Said no to the price." : $"Said no to the price: {Conversation.Money(decided.TotalAmount, decided.Currency)}.";
                 break;
         }
 
@@ -351,10 +331,17 @@ public sealed class BookingLifecycleHandler(
             return Guard.Fail<BookingView>(failure);
         }
 
-        booking!.Cancel(reason, booking.ProviderId == userId, clock.UtcNow);
+        // The provider of an instant booking hears of it only once it is paid, so an unpaid one ends without a word too.
+        var unheard = booking!.CustomerId == userId && booking is { BookingType: BookingType.FixedPrice, Status: BookingStatus.PaymentPending }
+            && await directory.BooksInstantlyAsync(booking.ProviderId, cancellationToken);
+        booking.Cancel(reason, booking.ProviderId == userId, clock.UtcNow);
         await audit.RecordAsync(userId, "booking.cancelled", "booking", booking.Id, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
-        await alerts.BookingAsync(booking, booking.CustomerId == userId ? BookingAlert.CancelledByCustomer : BookingAlert.CancelledByProvider, cancellationToken);
+        if (!unheard)
+        {
+            await alerts.BookingAsync(booking, booking.CustomerId == userId ? BookingAlert.CancelledByCustomer : BookingAlert.CancelledByProvider, cancellationToken);
+        }
+
         return Result.Ok(BookingView.For(booking, userId));
     }
 
@@ -409,7 +396,7 @@ public sealed class BookingLifecycleHandler(
 /// Run every minute by a background job: applies the time limits that free slots and close stale bookings, and reminds
 /// providers 30 minutes before an unanswered request expires.
 /// </summary>
-public sealed class ProcessTimeoutsHandler(IBookingRepository bookings, IUnitOfWork unitOfWork, IAlerts alerts, IClock clock)
+public sealed class ProcessTimeoutsHandler(IBookingRepository bookings, IUnitOfWork unitOfWork, IAlerts alerts, BookingChatPoster chat, IClock clock)
 {
     public const int BatchSize = 200;
 
@@ -445,7 +432,7 @@ public sealed class ProcessTimeoutsHandler(IBookingRepository bookings, IUnitOfW
         }
 
         // Normally closed the moment the other booking is paid; this catches any that were missed.
-        var closed = await TakenTimes.CloseAsync(bookings, unitOfWork, alerts, now, cancellationToken);
+        var closed = await TakenTimes.CloseAsync(bookings, unitOfWork, alerts, chat, now, cancellationToken);
         return changed.Count + closed;
     }
 }

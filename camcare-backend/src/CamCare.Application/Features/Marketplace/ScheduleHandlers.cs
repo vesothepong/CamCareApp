@@ -14,12 +14,15 @@ public sealed record ScheduleView(IReadOnlyList<HoursBlock> WorkingHours, IReadO
 {
     /// <summary>The provider's base and how far they travel; null until they set it.</summary>
     public WorkAreaView? WorkArea { get; init; }
+
+    /// <summary>Customers book fixed-price services at once, by paying; off means every request waits for an answer.</summary>
+    public bool InstantBooking { get; init; }
 }
 
 public sealed record WorkAreaView(decimal Latitude, decimal Longitude, int RadiusKm);
 
 /// <summary>A verified provider sets weekly hours, time off and where they work (UC-15).</summary>
-public sealed class ScheduleHandler(ICurrentUser user, IProviderDirectory directory, IScheduleRepository schedule, IUnitOfWork unitOfWork, IClock clock)
+public sealed class ScheduleHandler(ICurrentUser user, IProviderDirectory directory, IProviderApplicationRepository providers, IScheduleRepository schedule, IUnitOfWork unitOfWork, IClock clock)
 {
     public const int MaxDistricts = 30;
 
@@ -86,6 +89,25 @@ public sealed class ScheduleHandler(ICurrentUser user, IProviderDirectory direct
         return Result.Ok(await LoadAsync(providerId, cancellationToken));
     }
 
+    public async Task<Result<ScheduleView>> SetInstantBookingAsync(bool enabled, CancellationToken cancellationToken)
+    {
+        var (denied, providerId) = await Guard.VerifiedProviderAsync(user, directory, cancellationToken);
+        if (denied is not null)
+        {
+            return Guard.Fail<ScheduleView>(denied);
+        }
+
+        var provider = await providers.FindAsync(providerId, cancellationToken);
+        if (provider is null)
+        {
+            return Guard.NotFound<ScheduleView>("provider");
+        }
+
+        provider.SetInstantBooking(enabled, clock.UtcNow);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        return Result.Ok(await LoadAsync(providerId, cancellationToken));
+    }
+
     public async Task<Result<TimeOffView>> AddTimeOffAsync(DateTimeOffset start, DateTimeOffset end, string? reason, CancellationToken cancellationToken)
     {
         var (denied, providerId) = await Guard.VerifiedProviderAsync(user, directory, cancellationToken);
@@ -132,6 +154,7 @@ public sealed class ScheduleHandler(ICurrentUser user, IProviderDirectory direct
             areas.Select(a => a.District).OrderBy(d => d, StringComparer.Ordinal).ToList())
         {
             WorkArea = workArea is null ? null : new WorkAreaView(workArea.Latitude, workArea.Longitude, workArea.RadiusKm),
+            InstantBooking = await directory.BooksInstantlyAsync(providerId, cancellationToken),
         };
     }
 }

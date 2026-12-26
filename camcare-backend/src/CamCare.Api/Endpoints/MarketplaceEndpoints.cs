@@ -16,6 +16,8 @@ public sealed record HoursBody(List<HoursBlock> Blocks);
 
 public sealed record DistrictsBody(List<string> Districts);
 
+public sealed record InstantBookingBody(bool Enabled);
+
 public sealed record WorkAreaBody(decimal Latitude, decimal Longitude, int RadiusKm);
 
 public sealed record TimeOffBody(DateTimeOffset StartsAt, DateTimeOffset EndsAt, string? Reason);
@@ -123,6 +125,10 @@ public static class MarketplaceEndpoints
 
         schedule.MapPut("/districts", async (DistrictsBody body, ScheduleHandler handler, CancellationToken ct) =>
             (await handler.SetDistrictsAsync(body.Districts ?? [], ct)).ToOk()).WithName("SetServiceDistricts");
+
+        // On: customers book fixed-price services by paying. Off: every request waits for the provider to accept.
+        schedule.MapPut("/instant-booking", async (InstantBookingBody body, ScheduleHandler handler, CancellationToken ct) =>
+            (await handler.SetInstantBookingAsync(body.Enabled, ct)).ToOk()).WithName("SetInstantBooking");
 
         schedule.MapPut("/work-area", async (WorkAreaBody body, ScheduleHandler handler, CancellationToken ct) =>
             (await handler.SetWorkAreaAsync(body.Latitude, body.Longitude, body.RadiusKm, ct)).ToOk()).WithName("SetWorkArea");

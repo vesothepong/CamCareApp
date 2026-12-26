@@ -2,8 +2,10 @@ using CamCare.Application.Abstractions;
 using CamCare.Application.Common;
 using CamCare.Application.Features.Alerts;
 using CamCare.Application.Features.Bookings;
+using CamCare.Application.Features.Chat;
 using CamCare.Domain;
 using CamCare.Domain.Bookings;
+using CamCare.Domain.Messaging;
 using CamCare.Domain.Payments;
 
 namespace CamCare.Application.Payments;
@@ -22,7 +24,8 @@ public sealed class PaymentConfirmer(
     IUnitOfWork unitOfWork,
     IAlerts alerts,
     IClock clock,
-    IBookingRepository bookings)
+    IBookingRepository bookings,
+    BookingChatPoster chat)
 {
     public async Task<ConfirmOutcome> ConfirmAsync(Payment payment, Booking booking, CancellationToken cancellationToken)
     {
@@ -80,11 +83,17 @@ public sealed class PaymentConfirmer(
         booking.MarkPaid(hasSucceededPayment: true, now);
         await payments.AddLedgerEntriesAsync(LedgerEntry.ForBookingPayment(payment, booking.ProviderId, booking.CommissionAmount ?? 0m, now), cancellationToken);
         await audit.RecordAsync(null, "payment.succeeded", "payment", payment.Id, cancellationToken);
+        if (booking.BookingType == BookingType.QuoteBased)
+        {
+            await chat.NoteAsync(booking, booking.CustomerId, $"Paid {Conversation.Money(payment.Amount, payment.Currency)} in CamCare. The provider can now see the address.", booking.AcceptedVersionId, now, cancellationToken);
+        }
+
         await unitOfWork.SaveChangesAsync(cancellationToken);
+        await chat.PublishAsync(cancellationToken);
         await alerts.BookingAsync(booking, BookingAlert.Paid, cancellationToken);
         try
         {
-            await TakenTimes.CloseAsync(bookings, unitOfWork, alerts, now, cancellationToken);
+            await TakenTimes.CloseAsync(bookings, unitOfWork, alerts, chat, now, cancellationToken);
         }
         catch (DataConflictException)
         {

@@ -40,6 +40,9 @@ public interface IChatRepository
     /// <summary>Messages before a time (or the newest), newest first.</summary>
     Task<IReadOnlyList<Message>> ListMessagesAsync(Guid conversationId, DateTimeOffset? before, int limit, CancellationToken cancellationToken);
 
+    /// <summary>The attachments of the photos that were sent with a price request.</summary>
+    Task<IReadOnlyList<Guid>> ListBookingPhotosAsync(Guid bookingId, CancellationToken cancellationToken);
+
     /// <summary>Messages the reader has not read yet: sent by the other party, with no read time.</summary>
     Task<IReadOnlyList<Message>> ListUnreadAsync(Guid conversationId, Guid readerId, CancellationToken cancellationToken);
 

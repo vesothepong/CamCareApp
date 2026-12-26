@@ -37,4 +37,7 @@ public interface ICatalogReadStore
 public interface IProviderDirectory
 {
     Task<ProviderStatus?> GetStatusAsync(Guid providerId, CancellationToken cancellationToken);
+
+    /// <summary>Whether customers book this provider's fixed-price services at once, without waiting for an answer.</summary>
+    Task<bool> BooksInstantlyAsync(Guid providerId, CancellationToken cancellationToken);
 }

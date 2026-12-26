@@ -1,5 +1,6 @@
 using CamCare.Api.Infrastructure;
 using CamCare.Application.Features.Bookings;
+using CamCare.Application.Features.Chat;
 using CamCare.Application.Features.Reviews;
 using CamCare.Domain;
 using CamCare.Domain.Auth;
@@ -7,12 +8,6 @@ using CamCare.Domain.Auth;
 namespace CamCare.Api.Endpoints;
 
 public sealed record ReasonBody(string Reason);
-
-/// <summary><c>Reason</c> is needed to change a visit that is already booked.</summary>
-public sealed record VisitBody(DateTimeOffset Start, DateTimeOffset End, string? Reason);
-
-/// <summary><c>Start</c> is the time the customer saw, so they never accept one that was changed a moment ago.</summary>
-public sealed record VisitAnswerBody(DateTimeOffset Start, bool Accept);
 
 public sealed record QuotationBody(List<QuotationLineInput> Lines, DateTimeOffset ValidUntil, string? Note, DateTimeOffset ProposedStart, DateTimeOffset ProposedEnd);
 
@@ -51,10 +46,12 @@ public static class BookingLifecycleEndpoints
                 : result.Failure!.ToProblem();
         }).WithName("ListMyBookings");
 
-        bookings.MapGet("/{id:guid}", async (Guid id, string? lang, BookingLifecycleHandler handler, BookingLabeler labeler, CancellationToken ct) =>
+        bookings.MapGet("/{id:guid}", async (Guid id, string? lang, BookingLifecycleHandler handler, BookingLabeler labeler, BookingExtras extras, CancellationToken ct) =>
         {
             var result = await handler.GetAsync(id, ct);
-            return result.IsSuccess ? Results.Ok((await labeler.ApplyAsync([result.Value!], lang, ct))[0]) : result.Failure!.ToProblem();
+            return result.IsSuccess
+                ? Results.Ok(await extras.ApplyAsync((await labeler.ApplyAsync([result.Value!], lang, ct))[0], ct))
+                : result.Failure!.ToProblem();
         }).WithName("GetBooking");
 
         bookings.MapGet("/{id:guid}/quotation", async (Guid id, BookingLifecycleHandler handler, CancellationToken ct) =>
@@ -69,12 +66,6 @@ public static class BookingLifecycleEndpoints
 
         bookings.MapPost("/{id:guid}/decline", async (Guid id, ReasonBody body, BookingLifecycleHandler handler, CancellationToken ct) =>
             (await handler.DeclineAsync(id, body.Reason ?? string.Empty, ct)).ToOk()).RequireAuthorization(Policies.Provider).WithName("DeclineBooking");
-
-        bookings.MapPost("/{id:guid}/inspection", async (Guid id, VisitBody body, BookingLifecycleHandler handler, CancellationToken ct) =>
-            (await handler.ScheduleInspectionAsync(id, body.Start, body.End, body.Reason, ct)).ToOk()).RequireAuthorization(Policies.Provider).WithName("ScheduleInspection");
-
-        bookings.MapPost("/{id:guid}/visit/answer", async (Guid id, VisitAnswerBody body, BookingLifecycleHandler handler, CancellationToken ct) =>
-            (await handler.AnswerVisitAsync(id, body.Start, body.Accept, ct)).ToOk()).RequireAuthorization(Policies.Customer).WithName("AnswerVisitTime");
 
         bookings.MapPost("/{id:guid}/quotation", async (Guid id, QuotationBody body, BookingLifecycleHandler handler, CancellationToken ct) =>
             (await handler.SendQuotationAsync(id, new SendQuotationCommand(body.Lines ?? [], body.ValidUntil, body.Note, body.ProposedStart, body.ProposedEnd), ct)).ToOk())

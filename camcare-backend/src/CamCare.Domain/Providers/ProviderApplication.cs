@@ -99,6 +99,12 @@ public sealed class ProviderApplication : Entity
     public ProviderStatus Status { get; private set; } = ProviderStatus.Draft;
     public DateTimeOffset? VerifiedAt { get; private set; }
 
+    /// <summary>
+    /// Customers book this provider's fixed-price services at once, by paying: the provider set the price and the hours
+    /// already, so there is nothing to answer. Without it, every request waits for the provider to accept.
+    /// </summary>
+    public bool InstantBooking { get; private set; } = true;
+
     // A summary kept up to date by database triggers from reviews and response times. The application only reads it.
     public decimal RatingAvg { get; private set; }
     public int RatingCount { get; private set; }
@@ -203,6 +209,12 @@ public sealed class ProviderApplication : Entity
         {
             _categories.Add(new ProviderCategoryLink { ProviderId = Id, CategoryId = categoryId });
         }
+    }
+
+    public void SetInstantBooking(bool enabled, DateTimeOffset now)
+    {
+        InstantBooking = enabled;
+        UpdatedAt = now;
     }
 
     public void Approve(Guid adminId, string? note, DateTimeOffset now)

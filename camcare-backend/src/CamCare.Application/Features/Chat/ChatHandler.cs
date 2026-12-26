@@ -4,6 +4,7 @@ using CamCare.Application.Features.Alerts;
 using CamCare.Application.Features.Marketplace;
 using CamCare.Domain;
 using CamCare.Domain.Auth;
+using CamCare.Domain.Bookings;
 using CamCare.Domain.Messaging;
 using CamCare.Domain.Quotations;
 
@@ -16,9 +17,43 @@ public sealed record ConversationView(Guid Id, Guid? BookingId, Guid CustomerId,
 /// (ask for the messages again for a fresh one). For a quotation card or a decision note, <see cref="Quotation"/> holds
 /// the version as it is now, so an old card shows "accepted" once the customer accepted it.
 /// </summary>
-public sealed record MessageView(Guid Id, Guid ConversationId, Guid SenderId, MessageKind Kind, string? Body, string? PhotoUrl, QuotationCard? Quotation, DateTimeOffset SentAt, DateTimeOffset? ReadAt);
+public sealed record MessageView(Guid Id, Guid ConversationId, Guid SenderId, MessageKind Kind, string? Body, string? PhotoUrl, QuotationCard? Quotation, DateTimeOffset SentAt, DateTimeOffset? ReadAt)
+{
+    /// <summary>The booking of a price request's card, and of the photos sent with it.</summary>
+    public Guid? BookingId { get; init; }
 
-public sealed record QuotationCard(Guid VersionId, Guid? BookingId, int VersionNo, decimal Total, string Currency, QuotationStatus Status, DateTimeOffset ValidUntil);
+    /// <summary>Set on the card of a price request.</summary>
+    public RequestCard? Request { get; init; }
+}
+
+/// <summary>A price request as it is now. The address is never here: only the district, and how far it is.</summary>
+public sealed record RequestCard(
+    Guid BookingId,
+    string BookingCode,
+    BookingStatus Status,
+    string? ServiceTitle,
+    string? ServiceTitleKm,
+    string? Problem,
+    string District,
+    int? DistanceKm,
+    DateTimeOffset? Start,
+    DateTimeOffset? End,
+    DateTimeOffset? RespondBy);
+
+public sealed record QuotationCard(Guid VersionId, Guid? BookingId, int VersionNo, decimal Total, string Currency, QuotationStatus Status, DateTimeOffset ValidUntil)
+{
+    public IReadOnlyList<QuotationLineView> Lines { get; init; } = [];
+
+    public string? Note { get; init; }
+
+    /// <summary>When the provider will do the job for this price.</summary>
+    public DateTimeOffset? JobStart { get; init; }
+
+    public DateTimeOffset? JobEnd { get; init; }
+
+    /// <summary>Where the booking stands: an accepted price still has to be paid.</summary>
+    public BookingStatus? BookingStatus { get; init; }
+}
 
 public sealed record ReadReceipt(Guid ConversationId, Guid ReaderId, IReadOnlyList<Guid> MessageIds, DateTimeOffset ReadAt);
 
@@ -43,6 +78,7 @@ public sealed class ChatHandler(
 {
     public const int MaxPageSize = 50;
     public const int MaxMessages = 100;
+    public const int MaxRequestPhotos = 3;
 
     /// <summary>The chat with the other person of a booking, created the first time either side opens it.</summary>
     public async Task<Result<ConversationView>> OpenForBookingAsync(Guid bookingId, CancellationToken cancellationToken)
@@ -144,7 +180,40 @@ public sealed class ChatHandler(
     /// Sends a photo. It is checked (a real JPEG or PNG, at most 5 MB), cleaned of its location and other metadata,
     /// stored privately, then posted as a message. If saving the message fails, the stored file is removed again.
     /// </summary>
-    public async Task<Result<MessageView>> SendPhotoAsync(Guid conversationId, byte[] content, string? caption, CancellationToken cancellationToken)
+    public Task<Result<MessageView>> SendPhotoAsync(Guid conversationId, byte[] content, string? caption, CancellationToken cancellationToken) =>
+        PostPhotoAsync(conversationId, content, caption, null, cancellationToken);
+
+    /// <summary>A photo of the problem, sent with a price request. It appears in the chat and on the booking.</summary>
+    public async Task<Result<MessageView>> AddRequestPhotoAsync(Guid bookingId, byte[] content, CancellationToken cancellationToken)
+    {
+        if (Guard.SignedIn(user, out var userId) is { } denied)
+        {
+            return Guard.Fail<MessageView>(denied);
+        }
+
+        var booking = await bookings.FindAsync(bookingId, cancellationToken);
+        if (booking is null || booking.CustomerId != userId)
+        {
+            return Guard.NotFound<MessageView>("booking");
+        }
+
+        if (booking.BookingType != BookingType.QuoteBased || booking.Status is not (BookingStatus.Requested or BookingStatus.Quoted))
+        {
+            return Result.Fail<MessageView>(ErrorKind.Validation, "booking.photo_closed", "Photos can be added only while you wait for a price. Send it in the chat instead.");
+        }
+
+        if ((await chats.ListBookingPhotosAsync(bookingId, cancellationToken)).Count >= MaxRequestPhotos)
+        {
+            return Result.Fail<MessageView>(ErrorKind.Validation, "booking.photo_limit", $"You can add up to {MaxRequestPhotos} photos. Send more in the chat.");
+        }
+
+        var conversation = await chats.FindBetweenAsync(booking.CustomerId, booking.ProviderId, cancellationToken);
+        return conversation is null
+            ? Guard.NotFound<MessageView>("conversation")
+            : await PostPhotoAsync(conversation.Id, content, null, bookingId, cancellationToken);
+    }
+
+    private async Task<Result<MessageView>> PostPhotoAsync(Guid conversationId, byte[] content, string? caption, Guid? bookingId, CancellationToken cancellationToken)
     {
         var (failure, conversation, userId) = await LoadAsync(conversationId, cancellationToken);
         if (failure is not null)
@@ -161,7 +230,7 @@ public sealed class ChatHandler(
         var photo = PhotoCleaner.Clean(content);
         var now = clock.UtcNow;
         var attachment = Attachment.ChatPhoto(userId, conversation.Id, photo.MimeType, photo.Bytes.Length, now);
-        var message = conversation.WritePhoto(userId, attachment, caption, now);
+        var message = conversation.WritePhoto(userId, attachment, caption, now, bookingId);
 
         try
         {
@@ -185,9 +254,14 @@ public sealed class ChatHandler(
         }
 
         var view = new MessageView(message.Id, message.ConversationId, message.SenderId, message.Kind, message.Body,
-            storage.GetReadUrl(attachment.FileKey, MessageViewBuilder.PhotoLinkLifetime).ToString(), null, message.SentAt, message.ReadAt);
+            storage.GetReadUrl(attachment.FileKey, MessageViewBuilder.PhotoLinkLifetime).ToString(), null, message.SentAt, message.ReadAt) { BookingId = bookingId };
         await notifier.MessageSentAsync([conversation.CustomerId, conversation.ProviderId], view, cancellationToken);
-        await alerts.MessageAsync(conversation.OtherParty(userId), userId, conversation.Id, standing.LatestBookingId, cancellationToken);
+        if (bookingId is null)
+        {
+            // A request's photo comes with the "new request" alert already.
+            await alerts.MessageAsync(conversation.OtherParty(userId), userId, conversation.Id, standing.LatestBookingId, cancellationToken);
+        }
+
         return Result.Ok(view);
     }
 

@@ -45,17 +45,13 @@ public sealed class Booking : Entity
     /// <summary>
     /// A visit time the provider asked for and the customer has not answered. Until the customer accepts it, it changes
     /// nothing: <see cref="ScheduledStart"/> is the only time that counts.
-    /// </summary>
-    public DateTimeOffset? ProposedVisitStart { get; private set; }
-    public DateTimeOffset? ProposedVisitEnd { get; private set; }
-    public string? ProposedVisitReason { get; private set; }
-    public int RowVersion { get; private set; } = 1;
+    /// </summary>    public int RowVersion { get; private set; } = 1;
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
     public DateTimeOffset StatusChangedAt { get; private set; }
 
     /// <summary>While the request waits for the provider: when it expires (see <see cref="ResponseDeadline"/>).</summary>
-    public DateTimeOffset? RespondBy => Status == BookingStatus.Requested ? ResponseDeadline.For(StatusChangedAt, ScheduledStart) : null;
+    public DateTimeOffset? RespondBy => Status == BookingStatus.Requested ? ResponseDeadline.For(StatusChangedAt, ScheduledStart, BookingType == BookingType.QuoteBased ? ResponseDeadline.QuoteWindow : ResponseDeadline.Window) : null;
 
     public TimeRange? Slot => ScheduledStart is { } start && ScheduledEnd is { } end ? new TimeRange(start, end) : null;
 
@@ -83,6 +79,11 @@ public sealed class Booking : Entity
         if (string.IsNullOrWhiteSpace(addressLine) || string.IsNullOrWhiteSpace(addressDistrict))
         {
             throw new DomainException("booking.address", "An address and a district are required.");
+        }
+
+        if (bookingType == BookingType.QuoteBased && string.IsNullOrWhiteSpace(problemDescription))
+        {
+            throw new DomainException("booking.problem_required", "Describe the problem, so the provider can give you a price.");
         }
 
         if (bookingType == BookingType.FixedPrice && preferredSlot is null)
@@ -143,112 +144,6 @@ public sealed class Booking : Entity
         var checkedReason = RequireReason(reason);
         MoveTo(BookingStatus.Declined, now);
         CancelReason = checkedReason;
-    }
-
-    public void ScheduleInspection(TimeRange slot, DateTimeOffset now)
-    {
-        if (BookingType != BookingType.QuoteBased)
-        {
-            throw new DomainException("booking.no_inspection", "Only quote-based bookings have an inspection.");
-        }
-
-        if (slot.Start <= now)
-        {
-            throw new DomainException("booking.inspection_past", "The inspection must be in the future.");
-        }
-
-        MoveTo(BookingStatus.InspectionScheduled, now);
-        ScheduledStart = slot.Start;
-        ScheduledEnd = slot.End;
-    }
-
-    /// <summary>
-    /// The provider chooses when to come and look. The time the customer asked for (or any time, when they left it open)
-    /// is booked at once and gives true. Another time, or a change of a booked visit, waits for the customer and gives false.
-    /// </summary>
-    public bool ProposeVisit(TimeRange slot, string? reason, DateTimeOffset now)
-    {
-        var why = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim();
-        if (why is { Length: > 300 })
-        {
-            throw new DomainException("booking.visit_reason", "Keep the reason under 300 characters.");
-        }
-
-        if (Status == BookingStatus.InspectionScheduled)
-        {
-            if (slot.Start <= now)
-            {
-                throw new DomainException("booking.inspection_past", "The inspection must be in the future.");
-            }
-
-            if (slot.Start == ScheduledStart)
-            {
-                throw new DomainException("booking.visit_same_time", "The visit is already at that time.");
-            }
-
-            if (why is null)
-            {
-                throw new DomainException("booking.visit_reason", "Tell the customer why you need another time.");
-            }
-        }
-        else if (Status != BookingStatus.Accepted || ScheduledStart is null || slot.Start == ScheduledStart)
-        {
-            ScheduleInspection(slot, now);
-            return true;
-        }
-        else if (BookingType != BookingType.QuoteBased)
-        {
-            throw new DomainException("booking.no_inspection", "Only quote-based bookings have an inspection.");
-        }
-        else if (slot.Start <= now)
-        {
-            throw new DomainException("booking.inspection_past", "The inspection must be in the future.");
-        }
-
-        ProposedVisitStart = slot.Start;
-        ProposedVisitEnd = slot.End;
-        ProposedVisitReason = why;
-        UpdatedAt = now;
-        return false;
-    }
-
-    /// <summary>
-    /// The customer answers. They say which time they saw (<paramref name="start"/>), so they never accept one that the
-    /// provider changed a moment ago. Saying no changes nothing about the booking.
-    /// </summary>
-    public void AnswerVisit(DateTimeOffset start, bool accept, DateTimeOffset now)
-    {
-        if (ProposedVisitStart is not { } from || ProposedVisitEnd is not { } to || from != start)
-        {
-            throw new DomainException("booking.visit_changed", "The provider changed or took back this time. Look at the booking again.");
-        }
-
-        if (accept)
-        {
-            if (from <= now)
-            {
-                throw new DomainException("booking.inspection_past", "That time has passed. Ask the provider for another time.");
-            }
-
-            if (Status == BookingStatus.Accepted)
-            {
-                ScheduleInspection(new TimeRange(from, to), now);
-                return;
-            }
-
-            ScheduledStart = from;
-            ScheduledEnd = to;
-        }
-
-        ClearProposedVisit();
-        UpdatedAt = now;
-    }
-
-    private void ClearProposedVisit()
-    {
-        ProposedVisitStart = null;
-        ProposedVisitEnd = null;
-        ProposedVisitReason = null;
     }
 
     /// <summary>A quotation was sent. Later versions keep the booking in the quoted status.</summary>
@@ -444,8 +339,6 @@ public sealed class Booking : Entity
             throw new DomainException("booking.no_total", "A booking needs an agreed total before it can wait for payment.");
         }
 
-        // The booking goes on (a quotation, a cancellation, the visit itself), so an open question about the visit is over.
-        ClearProposedVisit();
         Status = next;
         StatusChangedAt = now;
         UpdatedAt = now;

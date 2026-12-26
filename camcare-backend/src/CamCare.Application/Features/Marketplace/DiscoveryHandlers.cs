@@ -94,7 +94,7 @@ public sealed class DiscoveryHandler(
             provider.AvgResponseMinutes,
             provider.VerifiedAt,
             areas.Select(a => a.District).OrderBy(d => d, StringComparer.Ordinal).ToList(),
-            services.Select(s => ServiceView.From(s, language)).ToList(),
+            services.Select(s => ServiceView.From(s, language) with { InstantBooking = provider.InstantBooking && s.BookingType == BookingType.FixedPrice }).ToList(),
             completedJobs,
             recent.Select(r => ReviewHandler.ToView(r, language)).ToList(),
             profilePhoto?.Url,

@@ -13,6 +13,9 @@ public sealed record CategoryAdminView(Guid Id, string NameEn, string? NameKm, s
 
 public sealed record ServiceView(Guid Id, Guid ProviderId, Guid CategoryId, string Title, string TitleEn, string? TitleKm, string? Description, BookingType BookingType, decimal? BasePrice, string Currency, int? DurationMinutes, bool IsActive)
 {
+    /// <summary>The customer books it at once by paying, without waiting for an answer. Set on the public provider page.</summary>
+    public bool InstantBooking { get; init; }
+
     public static ServiceView From(ProviderService s, string language = "en") =>
         new(s.Id, s.ProviderId, s.CategoryId, Pick(language, s.TitleEn, s.TitleKm), s.TitleEn, s.TitleKm, s.Description, s.BookingType, s.BasePrice, s.Currency, s.DurationMinutes, s.IsActive);
 
@@ -32,7 +35,7 @@ public sealed record SlotStateView(DateTimeOffset Start, DateTimeOffset End, boo
 public sealed record DayAvailabilityView(DateOnly Date, int Free, int Total, bool TooLate = false);
 
 /// <summary>
-/// A booking as one participant sees it. The provider sees the full address only after accepting, and only the provider
+/// A booking as one participant sees it. The provider sees the full address only after the customer paid, and only the provider
 /// sees the commission and their earnings.
 /// </summary>
 public sealed record BookingView(
@@ -71,28 +74,32 @@ public sealed record BookingView(
     /// <summary>The time is held for another customer who is paying; if they don't pay, this request can still be accepted. Set with the labels.</summary>
     public bool TimeHeld { get; init; }
 
-    /// <summary>A visit time the provider asked for, waiting for the customer's answer. The booked time stays until they accept.</summary>
-    public DateTimeOffset? ProposedVisitStart { get; init; }
-
-    public DateTimeOffset? ProposedVisitEnd { get; init; }
-
-    public string? ProposedVisitReason { get; init; }
-
     /// <summary>For a cancelled booking: true when the provider cancelled it, false when the customer did. Null when nobody did.</summary>
     public bool? CancelledByProvider { get; init; }
 
-    /// <summary>While the request waits for the provider: when it expires (2 hours of daytime, ending 1 hour before the job).</summary>
+    /// <summary>While the request waits for the provider: when it expires (2 hours of daytime, 6 for a price request, ending 1 hour before the job).</summary>
     public DateTimeOffset? RespondBy { get; init; }
 
-    /// <summary>The exact place on the map, if the customer set it. Hidden with the address until the provider accepts.</summary>
+    /// <summary>The exact place on the map, if the customer set it. Hidden from the provider together with the address.</summary>
     public decimal? Latitude { get; init; }
 
     public decimal? Longitude { get; init; }
 
+    /// <summary>Photos the customer sent with a price request, as links that work for a short time. Only on the detail route.</summary>
+    public IReadOnlyList<string>? Photos { get; init; }
+
+    /// <summary>For the provider: how far the job is from their base, in whole kilometres. Only on the detail route.</summary>
+    public int? DistanceKm { get; init; }
+
+    /// <summary>A provider sees where a job is only after the customer paid for it, so every job stays in the app.</summary>
+    private static bool AddressHidden(Booking b) =>
+        b.Status is not (BookingStatus.Paid or BookingStatus.InProgress or BookingStatus.AwaitingConfirmation
+            or BookingStatus.Completed or BookingStatus.Disputed or BookingStatus.Refunded);
+
     public static BookingView For(Booking b, Guid viewerId)
     {
         var isProvider = viewerId == b.ProviderId;
-        var hideAddress = isProvider && b.Status == BookingStatus.Requested;
+        var hideAddress = isProvider && AddressHidden(b);
         return new BookingView(
             b.Id,
             b.Code,
@@ -115,9 +122,6 @@ public sealed record BookingView(
             b.StatusChangedAt)
         {
             CancelledByProvider = b.CancelledById is { } canceller ? canceller == b.ProviderId : null,
-            ProposedVisitStart = b.ProposedVisitStart,
-            ProposedVisitEnd = b.ProposedVisitEnd,
-            ProposedVisitReason = b.ProposedVisitReason,
             RespondBy = b.RespondBy,
             Latitude = hideAddress ? null : b.Latitude,
             Longitude = hideAddress ? null : b.Longitude,

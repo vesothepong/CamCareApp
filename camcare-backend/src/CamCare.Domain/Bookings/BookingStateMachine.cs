@@ -11,7 +11,7 @@ public static class BookingStateMachine
         [BookingStatus.Requested] = [BookingStatus.Accepted, BookingStatus.Declined, BookingStatus.Expired, BookingStatus.Cancelled],
         [BookingStatus.Accepted] = [BookingStatus.InspectionScheduled, BookingStatus.Quoted, BookingStatus.PaymentPending, BookingStatus.Cancelled, BookingStatus.Expired],
         [BookingStatus.InspectionScheduled] = [BookingStatus.Quoted, BookingStatus.Cancelled],
-        [BookingStatus.Quoted] = [BookingStatus.PaymentPending, BookingStatus.Rejected, BookingStatus.Expired, BookingStatus.Cancelled],
+        [BookingStatus.Quoted] = [BookingStatus.PaymentPending, BookingStatus.Declined, BookingStatus.Rejected, BookingStatus.Expired, BookingStatus.Cancelled],
         [BookingStatus.PaymentPending] = [BookingStatus.Paid, BookingStatus.Expired, BookingStatus.Cancelled],
         [BookingStatus.Paid] = [BookingStatus.InProgress, BookingStatus.Cancelled, BookingStatus.Disputed],
         [BookingStatus.InProgress] = [BookingStatus.AwaitingConfirmation, BookingStatus.Cancelled, BookingStatus.Disputed],

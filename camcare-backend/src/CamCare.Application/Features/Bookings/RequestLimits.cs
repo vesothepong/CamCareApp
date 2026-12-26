@@ -37,8 +37,8 @@ public static class RequestLimits
 }
 
 /// <summary>
-/// When a job is paid, the other customers who asked for the same time cannot be accepted any more: their requests are
-/// closed and they are told at once, so they can choose another time or provider.
+/// When a job is paid, the other customers who asked for the same time cannot be accepted any more: their requests, and
+/// prices sent for that time, are closed and they are told at once, so they can choose another time or provider.
 /// </summary>
 public static class TakenTimes
 {
@@ -46,7 +46,7 @@ public static class TakenTimes
 
     public const int BatchSize = 200;
 
-    public static async Task<int> CloseAsync(Abstractions.IBookingRepository bookings, Abstractions.IUnitOfWork unitOfWork, Alerts.IAlerts alerts, DateTimeOffset now, CancellationToken cancellationToken)
+    public static async Task<int> CloseAsync(Abstractions.IBookingRepository bookings, Abstractions.IUnitOfWork unitOfWork, Alerts.IAlerts alerts, Chat.BookingChatPoster chat, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var requests = await bookings.ListRequestsForTakenTimesAsync(BatchSize, cancellationToken);
         if (requests.Count == 0)
@@ -57,9 +57,14 @@ public static class TakenTimes
         foreach (var request in requests)
         {
             request.Decline(Reason, now);
+            if (request.BookingType == BookingType.QuoteBased)
+            {
+                await chat.NoteAsync(request, request.ProviderId, Reason, null, now, cancellationToken);
+            }
         }
 
         await unitOfWork.SaveChangesAsync(cancellationToken);
+        await chat.PublishAsync(cancellationToken);
         foreach (var request in requests)
         {
             await alerts.BookingAsync(request, Alerts.BookingAlert.TimeTaken, cancellationToken);

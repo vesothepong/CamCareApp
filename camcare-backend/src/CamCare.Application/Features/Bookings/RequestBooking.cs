@@ -1,6 +1,7 @@
 using CamCare.Application.Abstractions;
 using CamCare.Application.Common;
 using CamCare.Application.Features.Alerts;
+using CamCare.Application.Features.Chat;
 using CamCare.Application.Features.Marketplace;
 using CamCare.Domain;
 using CamCare.Domain.Bookings;
@@ -29,6 +30,8 @@ public sealed class RequestBookingHandler(
     IProviderDirectory providers,
     IScheduleRepository schedule,
     IBookingRepository bookings,
+    ICommissionRates commissions,
+    BookingChatPoster chat,
     IUnitOfWork unitOfWork,
     IAlerts alerts,
     IClock clock)
@@ -88,6 +91,14 @@ public sealed class RequestBookingHandler(
             return Result.Fail<BookingCreated>(ErrorKind.Conflict, refused.Code, refused.Message);
         }
 
+        // The provider set the price and the hours already, so there is nothing for them to answer: paying books the job.
+        var instant = service.BookingType == BookingType.FixedPrice && await providers.BooksInstantlyAsync(service.ProviderId, cancellationToken);
+        if (instant && open.FirstOrDefault(b => b.Status == BookingStatus.PaymentPending) is { } unpaid)
+        {
+            // An unpaid booking holds the time for 15 minutes; one at a time, so nobody can block a whole day for free.
+            return Result.Fail<BookingCreated>(ErrorKind.Conflict, "booking.pay_first", $"Booking {unpaid.Code} is waiting for your payment. Pay it or cancel it first.");
+        }
+
         var now = clock.UtcNow;
         if (slot is { } wanted && !await AvailabilityLookup.IsBookableAsync(service, wanted, schedule, bookings, now, cancellationToken))
         {
@@ -109,8 +120,31 @@ public sealed class RequestBookingHandler(
             pin);
 
         await bookings.AddAsync(booking, cancellationToken);
+        if (booking.BookingType == BookingType.QuoteBased)
+        {
+            // The price is agreed in the chat, so the request itself is the first thing in it.
+            await chat.RequestCardAsync(booking, now, cancellationToken);
+        }
+
+        if (instant)
+        {
+            // The database records every step, so each status is written on its own; all of them stay in one transaction.
+            // It also refuses a second hold on the same time, so of two customers at the same moment only one gets it.
+            var rate = await commissions.GetRateAsync(booking.ProviderId, service.CategoryId, now, cancellationToken);
+            await unitOfWork.CheckpointAsync(cancellationToken);
+            booking.Accept(now);
+            await unitOfWork.CheckpointAsync(cancellationToken);
+            booking.AgreeFixedPrice(service.BasePrice, rate, now);
+        }
+
         await unitOfWork.SaveChangesAsync(cancellationToken);
-        await alerts.BookingAsync(booking, BookingAlert.Requested, cancellationToken);
+        await chat.PublishAsync(cancellationToken);
+        if (!instant)
+        {
+            // An instant booking is news for the provider only once it is paid.
+            await alerts.BookingAsync(booking, BookingAlert.Requested, cancellationToken);
+        }
+
 
         return Result.Ok(new BookingCreated(booking.Id, booking.Code, booking.Status));
     }

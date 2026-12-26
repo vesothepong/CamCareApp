@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using CamCare.Application.Abstractions;
 using CamCare.Domain;
 using CamCare.Domain.Auth;
+using CamCare.Domain.Bookings;
 using CamCare.Domain.Messaging;
 using CamCare.Domain.Quotations;
 
@@ -34,6 +35,7 @@ internal sealed class MessageConfiguration : IEntityTypeConfiguration<Message>
         builder.Property(x => x.Body).HasColumnName("body");
         builder.Property(x => x.AttachmentId).HasColumnName("attachment_id");
         builder.Property(x => x.QuotationVersionId).HasColumnName("quotation_version_id");
+        builder.Property(x => x.BookingId).HasColumnName("booking_id");
         builder.Property(x => x.SentAt).HasColumnName("sent_at");
         builder.Property(x => x.ReadAt).HasColumnName("read_at");
 
@@ -46,6 +48,9 @@ internal sealed class MessageConfiguration : IEntityTypeConfiguration<Message>
 
         // Declared so EF writes a new quotation version before the card that points to it.
         builder.HasOne<QuotationVersion>().WithMany().HasForeignKey(x => x.QuotationVersionId).OnDelete(DeleteBehavior.NoAction);
+
+        // Declared so EF writes a new booking before the card of its price request.
+        builder.HasOne<Booking>().WithMany().HasForeignKey(x => x.BookingId).OnDelete(DeleteBehavior.NoAction);
     }
 }
 
@@ -109,6 +114,12 @@ internal sealed class ChatRepository(AppDbContext db) : IChatRepository
 
         return await query.OrderByDescending(m => m.SentAt).ThenByDescending(m => m.Id).Take(limit).ToListAsync(cancellationToken);
     }
+
+    public async Task<IReadOnlyList<Guid>> ListBookingPhotosAsync(Guid bookingId, CancellationToken cancellationToken) =>
+        await db.Messages.AsNoTracking()
+            .Where(m => m.BookingId == bookingId && m.AttachmentId != null)
+            .Select(m => m.AttachmentId!.Value)
+            .ToListAsync(cancellationToken);
 
     public async Task<IReadOnlyList<Message>> ListUnreadAsync(Guid conversationId, Guid readerId, CancellationToken cancellationToken) =>
         await db.Messages

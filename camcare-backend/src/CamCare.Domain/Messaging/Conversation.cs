@@ -53,7 +53,7 @@ public sealed class Conversation : Entity
     public const int MaxCaptionLength = 500;
 
     /// <summary>Sends a photo, with an optional caption. The photo was checked and cleaned before it was stored.</summary>
-    public Message WritePhoto(Guid senderId, Attachment photo, string? caption, DateTimeOffset now)
+    public Message WritePhoto(Guid senderId, Attachment photo, string? caption, DateTimeOffset now, Guid? bookingId = null)
     {
         if (!IsParticipant(senderId))
         {
@@ -71,7 +71,22 @@ public sealed class Conversation : Entity
             throw new DomainException("chat.caption", $"A caption can have up to {MaxCaptionLength} characters.");
         }
 
-        return Message.Create(Id, senderId, MessageKind.Photo, text, now, photo.Id);
+        return Message.Create(Id, senderId, MessageKind.Photo, text, now, photo.Id, bookingId: bookingId);
+    }
+
+    /// <summary>
+    /// The card of a price request: posted in the customer's name when they ask. The apps show the booking's current
+    /// state from <see cref="Message.BookingId"/>; the body is the text for the chat list.
+    /// </summary>
+    public Message WriteRequestCard(Guid customerId, Guid bookingId, string problem, DateTimeOffset now)
+    {
+        if (customerId != CustomerId)
+        {
+            throw new DomainException("chat.request_card", "Only the customer asks for a price.");
+        }
+
+        var text = "Asked for a price: " + problem;
+        return Message.Create(Id, customerId, MessageKind.System, text.Length > MaxMessageLength ? text[..MaxMessageLength] : text, now, bookingId: bookingId);
     }
 
     /// <summary>
@@ -85,11 +100,11 @@ public sealed class Conversation : Entity
             throw new DomainException("chat.quotation_card", "Only the provider posts quotation cards.");
         }
 
-        var body = versionNo == 1 ? $"Quotation: {Money(total, currency)}" : $"Revised quotation (version {versionNo}): {Money(total, currency)}";
+        var body = versionNo == 1 ? $"Price: {Money(total, currency)}" : $"New price: {Money(total, currency)}";
         return Message.Create(Id, providerId, MessageKind.Quotation, body, now, quotationVersionId: versionId);
     }
 
-    /// <summary>A short note about what happened (for example "Accepted the quotation"), written in the name of the person who did it.</summary>
+    /// <summary>A short note about what happened (for example "Accepted the price"), written in the name of the person who did it.</summary>
     public Message WriteNote(Guid actorId, string text, Guid? versionId, DateTimeOffset now)
     {
         if (!IsParticipant(actorId))
@@ -100,7 +115,7 @@ public sealed class Conversation : Entity
         return Message.Create(Id, actorId, MessageKind.System, text, now, quotationVersionId: versionId);
     }
 
-    private static string Money(decimal amount, string currency) =>
+    public static string Money(decimal amount, string currency) =>
         currency == "USD"
             ? "$" + amount.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)
             : amount.ToString("0", System.Globalization.CultureInfo.InvariantCulture) + " " + currency;

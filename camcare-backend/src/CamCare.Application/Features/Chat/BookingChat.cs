@@ -1,12 +1,24 @@
 using CamCare.Application.Abstractions;
+using CamCare.Application.Features.Marketplace;
+using CamCare.Domain;
 using CamCare.Domain.Bookings;
 using CamCare.Domain.Messaging;
 using CamCare.Domain.Quotations;
+using CamCare.Domain.Scheduling;
 
 namespace CamCare.Application.Features.Chat;
 
-/// <summary>Turns stored messages into what the apps see: fresh photo links and quotation cards with their current status.</summary>
-public sealed class MessageViewBuilder(IAttachmentRepository attachments, IFileStorage storage, IQuotationRepository quotations)
+/// <summary>
+/// Turns stored messages into what the apps see: fresh photo links, and the cards of price requests and prices as they
+/// are now. Both people get the same view, so nothing here may show the address.
+/// </summary>
+public sealed class MessageViewBuilder(
+    IAttachmentRepository attachments,
+    IFileStorage storage,
+    IQuotationRepository quotations,
+    IBookingRepository bookings,
+    ICatalogRepository catalog,
+    IScheduleRepository schedule)
 {
     public static readonly TimeSpan PhotoLinkLifetime = TimeSpan.FromMinutes(15);
 
@@ -22,27 +34,106 @@ public sealed class MessageViewBuilder(IAttachmentRepository attachments, IFileS
             ? new Dictionary<Guid, QuotationVersion>()
             : (await quotations.FindVersionsAsync(versionIds, cancellationToken)).ToDictionary(v => v.Id);
 
-        var bookings = versionIds.Count == 0
+        var bookingOfVersion = versionIds.Count == 0
             ? new Dictionary<Guid, Guid>()
             : await quotations.FindVersionBookingsAsync(versionIds, cancellationToken);
+
+        var requestIds = messages.Where(IsRequestCard).Select(m => m.BookingId!.Value).ToList();
+        var bookingIds = requestIds.Concat(bookingOfVersion.Values).Distinct().ToList();
+        var found = bookingIds.Count == 0
+            ? new Dictionary<Guid, Booking>()
+            : (await bookings.FindManyAsync(bookingIds, cancellationToken)).ToDictionary(b => b.Id);
+
+        var requests = new Dictionary<Guid, RequestCard>();
+        foreach (var booking in requestIds.Distinct().Where(found.ContainsKey).Select(id => found[id]))
+        {
+            requests[booking.Id] = await RequestAsync(booking, cancellationToken);
+        }
 
         return messages.Select(m => new MessageView(
             m.Id, m.ConversationId, m.SenderId, m.Kind, m.Body,
             m.AttachmentId is { } a && keys.TryGetValue(a, out var key) ? storage.GetReadUrl(key, PhotoLinkLifetime).ToString() : null,
             m.QuotationVersionId is { } v && versions.TryGetValue(v, out var version)
-                ? new QuotationCard(version.Id, bookings.TryGetValue(version.Id, out var booking) ? booking : null, version.VersionNo, version.TotalAmount, version.Currency, version.Status, version.ValidUntil)
+                ? Price(version, bookingOfVersion.TryGetValue(version.Id, out var bookingId) ? found.GetValueOrDefault(bookingId) : null)
                 : null,
-            m.SentAt, m.ReadAt)).ToList();
+            m.SentAt, m.ReadAt)
+        {
+            BookingId = m.BookingId,
+            Request = IsRequestCard(m) ? requests.GetValueOrDefault(m.BookingId!.Value) : null,
+        }).ToList();
+    }
+
+    private static bool IsRequestCard(Message m) => m is { Kind: MessageKind.System, BookingId: not null };
+
+    private static QuotationCard Price(QuotationVersion version, Booking? booking) =>
+        new(version.Id, booking?.Id, version.VersionNo, version.TotalAmount, version.Currency, version.Status, version.ValidUntil)
+        {
+            Lines = version.Lines.Select(l => new QuotationLineView(l.Kind, l.Description, l.Quantity, l.UnitPriceAmount, l.AmountValue)).ToList(),
+            Note = version.Note,
+            JobStart = version.ProposedStart,
+            JobEnd = version.ProposedEnd,
+            BookingStatus = booking?.Status,
+        };
+
+    private async Task<RequestCard> RequestAsync(Booking booking, CancellationToken cancellationToken)
+    {
+        var service = await catalog.FindServiceAsync(booking.ServiceId, cancellationToken);
+        return new RequestCard(
+            booking.Id, booking.Code, booking.Status, service?.TitleEn, service?.TitleKm, booking.ProblemDescription, booking.AddressDistrict,
+            JobDistance.Km(await schedule.FindWorkAreaAsync(booking.ProviderId, cancellationToken), booking),
+            booking.ScheduledStart, booking.ScheduledEnd, booking.RespondBy);
+    }
+}
+
+/// <summary>How far a job is from the provider's base, in whole kilometres; null without a base or a pin.</summary>
+public static class JobDistance
+{
+    public static int? Km(WorkArea? area, Booking booking) =>
+        area is not null && booking is { Latitude: { } latitude, Longitude: { } longitude }
+            ? Coverage.RoundedKm(area.Base.DistanceKmTo(new MapPin(latitude, longitude)))
+            : null;
+}
+
+/// <summary>Adds what only the booking page needs: the photos of a price request, and the distance for the provider.</summary>
+public sealed class BookingExtras(
+    ICurrentUser user,
+    IBookingRepository bookings,
+    IChatRepository chats,
+    IAttachmentRepository attachments,
+    IFileStorage storage,
+    IScheduleRepository schedule)
+{
+    public async Task<BookingView> ApplyAsync(BookingView view, CancellationToken cancellationToken)
+    {
+        if (view.BookingType != BookingType.QuoteBased || await bookings.FindAsync(view.Id, cancellationToken) is not { } booking || user.UserId is not { } viewer || !booking.IsParticipant(viewer))
+        {
+            return view;
+        }
+
+        var ids = await chats.ListBookingPhotosAsync(view.Id, cancellationToken);
+        var files = ids.Count == 0 ? [] : await attachments.FindManyAsync(ids, cancellationToken);
+        return view with
+        {
+            Photos = files.OrderBy(a => a.CreatedAt).Select(a => storage.GetReadUrl(a.FileKey, MessageViewBuilder.PhotoLinkLifetime).ToString()).ToList(),
+            DistanceKm = viewer == booking.ProviderId ? JobDistance.Km(await schedule.FindWorkAreaAsync(booking.ProviderId, cancellationToken), booking) : null,
+        };
     }
 }
 
 /// <summary>
-/// Posts quotation cards and decision notes into the chat of a booking's two people, as part of the same save as the quotation itself,
+/// Posts request cards, price cards and decision notes into the chat of a booking's two people, as part of the same save as the quotation itself,
 /// so a quotation and its card are stored together or not at all. After the save, <see cref="PublishAsync"/> pushes them live.
 /// </summary>
 public sealed class BookingChatPoster(IChatRepository chats, IChatNotifier notifier, MessageViewBuilder views)
 {
     private readonly List<(Conversation Conversation, Message Message)> _staged = [];
+
+    public async Task RequestCardAsync(Booking booking, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var conversation = await ConversationAsync(booking, now, cancellationToken);
+        Stage(conversation, conversation.WriteRequestCard(booking.CustomerId, booking.Id, booking.ProblemDescription ?? string.Empty, now));
+        await chats.AddMessageAsync(_staged[^1].Message, cancellationToken);
+    }
 
     public async Task CardAsync(Booking booking, QuotationVersion version, DateTimeOffset now, CancellationToken cancellationToken)
     {

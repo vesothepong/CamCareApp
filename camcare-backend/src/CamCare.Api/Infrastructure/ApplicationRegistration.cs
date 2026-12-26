@@ -44,6 +44,7 @@ public static class ApplicationRegistration
         services.AddScoped<BookingLabeler>();
         services.AddScoped<MessageViewBuilder>();
         services.AddScoped<BookingChatPoster>();
+        services.AddScoped<BookingExtras>();
 
         services.AddScoped<RequestOtpHandler>();
         services.AddScoped<VerifyOtpHandler>();

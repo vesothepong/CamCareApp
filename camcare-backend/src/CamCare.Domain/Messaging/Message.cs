@@ -17,10 +17,13 @@ public sealed class Message : Entity
 
     /// <summary>For a quotation card (and the note after a decision): the quotation version it is about.</summary>
     public Guid? QuotationVersionId { get; private set; }
+
+    /// <summary>For the card of a price request, and the photos sent with it: the booking they belong to.</summary>
+    public Guid? BookingId { get; private set; }
     public DateTimeOffset SentAt { get; private set; }
     public DateTimeOffset? ReadAt { get; private set; }
 
-    internal static Message Create(Guid conversationId, Guid senderId, MessageKind kind, string? body, DateTimeOffset now, Guid? attachmentId = null, Guid? quotationVersionId = null) => new()
+    internal static Message Create(Guid conversationId, Guid senderId, MessageKind kind, string? body, DateTimeOffset now, Guid? attachmentId = null, Guid? quotationVersionId = null, Guid? bookingId = null) => new()
     {
         ConversationId = conversationId,
         SenderId = senderId,
@@ -28,6 +31,7 @@ public sealed class Message : Entity
         Body = body,
         AttachmentId = attachmentId,
         QuotationVersionId = quotationVersionId,
+        BookingId = bookingId,
         SentAt = now,
     };
 
