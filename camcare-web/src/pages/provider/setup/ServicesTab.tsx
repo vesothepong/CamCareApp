@@ -17,7 +17,8 @@ import { money, type Language } from '@/lib/format'
 import { providerApi, type Category } from '@/lib/provider'
 import { durationOptions, durationText, maxServices, setupApi, type Service, type ServiceBody } from '@/lib/setup'
 import { useMyApplication } from '../application/useMyApplication'
-import { servicesKey, useServices } from './hooks'
+import { cn } from '@/lib/utils'
+import { scheduleKey, servicesKey, useSchedule, useServices } from './hooks'
 
 const selectClass = 'min-h-12 w-full rounded-[var(--radius-field)] border-[1.5px] border-border bg-surface px-3 text-[15px] text-ink focus-visible:border-primary focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-primary/25 disabled:bg-neutral-tint'
 
@@ -41,6 +42,7 @@ export function ServicesTab() {
           <Plus />{t('setup.services.add')}
         </Button>
       </div>
+      {services.data?.some((s) => s.bookingType === 'fixed_price') && <InstantBooking />}
       {count >= maxServices && <p className="text-[13px] text-muted">{t('setup.services.limit', { n: maxServices })}</p>}
 
       {services.isPending ? (
@@ -65,6 +67,38 @@ export function ServicesTab() {
         <ServiceDialog service={editing === 'new' ? null : editing} categories={allowed} allCategories={categories.data ?? []} onClose={() => setEditing(null)} />
       )}
     </div>
+  )
+}
+
+/** The switch for booking by paying. It saves at once, like the switches on a phone. */
+function InstantBooking() {
+  const { t } = useTranslation()
+  const queryClient = useQueryClient()
+  const schedule = useSchedule()
+  const save = useMutation({
+    mutationFn: setupApi.setInstantBooking,
+    onSuccess: (updated) => queryClient.setQueryData(scheduleKey, updated),
+  })
+  if (!schedule.data) return null
+  const on = save.isPending ? save.variables : schedule.data.instantBooking
+  return (
+    <Card className="p-4 sm:p-5">
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h2 id="instant-title" className="text-[16px] font-semibold text-ink">{t('setup.instant.title')}</h2>
+          <p id="instant-text" className="mt-1 max-w-xl text-[14px] text-ink">{t(on ? 'setup.instant.on' : 'setup.instant.off')}</p>
+          <p className="mt-1 max-w-xl text-[13px] text-muted">{t('setup.instant.note')}</p>
+        </div>
+        <label className="grid min-h-11 min-w-11 cursor-pointer place-items-center">
+          <input type="checkbox" role="switch" className="peer sr-only" checked={on} disabled={save.isPending}
+            aria-labelledby="instant-title" aria-describedby="instant-text" onChange={(e) => save.mutate(e.target.checked)} />
+          <span aria-hidden className={cn('relative h-6 w-11 rounded-full transition-colors peer-focus-visible:ring-3 peer-focus-visible:ring-primary/30', on ? 'bg-primary' : 'bg-border')}>
+            <span className={cn('absolute left-0 top-0.5 size-5 rounded-full bg-white shadow transition-transform', on ? 'translate-x-5.5' : 'translate-x-0.5')} />
+          </span>
+        </label>
+      </div>
+      {save.error && <p role="alert" className="mt-2 text-[13px] font-medium text-danger">{save.error.message}</p>}
+    </Card>
   )
 }
 

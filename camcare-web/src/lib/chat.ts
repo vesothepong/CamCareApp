@@ -1,8 +1,38 @@
 import { HubConnectionBuilder, HubConnectionState, LogLevel, type HubConnection } from '@microsoft/signalr'
 import { api, currentAccessToken } from './api'
-import type { QuotationStatus } from './bookings'
+import type { BookingStatus, QuotationLine, QuotationStatus } from './bookings'
 
 export type MessageKind = 'text' | 'photo' | 'system' | 'quotation'
+
+/** A price in the chat, as it is now. */
+export type PriceCard = {
+  versionId: string
+  bookingId: string | null
+  versionNo: number
+  total: number
+  currency: string
+  status: QuotationStatus
+  validUntil: string
+  lines: QuotationLine[]
+  jobStart: string | null
+  jobEnd: string | null
+  bookingStatus: BookingStatus | null
+}
+
+/** A price request in the chat, as it is now. It never holds the address. */
+export type RequestCard = {
+  bookingId: string
+  bookingCode: string
+  status: BookingStatus
+  serviceTitle: string | null
+  serviceTitleKm: string | null
+  problem: string | null
+  district: string
+  distanceKm: number | null
+  start: string | null
+  end: string | null
+  respondBy: string | null
+}
 
 /** One chat message (REST answers and the live "message" event have the same shape). */
 export type ChatMessage = {
@@ -13,7 +43,10 @@ export type ChatMessage = {
   body: string | null
   /** A private link that stops working after 15 minutes; load the messages again for a fresh one. */
   photoUrl: string | null
-  quotation: { versionId: string; bookingId: string | null; versionNo: number; total: number; currency: string; status: QuotationStatus; validUntil: string } | null
+  quotation: PriceCard | null
+  /** The booking of a price request's card, and of the photos sent with it. */
+  bookingId?: string | null
+  request?: RequestCard | null
   sentAt: string
   readAt: string | null
 }
@@ -59,6 +92,36 @@ export function mergeMessages(current: ChatMessage[], incoming: ChatMessage[]) {
   const byId = new Map(current.map((m) => [m.id, m]))
   for (const m of incoming) byId.set(m.id, m)
   return [...byId.values()].sort((a, b) => a.sentAt.localeCompare(b.sentAt))
+}
+
+/**
+ * The photos of a price request belong on its card. Gives them per booking, and the messages without them; photos whose
+ * card is on an earlier page stay where they are.
+ */
+export function withRequestPhotos(messages: ChatMessage[]) {
+  const cards = new Set(messages.filter((m) => m.request).map((m) => m.bookingId))
+  const onCard = (m: ChatMessage) => m.kind === 'photo' && !!m.bookingId && cards.has(m.bookingId)
+  const photos = new Map<string, string[]>()
+  for (const m of messages) if (onCard(m) && m.photoUrl) photos.set(m.bookingId!, [...(photos.get(m.bookingId!) ?? []), m.photoUrl])
+  return { shown: messages.filter((m) => !onCard(m)), photos }
+}
+
+const notes: [RegExp, string][] = [
+  [/^Asked for a new price\.$/, 'newPrice'],
+  [/^Accepted the price: (.+)\.$/, 'accepted'],
+  [/^Said no to the price: (.+)\.$/, 'refused'],
+  [/^Paid (.+) in CamCare\. The provider can now see the address\.$/, 'paid'],
+  [/^The provider took another booking for this time\.$/, 'taken'],
+  [/^Can't do this job: ([^]+)$/, 'cantDo'],
+]
+
+/** The short notes the backend writes into a chat, in the person's language. Anything else stays as written. */
+export function noteText(body: string, t: (key: string, values: { value: string }) => string) {
+  for (const [pattern, key] of notes) {
+    const found = pattern.exec(body)
+    if (found) return t(`chat.notes.${key}`, { value: found[1] ?? '' })
+  }
+  return body
 }
 
 /** What the chat list shows as the last message. */

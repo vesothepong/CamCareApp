@@ -2,11 +2,12 @@ import { BellRing, CalendarCheck, CalendarDays, CheckCircle2, Circle, Hourglass 
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/states'
 import { Spinner } from '@/components/ui/spinner'
 import { isPast, isSameCambodiaDay, type Booking } from '@/lib/bookings'
+import { cn } from '@/lib/utils'
 import { BookingCard } from './bookings/BookingCard'
 import { ReasonDialog, useBookingAction } from './bookings/actions'
 import { useNow, useProviderBookings } from './bookings/hooks'
@@ -102,6 +103,12 @@ function RequestActions({ booking }: { booking: Booking }) {
   const { t } = useTranslation()
   const [declining, setDeclining] = useState(false)
   const action = useBookingAction(booking, () => setDeclining(false))
+  // A price needs the photos and maybe a question first, so that starts on the request itself.
+  if (booking.bookingType === 'quote_based') {
+    return (
+      <Link to={`/provider/bookings/${booking.id}`} className={cn(buttonVariants({ size: 'sm' }), 'min-h-11')}>{t('bookings.actions.seeRequest')}</Link>
+    )
+  }
   return (
     <>
       <Button size="sm" variant="secondary" className="min-h-11" onClick={() => setDeclining(true)}>{t('bookings.actions.decline')}</Button>

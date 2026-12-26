@@ -19,7 +19,6 @@ import { SettingsPage } from '@/pages/provider/settings/SettingsPage'
 import { EarningsPage } from '@/pages/provider/earnings/EarningsPage'
 import { ChatPage } from '@/pages/provider/chat/ChatPage'
 import { ConversationPage } from '@/pages/provider/chat/ConversationPage'
-import { QuotationBuilderPage } from '@/pages/provider/quotations/QuotationBuilderPage'
 import { SetupPage } from '@/pages/provider/setup/SetupPage'
 import { ProviderGate } from '@/pages/provider/application/ProviderGate'
 import { NotFound } from '@/pages/NotFound'
@@ -48,7 +47,6 @@ export const router = createBrowserRouter([
       { index: true, element: <OverviewPage /> },
       { path: 'bookings', element: <BookingsPage /> },
       { path: 'bookings/:id', element: <BookingDetailPage /> },
-      { path: 'bookings/:id/quotation', element: <QuotationBuilderPage /> },
       { path: 'chat', element: <ChatPage />, children: [{ path: ':id', element: <ConversationPage /> }] },
       { path: 'services', element: <SetupPage /> },
       { path: 'earnings', element: <EarningsPage /> },

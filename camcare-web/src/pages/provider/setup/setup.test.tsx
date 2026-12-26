@@ -27,7 +27,7 @@ const categories = [
   { id: 'c-ac', name: 'AC repair and service', defaultBookingType: 'quote_based' },
   { id: 'c-clean', name: 'Home cleaning', defaultBookingType: 'fixed_price' },
 ]
-const emptySchedule: Schedule = { workingHours: [], timeOff: [], districts: [], workArea: null }
+const emptySchedule: Schedule = { workingHours: [], timeOff: [], districts: [], workArea: null, instantBooking: true }
 
 function provider(services: Service[], schedule: Schedule, routes: Parameters<typeof fakeApi>[0] = {}) {
   return fakeApi({
@@ -83,6 +83,21 @@ describe('services and hours', () => {
     expect(screen.getByText('Add at least one service')).toBeInTheDocument()
   })
 
+  it('switches instant booking off and on, saving at once', async () => {
+    const clean: Service = { id: 's1', providerId: 'p1', categoryId: 'c-clean', title: 'Standard clean', titleEn: 'Standard clean', titleKm: null, description: null, bookingType: 'fixed_price', basePrice: 25, currency: 'USD', durationMinutes: 120, isActive: true }
+    const { calls } = provider([clean], emptySchedule, {
+      'PUT /api/v1/provider/schedule/instant-booking': (init) => ({ status: 200, body: { ...emptySchedule, instantBooking: JSON.parse(String(init.body)).enabled } }),
+    })
+    await renderApp('/provider/services')
+    const toggle = await screen.findByRole('switch', { name: 'Instant booking' })
+    expect(toggle).toBeChecked()
+    await userEvent.click(toggle)
+    expect(await screen.findByText(/You accept or decline every request first/)).toBeInTheDocument()
+    await waitFor(() => expect(toggle).toBeEnabled())
+    expect(toggle).not.toBeChecked()
+    expect(JSON.parse(String(calls.find((c) => c.key.endsWith('instant-booking'))!.init.body))).toEqual({ enabled: false })
+  })
+
   it('adds a fixed-price service in an approved category, after asking for a price', async () => {
     const { calls } = provider([], emptySchedule, {
       'POST /api/v1/provider/services': (init) => ({ status: 201, body: { id: 's1', providerId: 'p1', title: 'x', isActive: true, ...JSON.parse(String(init.body)) } }),
@@ -92,7 +107,7 @@ describe('services and hours', () => {
     const dialog = await screen.findByRole('dialog')
     // Only the approved category is offered, and it starts as quote-based (the category's default).
     expect(within(within(dialog).getByLabelText('Category')).getAllByRole('option').map((o) => o.textContent)).toEqual(['AC repair and service'])
-    expect(within(dialog).getByLabelText(/Quote after inspection/)).toBeChecked()
+    expect(within(dialog).getByLabelText(/Price after a photo/)).toBeChecked()
     await userEvent.click(within(dialog).getByLabelText(/^Fixed price/))
     await userEvent.type(within(dialog).getByLabelText('Name in English'), 'AC cleaning, one unit')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Save' }))

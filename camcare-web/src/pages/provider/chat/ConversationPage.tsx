@@ -7,18 +7,21 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { ErrorState, Skeleton } from '@/components/ui/states'
 import { Spinner } from '@/components/ui/spinner'
-import { StatusPill } from '@/components/ui/status-pill'
 import { ApiError } from '@/lib/api'
-import { chatApi, liveChat, mergeMessages, pageSize, preparePhoto, type ChatMessage, type ConversationSummary } from '@/lib/chat'
-import { day, money, time, type Language } from '@/lib/format'
+import { chatApi, liveChat, mergeMessages, noteText, pageSize, preparePhoto, withRequestPhotos, type ChatMessage, type ConversationSummary } from '@/lib/chat'
+import { bookingsApi, canQuote, revisionAsked, type Booking } from '@/lib/bookings'
+import { day, time, type Language } from '@/lib/format'
 import { useSession } from '@/lib/session'
 import { cn } from '@/lib/utils'
+import { ReasonDialog, useBookingAction } from '../bookings/actions'
+import { SendPriceDialog } from '../quotations/SendPriceDialog'
+import { PriceMessage, RequestMessage } from './cards'
 import { relativeDay } from './ChatPage'
 import { conversationsKey, setOpenConversation, useConversations, useLive } from './live'
 
 type Outgoing = { key: string; text?: string; photo?: Blob; preview?: string; error?: string }
 
-/** One chat: messages with day headers, photos, quotation cards and "Seen", and a composer for text and photos. */
+/** One chat: messages with day headers, photos, request and price cards, and "Seen", and a composer for text and photos. */
 export function ConversationPage() {
   const { id = '' } = useParams()
   const { t } = useTranslation()
@@ -49,6 +52,7 @@ function Conversation({ summary }: { summary: ConversationSummary }) {
   const stickToBottom = useRef(true)
   const lastLinkRefresh = useRef(0)
   const fileInput = useRef<HTMLInputElement>(null)
+  const first = useRef(true)
 
   // A chat closes when one of the two deleted their account; the backend says so when it is opened.
   const access = useQuery({
@@ -67,12 +71,19 @@ function Conversation({ summary }: { summary: ConversationSummary }) {
     try {
       const latest = await chatApi.messages(id)
       setMessages((current) => mergeMessages(current, latest))
-      setHasOlder((older) => (loaded === 'loading' ? latest.length === pageSize : older))
+      if (first.current) setHasOlder(latest.length === pageSize)
+      first.current = false
       setLoaded('ready')
     } catch (e) {
       setLoaded((l) => (l === 'loading' ? { error: e instanceof Error ? e.message : String(e) } : l))
     }
-  }, [id, loaded])
+  }, [id])
+
+  const refreshCards = useCallback(() => {
+    void loadLatest()
+    void queryClient.invalidateQueries({ queryKey: ['booking'] })
+    void queryClient.invalidateQueries({ queryKey: ['provider-bookings'] })
+  }, [loadLatest, queryClient])
 
   // First load, marking the chat read, and following live events while it is open.
   useEffect(() => {
@@ -81,6 +92,8 @@ function Conversation({ summary }: { summary: ConversationSummary }) {
     const unsubscribe = liveChat.subscribe((event) => {
       if (event.type === 'message' && event.message.conversationId === id) {
         setMessages((current) => mergeMessages(current, [event.message]))
+        // A card or a note means a price, an answer or a payment: the cards already on screen have a new state too.
+        if (event.message.kind === 'system' || event.message.kind === 'quotation') refreshCards()
         if (event.message.senderId !== myId && document.visibilityState === 'visible') void markRead()
       } else if (event.type === 'read' && event.receipt.conversationId === id) {
         const read = new Set(event.receipt.messageIds)
@@ -93,9 +106,7 @@ function Conversation({ summary }: { summary: ConversationSummary }) {
       unsubscribe()
       setOpenConversation(null)
     }
-    // Only when the chat changes: loadLatest changes after the first load, which must not restart the subscription.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, myId])
+  }, [id, myId, loadLatest, markRead, refreshCards])
 
   // Keep the newest message in view, unless the person scrolled up to read older ones.
   useLayoutEffect(() => {
@@ -153,6 +164,9 @@ function Conversation({ summary }: { summary: ConversationSummary }) {
     void loadLatest()
   }
 
+  const { shown, photos } = withRequestPhotos(messages)
+  // The request the buttons are for: the newest one in this chat that still needs a price, or their newest booking.
+  const openRequest = [...messages].reverse().find((m) => m.request && ['requested', 'quoted'].includes(m.request.status))?.bookingId ?? summary.bookingId
   const lastSeenMine = [...messages].reverse().find((m) => m.senderId === myId && m.readAt)?.id
 
   return (
@@ -194,8 +208,8 @@ function Conversation({ summary }: { summary: ConversationSummary }) {
                 <p className="mt-1 text-[14px] text-muted">{t('chat.sayBody')}</p>
               </li>
             )}
-            {messages.map((m, i) => {
-              const newDay = i === 0 || dayKey(messages[i - 1].sentAt) !== dayKey(m.sentAt)
+            {shown.map((m, i) => {
+              const newDay = i === 0 || dayKey(shown[i - 1].sentAt) !== dayKey(m.sentAt)
               return (
                 <li key={m.id} className="flex flex-col">
                   {newDay && (
@@ -204,7 +218,7 @@ function Conversation({ summary }: { summary: ConversationSummary }) {
                     </h2>
                   )}
                   <Message message={m} mine={m.senderId === myId} seen={m.id === lastSeenMine}
-                    language={language} onPhotoError={refreshLinks} />
+                    language={language} name={summary.otherPartyName} photos={(m.bookingId && photos.get(m.bookingId)) || []} onPhotoError={refreshLinks} />
                 </li>
               )
             })}
@@ -231,6 +245,7 @@ function Conversation({ summary }: { summary: ConversationSummary }) {
         </p>
       )}
 
+      {canWrite && openRequest && <RequestBar bookingId={openRequest} onChanged={refreshCards} />}
       {canWrite ? (
         <form className="flex items-end gap-2 border-t border-border/70 bg-surface p-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))]"
           onSubmit={(e) => { e.preventDefault(); sendDraft() }}>
@@ -260,36 +275,57 @@ function Conversation({ summary }: { summary: ConversationSummary }) {
   )
 }
 
-function Message({ message, mine, seen, language, onPhotoError }: {
+/** Above the composer while a price request is open: the two answers a provider can give. */
+function RequestBar({ bookingId, onChanged }: { bookingId: string; onChanged: () => void }) {
+  const { i18n } = useTranslation()
+  const booking = useQuery({ queryKey: ['booking', bookingId, i18n.language], queryFn: () => bookingsApi.get(bookingId, i18n.language) })
+  return booking.data && canQuote(booking.data) ? <RequestActions booking={booking.data} onChanged={onChanged} /> : null
+}
+
+function RequestActions({ booking, onChanged }: { booking: Booking; onChanged: () => void }) {
+  const { t } = useTranslation()
+  const [open, setOpen] = useState<'price' | 'cantDo' | null>(null)
+  const action = useBookingAction(booking, () => { setOpen(null); onChanged() })
+  const waiting = booking.status === 'quoted' && !revisionAsked(booking)
+  return (
+    <div className="flex gap-2 border-t border-border/70 bg-surface px-2.5 pt-2.5 sm:justify-end">
+      {booking.status === 'requested' && (
+        <Button variant="secondary" className="flex-1 px-2 sm:flex-none sm:px-5" onClick={() => { action.reset(); setOpen('cantDo') }}>{t('bookings.actions.cantDo')}</Button>
+      )}
+      <Button variant={waiting ? 'secondary' : 'primary'} className="flex-1 px-2 sm:flex-none sm:px-5" onClick={() => setOpen('price')}>
+        {booking.status === 'quoted' ? t('bookings.actions.sendNewPrice') : t('bookings.actions.sendPrice')}
+      </Button>
+      <SendPriceDialog booking={booking} open={open === 'price'} onOpenChange={(o) => setOpen(o ? 'price' : null)} onSent={() => { setOpen(null); onChanged() }} />
+      <ReasonDialog kind="cantDo" open={open === 'cantDo'} onOpenChange={(o) => setOpen(o ? 'cantDo' : null)}
+        onConfirm={(reason) => action.mutate({ action: 'decline', reason })} pending={action.isPending} error={action.error} />
+    </div>
+  )
+}
+
+function Message({ message, mine, seen, language, name, photos, onPhotoError }: {
   message: ChatMessage
   mine: boolean
   seen: boolean
   language: Language
+  /** The customer's name, for the cards. */
+  name: string
+  /** For a request's card: the photos sent with it. */
+  photos: string[]
   onPhotoError: () => void
 }) {
   const { t } = useTranslation()
   const [broken, setBroken] = useState(false)
 
+  if (message.request) {
+    return <RequestMessage request={message.request} photos={photos} name={name} onPhotoError={onPhotoError} />
+  }
+
   if (message.kind === 'system') {
-    return <p className="my-1 self-center px-6 text-center text-[13px] text-muted">{message.body}</p>
+    return <p className="my-1 self-center px-6 text-center text-[13px] text-muted">{noteText(message.body ?? '', t)}</p>
   }
 
   if (message.kind === 'quotation' && message.quotation) {
-    const q = message.quotation
-    return (
-      <div className={cn('my-1 w-full max-w-xs rounded-[var(--radius-control)] border border-border/70 bg-surface p-3.5', mine ? 'self-end' : 'self-start')}>
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-[13px] font-medium text-primary-dark">{t('chat.quotationCard', { n: q.versionNo })}</span>
-          <StatusPill kind={q.status === 'accepted' ? 'done' : q.status === 'pending' ? 'waiting' : q.status === 'revision_requested' ? 'active' : 'ended'}>
-            {t(`quotation.statuses.${q.status}`)}
-          </StatusPill>
-        </div>
-        <p className="mt-1.5 text-[20px] font-semibold text-ink">{money(q.total, q.currency, language)}</p>
-        {message.body && <p className="mt-1 text-[14px] text-muted">{message.body}</p>}
-        {q.bookingId && <Link to={`/provider/bookings/${q.bookingId}`} className="mt-2 inline-flex min-h-11 items-center text-[14px] font-medium text-primary-dark hover:underline">{t('chat.openBooking')} →</Link>}
-        <p className="text-[11px] text-muted">{time(message.sentAt, language)}</p>
-      </div>
-    )
+    return <PriceMessage price={message.quotation} name={name} sentAt={message.sentAt} />
   }
 
   return (

@@ -26,7 +26,7 @@ export type HoursBlock = { weekday: Weekday; start: string; end: string }
 export type TimeOff = { id: string; startsAt: string; endsAt: string; reason: string | null }
 export type Place = { latitude: number; longitude: number }
 /** `workArea` is null until the provider sets a base; until then their old districts decide who can book. */
-export type Schedule = { workingHours: HoursBlock[]; timeOff: TimeOff[]; districts: string[]; workArea: (Place & { radiusKm: number }) | null }
+export type Schedule = { workingHours: HoursBlock[]; timeOff: TimeOff[]; districts: string[]; workArea: (Place & { radiusKm: number }) | null; instantBooking: boolean }
 
 // The backend's limits (ProviderService.cs, Scheduling.cs, CatalogHandlers.cs).
 export const maxServices = 30
@@ -58,6 +58,8 @@ export const setupApi = {
   setHours: (blocks: HoursBlock[]) => api<Schedule>('provider/schedule/hours', { method: 'PUT', body: { blocks } }),
   setWorkArea: ({ latitude, longitude }: Place, radiusKm: number) =>
     api<Schedule>('provider/schedule/work-area', { method: 'PUT', body: { latitude, longitude, radiusKm } }),
+  /** On: customers book fixed-price services by paying. Off: every request waits for the provider. */
+  setInstantBooking: (enabled: boolean) => api<Schedule>('provider/schedule/instant-booking', { method: 'PUT', body: { enabled } }),
   /** Answers with the new entry only (not the whole schedule, unlike hours and the work area). */
   addTimeOff: (startsAt: string, endsAt: string, reason: string | null) =>
     api<TimeOff>('provider/schedule/time-off', { method: 'POST', body: { startsAt, endsAt, reason } }),

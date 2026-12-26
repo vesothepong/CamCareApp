@@ -13,7 +13,7 @@ export type Booking = {
   serviceId: string
   customerId: string
   providerId: string
-  /** Hidden from the provider until they accept the request (the customer's privacy). */
+  /** Hidden from the provider until the customer paid. */
   addressLine: string | null
   addressDistrict: string
   /** The pin the customer set on the map; hidden like the address, and null when they did not set one. */
@@ -29,7 +29,7 @@ export type Booking = {
   cancelReason: string | null
   createdAt: string
   statusChangedAt: string
-  /** While the request waits: when it expires (2 hours counted 07:00–21:00, ending 1 hour before the job). */
+  /** While the request waits: when it expires (2 hours counted 07:00–21:00, 6 for a price request, ending 1 hour before the job). */
   respondBy?: string | null
   serviceTitle: string | null
   /** For a provider: the customer's name. */
@@ -40,18 +40,24 @@ export type Booking = {
   othersWaiting?: number
   /** A waiting request whose time is held for another customer, who was accepted and is paying. */
   timeHeld?: boolean
-  /** A visit time the provider asked for; the customer has not answered. scheduledStart counts until they accept. */
-  proposedVisitStart?: string | null
-  proposedVisitEnd?: string | null
-  proposedVisitReason?: string | null
+  /** Photos the customer sent with a price request; the links work for 15 minutes. Only on the booking page. */
+  photos?: string[] | null
+  /** How far the job is from the provider's base, in whole kilometres. Only on the booking page. */
+  distanceKm?: number | null
   /** A cancelled booking: whether the provider or the customer cancelled it. */
   cancelledByProvider?: boolean | null
 }
 
+const takenReason = 'The provider took another booking for this time.'
+
 const systemReasons: Record<string, string> = {
-  'The provider took another booking for this time.': 'tookAnother',
   'The provider did not answer in time.': 'noAnswer',
   'The payment was not completed in time.': 'notPaid',
+}
+
+/** CamCare closed it because another customer paid for the time: the provider declined nobody. */
+export function closedForTime(b: Booking) {
+  return b.cancelReason === takenReason
 }
 
 /** Why a booking ended. Reasons that CamCare wrote are shown in the provider's language; a person's own words stay as written. */
@@ -91,7 +97,12 @@ export type QuotationBody = {
 
 // The backend's quotation limits (Quotation.cs, QuotationLine.cs).
 export const maxQuotationLines = 30
-export const maxValidityDays = 14
+/** A price stays open for 3 days, and never past the start of the job (the backend's rule). */
+const priceOpenMs = 3 * 864e5
+
+export function priceValidUntil(jobStartMs: number, now = Date.now()) {
+  return new Date(Math.min(jobStartMs, now + priceOpenMs)).toISOString()
+}
 
 type BookingPage = { items: Booking[]; total: number; page: number; pageSize: number }
 
@@ -108,8 +119,6 @@ export const bookingsApi = {
   get: (id: string, language: string) => api<Booking>(`bookings/${id}`, { query: { lang: language } }),
   accept: (id: string) => api<Booking>(`bookings/${id}/accept`, { method: 'POST' }),
   decline: (id: string, reason: string) => api<Booking>(`bookings/${id}/decline`, { method: 'POST', body: { reason } }),
-  scheduleInspection: (id: string, start: string, end: string, reason?: string) =>
-    api<Booking>(`bookings/${id}/inspection`, { method: 'POST', body: { start, end, reason: reason || null } }),
   start: (id: string) => api<Booking>(`bookings/${id}/start`, { method: 'POST' }),
   done: (id: string) => api<Booking>(`bookings/${id}/done`, { method: 'POST' }),
   cancel: (id: string, reason: string) => api<Booking>(`bookings/${id}/cancel`, { method: 'POST', body: { reason } }),
@@ -170,9 +179,9 @@ export function revisionAsked(b: Booking) {
   return b.status === 'quoted' && b.quotationStatus === 'revision_requested'
 }
 
-/** A quote-based booking that can get a (new) quotation now. */
+/** A request that can get a (new) price now. The two middle statuses are left from before the price came first. */
 export function canQuote(b: Booking) {
-  return b.bookingType === 'quote_based' && ['accepted', 'inspection_scheduled', 'quoted'].includes(b.status)
+  return b.bookingType === 'quote_based' && ['requested', 'accepted', 'inspection_scheduled', 'quoted'].includes(b.status)
 }
 
 export type QuotationCheck = { commissionRate: number; clashStart: string | null; clashEnd: string | null }
@@ -181,11 +190,6 @@ export type QuotationCheck = { commissionRate: number; clashStart: string | null
 export function quotationFee(lines: { kind: LineKind; amount: number }[], ratePercent: number) {
   const cents = lines.reduce((sum, l) => sum + (l.kind === 'material' ? 0 : Math.round(l.amount * 100)), 0)
   return Math.round((cents * ratePercent) / 100 + 1e-7) / 100
-}
-
-/** Amount of one line, rounded to cents the way the backend does it. */
-export function lineAmount(quantity: number, unitPrice: number) {
-  return Math.round(quantity * unitPrice * 100) / 100
 }
 
 /** When the current waiting period ends, if there is one: answering a request, the customer paying, confirming. */
@@ -227,7 +231,7 @@ export function isSameCambodiaDay(iso: string, day: Date) {
   return f(new Date(iso)) === f(day)
 }
 
-/** The status shown on a pill: "New price asked" when the customer wants a new quotation. */
+/** The status shown on a pill: "New price asked" when the customer wants another one. */
 export function statusKey(b: Booking) {
   return revisionAsked(b) ? 'status.revision_requested' : `status.${b.status}`
 }

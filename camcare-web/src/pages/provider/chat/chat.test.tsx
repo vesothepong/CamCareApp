@@ -4,8 +4,10 @@ import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@/i18n'
-import { mergeMessages, previewOf, type ChatMessage, type ConversationSummary } from '@/lib/chat'
+import { mergeMessages, noteText, previewOf, type ChatMessage, type ConversationSummary } from '@/lib/chat'
 import { fakeApi, sampleMe, tokens } from '@/test/fakeApi'
+import { booking } from '@/test/bookingData'
+import { priceState } from './cards'
 import { relativeDay } from './ChatPage'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -60,6 +62,13 @@ describe('chat helpers', () => {
     expect(previewOf(message('t'), words)).toBe('message t')
   })
 
+  it('puts the backend\'s notes in the person\'s words, and leaves people\'s own words alone', () => {
+    const t = (key: string, v?: { value: string }) => `${key}:${v?.value}`
+    expect(noteText('Accepted the price: $15.00.', t)).toBe('chat.notes.accepted:$15.00')
+    expect(noteText("Can't do this job: No tools", t)).toBe('chat.notes.cantDo:No tools')
+    expect(noteText('Paid me in cash', t)).toBe('Paid me in cash')
+  })
+
   it('says "Yesterday" in Cambodia time', () => {
     const now = new Date('2026-12-16T03:00:00Z') // 10:00 in Phnom Penh
     const t = (k: string) => (k === 'chat.yesterday' ? 'Yesterday' : k)
@@ -106,6 +115,56 @@ describe('provider chat', () => {
     expect(screen.getByLabelText('Write a message')).toHaveValue('')
   })
 
+  it('shows a price request with its photos, and answers it from the chat', async () => {
+    const card = {
+      bookingId: 'b1', bookingCode: 'CC-1001', status: 'requested' as const, serviceTitle: 'AC repair', serviceTitleKm: null, problem: 'Water drips from the AC',
+      district: 'Sen Sok', distanceKm: 4, start: '2030-01-15T07:00:00Z', end: '2030-01-15T09:00:00Z', respondBy: null,
+    }
+    let price: ChatMessage[] = []
+    const asked = booking({ bookingType: 'quote_based', total: null, otherPartyName: 'Dara', scheduledStart: card.start, scheduledEnd: card.end })
+    provider({
+      'GET /api/v1/conversations': () => ({ status: 200, body: { items: [summary()], total: 1, page: 1, pageSize: 50 } }),
+      'POST /api/v1/bookings/b1/conversation': () => ({ status: 200, body: { id: 'conv-1', bookingId: 'b1', customerId, providerId: me.id, canWrite: true, createdAt: '' } }),
+      'POST /api/v1/conversations/conv-1/read': () => ({ status: 200, body: { conversationId: 'conv-1', readerId: me.id, messageIds: [], readAt: '' } }),
+      'GET /api/v1/conversations/conv-1/messages': () => ({ status: 200, body: [
+        ...price,
+        message('m2', { kind: 'photo', body: null, bookingId: 'b1', photoUrl: 'https://files/leak.jpg', sentAt: '2026-12-15T07:00:02Z' }),
+        message('m1', { kind: 'system', body: 'Asked for a price: Water drips from the AC', bookingId: 'b1', request: price.length ? { ...card, status: 'quoted' } : card }),
+      ] }),
+      'GET /api/v1/bookings/b1': () => ({ status: 200, body: price.length ? { ...asked, status: 'quoted', quotationStatus: 'pending' } : asked }),
+      'GET /api/v1/bookings/b1/quotation': () => ({ status: 404, body: { code: 'quotation.not_found' } }),
+      'POST /api/v1/bookings/b1/quotation': () => {
+        price = [message('m3', { kind: 'quotation', senderId: me.id, body: 'Price: $15.00', sentAt: '2026-12-15T07:10:00Z', quotation: {
+          versionId: 'v1', bookingId: 'b1', versionNo: 1, total: 15, currency: 'USD', status: 'pending', validUntil: card.start,
+          lines: [{ kind: 'labor', description: 'AC repair', quantity: 1, unitPrice: 15, amount: 15 }], jobStart: card.start, jobEnd: card.end, bookingStatus: 'quoted' } })]
+        return { status: 200, body: { id: 'q1', bookingId: 'b1', status: 'pending', versions: [] } }
+      },
+    })
+    await renderApp('/provider/chat/conv-1')
+    const request = await screen.findByRole('region', { name: 'Price request' })
+    expect(within(request).getByText('Water drips from the AC')).toBeInTheDocument()
+    expect(within(request).getByText('Sen Sok, about 4 km away')).toBeInTheDocument()
+    expect(within(request).getByText('You see the exact address after Dara pays.')).toBeInTheDocument()
+    expect(screen.getAllByRole('img', { name: 'Photo 1 of the problem' })).toHaveLength(1)
+    expect(await screen.findByRole('button', { name: "Can't do this job" })).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Send price' }))
+    const form = await screen.findByRole('dialog')
+    await userEvent.type(await within(form).findByLabelText('Price (USD)'), '15')
+    await userEvent.click(within(form).getByRole('button', { name: 'Send $15.00 to Dara' }))
+    const sent = await screen.findByRole('region', { name: 'Price' })
+    expect(within(sent).getByText('Waiting for Dara')).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Send a new price' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: "Can't do this job" })).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['pending', 'quoted', 'waiting'], ['accepted', 'payment_pending', 'paying'], ['accepted', 'paid', 'paid'], ['accepted', 'completed', 'paid'],
+    ['accepted', 'expired', 'notPaid'], ['accepted', 'cancelled', 'ended'], ['rejected', 'rejected', 'no'], ['superseded', 'quoted', 'replaced'], ['pending', 'cancelled', 'ended'],
+  ] as const)('a price that is %s on a %s booking is "%s"', (status, bookingStatus, state) => {
+    expect(priceState({ versionId: 'v', bookingId: 'b', versionNo: 1, total: 1, currency: 'USD', status, validUntil: '', lines: [], jobStart: null, jobEnd: null, bookingStatus })).toBe(state)
+  })
+
   it('keeps a failed message with a way to try again', async () => {
     let fail = true
     provider({
@@ -131,11 +190,11 @@ describe('provider chat', () => {
     provider({
       'GET /api/v1/conversations': () => ({ status: 200, body: { items: [summary()], total: 1, page: 1, pageSize: 50 } }),
       'POST /api/v1/bookings/b1/conversation': () => ({ status: 200, body: { id: 'conv-1', bookingId: 'b1', customerId, providerId: me.id, canWrite: false, createdAt: '2026-12-10T00:00:00Z' } }),
-      'GET /api/v1/conversations/conv-1/messages': () => ({ status: 200, body: [message('m1', { kind: 'quotation', body: null, quotation: { versionId: 'v1', bookingId: 'b1', versionNo: 2, total: 45, currency: 'USD', status: 'accepted', validUntil: '2026-12-20' } })] }),
+      'GET /api/v1/conversations/conv-1/messages': () => ({ status: 200, body: [message('m1', { kind: 'quotation', body: null, quotation: { versionId: 'v1', bookingId: 'b1', versionNo: 2, total: 45, currency: 'USD', status: 'accepted', validUntil: '2026-12-20', lines: [], jobStart: null, jobEnd: null, bookingStatus: 'completed' } })] }),
       'POST /api/v1/conversations/conv-1/read': () => ({ status: 200, body: { conversationId: 'conv-1', readerId: me.id, messageIds: [], readAt: '2026-12-15T07:10:00Z' } }),
     })
     await renderApp('/provider/chat/conv-1')
-    expect(await screen.findByText('Quotation, version 2')).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: 'Price' })).toBeInTheDocument()
     expect(screen.getByText('$45.00')).toBeInTheDocument()
     expect(await screen.findByText(/This chat is closed/)).toBeInTheDocument()
     expect(screen.queryByLabelText('Write a message')).not.toBeInTheDocument()
