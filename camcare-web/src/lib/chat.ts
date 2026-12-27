@@ -32,6 +32,9 @@ export type RequestCard = {
   start: string | null
   end: string | null
   respondBy: string | null
+  /** How many providers got the same request, and whether it closed because the customer paid another one. */
+  askedProviders?: number
+  choseAnother?: boolean
 }
 
 /** One chat message (REST answers and the live "message" event have the same shape). */
@@ -112,6 +115,7 @@ const notes: [RegExp, string][] = [
   [/^Said no to the price: (.+)\.$/, 'refused'],
   [/^Paid (.+) in CamCare\. The provider can now see the address\.$/, 'paid'],
   [/^The provider took another booking for this time\.$/, 'taken'],
+  [/^The customer chose another provider\.$/, 'choseAnother'],
   [/^Can't do this job: ([^]+)$/, 'cantDo'],
 ]
 

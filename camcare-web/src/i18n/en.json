@@ -67,7 +67,8 @@
     "disputed": "Problem reported",
     "refunded": "Refunded",
     "unknown": "Updated",
-    "revision_requested": "New price asked"
+    "revision_requested": "New price asked",
+    "closed": "Closed"
   },
   "auth": {
     "welcomeTitle": "CamCare for providers",
@@ -307,7 +308,8 @@
       "requested_quote": "A customer asks for a price. Ask what you need to know in the chat, then send a price. You go there only after they pay.",
       "accepted": "Accepted. The next step is a price for the customer.",
       "payment_pending_quote": "The customer accepted your price and is paying now. Wait for the payment before you go.",
-      "declined_taken": "Closed for you: another customer paid for this time. You don't need to do anything."
+      "declined_taken": "Closed for you: another customer paid for this time. You don't need to do anything.",
+      "chose_another": "The customer chose another provider. You don't need to do anything, and the time is free again."
     },
     "done": {
       "accepted": "Request accepted.",
@@ -322,7 +324,9 @@
     "theCustomer": "the customer",
     "distance": "About {{km}} km from your base",
     "photos": "Photos of the problem",
-    "openPhoto": "Open photo {{n}}"
+    "openPhoto": "Open photo {{n}}",
+    "askedSeveral": "{{name}} asked {{count}} providers. A fast, fair price helps you get this job.",
+    "askedSeveralSent": "{{name}} asked {{count}} providers and can compare your price."
   },
   "quotation": {
     "title": "Price",
@@ -572,7 +576,8 @@
       "refused": "Said no to the price: {{value}}.",
       "paid": "Paid {{value}} in CamCare. You can see the address now.",
       "cantDo": "Can't do this job: {{value}}",
-      "taken": "You took another booking for this time."
+      "taken": "You took another booking for this time.",
+      "choseAnother": "Chose another provider."
     }
   },
   "earnings": {

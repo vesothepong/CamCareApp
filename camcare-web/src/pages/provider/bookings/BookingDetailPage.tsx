@@ -12,10 +12,10 @@ import { StatusPill } from '@/components/ui/status-pill'
 import { ApiError } from '@/lib/api'
 import { chatApi } from '@/lib/chat'
 import { conversationsKey } from '../chat/live'
-import { endReason, bookingsApi, canCancel, canQuote, canStartNow, closedForTime, deadline, isPast, mapsLink, minutesLeft, pillFor, revisionAsked, statusKey, startEarlyMs, type Booking } from '@/lib/bookings'
+import { endReason, bookingsApi, canCancel, canQuote, canStartNow, closedForTime, deadline, isPast, mapsLink, minutesLeft, pillFor, reasonIsExplained, revisionAsked, statusKey, startEarlyMs, type Booking } from '@/lib/bookings'
 import { day, money, time, type Language } from '@/lib/format'
 import { ReasonDialog, useBookingAction, type ActionName } from './actions'
-import { SameTimeNote, countdownText } from './BookingCard'
+import { AskedNote, SameTimeNote, countdownText } from './BookingCard'
 import { useNow } from './hooks'
 import { QuotationSummary } from '../quotations/QuotationCard'
 import { SendPriceDialog } from '../quotations/SendPriceDialog'
@@ -82,6 +82,7 @@ function Detail({ booking }: { booking: Booking }) {
 
   const left = deadline(booking)
   const help = revisionAsked(booking) ? 'bookings.help.quoted_revision'
+    : booking.choseAnother ? 'bookings.help.chose_another'
     : booking.status === 'cancelled' && booking.cancelledByProvider != null ? `bookings.help.cancelled_by_${booking.cancelledByProvider ? 'you' : 'customer'}`
     : booking.status === 'declined' && closedForTime(booking) ? 'bookings.help.declined_taken'
     : quoteBased && (booking.status === 'requested' || booking.status === 'payment_pending') ? `bookings.help.${booking.status}_quote`
@@ -101,11 +102,12 @@ function Detail({ booking }: { booking: Booking }) {
         <MessageCustomer bookingId={booking.id} />
         <p className="mt-3 text-[15px] text-ink">{t(help)}</p>
         {left && <p className="mt-2 text-[14px] font-medium text-warning">{countdownText(booking, minutesLeft(left, now), t)}</p>}
-        {booking.cancelReason && !closedForTime(booking) && (
+        {booking.cancelReason && !reasonIsExplained(booking) && (
           <p className="mt-2 text-[14px] text-muted">{t('bookings.reason')}: {endReason(booking.cancelReason, t)}</p>
         )}
 
         <SameTimeNote booking={booking} className="mt-4" />
+        <AskedNote count={booking.askedProviders} status={booking.status} name={customer} className="mt-4" />
         {notice && <p role="status" className="mt-4 rounded-[var(--radius-field)] bg-success-tint px-3.5 py-2.5 text-[14px] font-medium text-success">{notice}</p>}
         {inlineError && <p role="alert" className="mt-4 rounded-[var(--radius-field)] bg-danger-tint px-3.5 py-2.5 text-[14px] font-medium text-danger">{inlineError}</p>}
 

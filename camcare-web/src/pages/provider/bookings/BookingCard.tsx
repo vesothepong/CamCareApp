@@ -3,7 +3,7 @@ import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { StatusPill } from '@/components/ui/status-pill'
-import { deadline, minutesLeft, pillFor, statusKey, type Booking } from '@/lib/bookings'
+import { deadline, minutesLeft, pillFor, statusKey, type Booking, type BookingStatus } from '@/lib/bookings'
 import i18n from '@/i18n'
 import { day, money, shortDay, time, type Language } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -68,6 +68,18 @@ export function SameTimeNote({ booking, className }: { booking: Booking; classNa
     <p className={cn('flex items-start gap-2 rounded-[var(--radius-field)] px-3 py-2 text-[13px] font-medium', booking.timeHeld ? 'bg-warning-tint text-warning' : 'bg-primary-tint text-primary-dark', className)}>
       {booking.timeHeld ? <Hourglass aria-hidden className="mt-0.5 size-4 shrink-0" /> : <Users aria-hidden className="mt-0.5 size-4 shrink-0" />}
       {booking.timeHeld ? t('bookings.timeHeld') : t('bookings.sameTime', { count: (booking.othersWaiting ?? 0) + 1 })}
+    </p>
+  )
+}
+
+/** On an open price request: the customer asked other providers too, so a fast answer helps. */
+export function AskedNote({ count, status, name, className }: { count?: number; status: BookingStatus; name: string; className?: string }) {
+  const { t } = useTranslation()
+  if (!count || count < 2 || (status !== 'requested' && status !== 'quoted')) return null
+  return (
+    <p className={cn('flex items-start gap-2 rounded-[var(--radius-field)] bg-primary-tint px-3 py-2 text-[13px] font-medium text-primary-dark', className)}>
+      <Users aria-hidden className="mt-0.5 size-4 shrink-0" />
+      {t(status === 'requested' ? 'bookings.askedSeveral' : 'bookings.askedSeveralSent', { name, count })}
     </p>
   )
 }

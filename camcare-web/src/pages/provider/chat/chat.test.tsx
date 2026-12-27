@@ -117,7 +117,7 @@ describe('provider chat', () => {
 
   it('shows a price request with its photos, and answers it from the chat', async () => {
     const card = {
-      bookingId: 'b1', bookingCode: 'CC-1001', status: 'requested' as const, serviceTitle: 'AC repair', serviceTitleKm: null, problem: 'Water drips from the AC',
+      bookingId: 'b1', bookingCode: 'CC-1001', status: 'requested' as const, serviceTitle: 'AC repair', serviceTitleKm: null, problem: 'Water drips from the AC', askedProviders: 3,
       district: 'Sen Sok', distanceKm: 4, start: '2030-01-15T07:00:00Z', end: '2030-01-15T09:00:00Z', respondBy: null,
     }
     let price: ChatMessage[] = []
@@ -144,6 +144,7 @@ describe('provider chat', () => {
     const request = await screen.findByRole('region', { name: 'Price request' })
     expect(within(request).getByText('Water drips from the AC')).toBeInTheDocument()
     expect(within(request).getByText('Sen Sok, about 4 km away')).toBeInTheDocument()
+    expect(within(request).getByText('Dara asked 3 providers. A fast, fair price helps you get this job.')).toBeInTheDocument()
     expect(within(request).getByText('You see the exact address after Dara pays.')).toBeInTheDocument()
     expect(screen.getAllByRole('img', { name: 'Photo 1 of the problem' })).toHaveLength(1)
     expect(await screen.findByRole('button', { name: "Can't do this job" })).toBeInTheDocument()

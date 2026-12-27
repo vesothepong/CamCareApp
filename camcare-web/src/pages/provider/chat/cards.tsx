@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { StatusPill, type PillKind } from '@/components/ui/status-pill'
 import { pillFor } from '@/lib/bookings'
+import { AskedNote } from '../bookings/BookingCard'
 import type { PriceCard, RequestCard } from '@/lib/chat'
 import { day, money, shortDay, time, type Language } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -17,7 +18,7 @@ export function RequestMessage({ request, photos, name, onPhotoError }: { reques
     <section aria-label={t('chat.request.title')} className="my-1.5 w-full max-w-sm self-start rounded-[var(--radius-control)] border border-border/70 bg-surface p-4">
       <div className="flex items-center justify-between gap-2">
         <h3 className="text-[15px] font-semibold text-ink">{t('chat.request.title')}</h3>
-        <StatusPill kind={pillFor(request.status)}>{t(`status.${request.status}`)}</StatusPill>
+        <StatusPill kind={pillFor(request.status)}>{t(request.choseAnother ? 'status.closed' : `status.${request.status}`)}</StatusPill>
       </div>
       {service && <p className="text-[13px] text-muted">{t('chat.request.for', { service })}</p>}
       {photos.length > 0 && (
@@ -33,6 +34,8 @@ export function RequestMessage({ request, photos, name, onPhotoError }: { reques
         </ul>
       )}
       <p className="mt-3 whitespace-pre-wrap break-words text-[15px] text-ink">{request.problem}</p>
+      <AskedNote count={request.askedProviders} status={request.status} name={name} className="mt-3" />
+      {request.choseAnother && <p className="mt-3 text-[14px] font-medium text-ink">{t('bookings.help.chose_another')}</p>}
       <dl className="mt-3 flex flex-col gap-1.5 border-t border-border/60 pt-3 text-[14px] text-ink">
         <div className="flex gap-2">
           <dt className="mt-0.5 text-muted"><CalendarClock aria-hidden className="size-4" /><span className="sr-only">{t('chat.request.when')}</span></dt>

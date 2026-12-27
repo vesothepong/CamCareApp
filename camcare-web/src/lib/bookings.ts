@@ -46,6 +46,10 @@ export type Booking = {
   distanceKm?: number | null
   /** A cancelled booking: whether the provider or the customer cancelled it. */
   cancelledByProvider?: boolean | null
+  /** How many providers got the same price request; 1 for any other booking. */
+  askedProviders?: number
+  /** Closed by itself, because the customer paid another provider they had asked for a price. */
+  choseAnother?: boolean
 }
 
 const takenReason = 'The provider took another booking for this time.'
@@ -58,6 +62,11 @@ const systemReasons: Record<string, string> = {
 /** CamCare closed it because another customer paid for the time: the provider declined nobody. */
 export function closedForTime(b: Booking) {
   return b.cancelReason === takenReason
+}
+
+/** Reasons that the page already explains in a sentence of its own. */
+export function reasonIsExplained(b: Booking) {
+  return closedForTime(b) || !!b.choseAnother
 }
 
 /** Why a booking ended. Reasons that CamCare wrote are shown in the provider's language; a person's own words stay as written. */
@@ -233,6 +242,7 @@ export function isSameCambodiaDay(iso: string, day: Date) {
 
 /** The status shown on a pill: "New price asked" when the customer wants another one. */
 export function statusKey(b: Booking) {
+  if (b.choseAnother) return 'status.closed'
   return revisionAsked(b) ? 'status.revision_requested' : `status.${b.status}`
 }
 

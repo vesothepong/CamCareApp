@@ -127,6 +127,22 @@ describe('provider bookings', () => {
     expect(await screen.findByText(text)).toBeInTheDocument()
   })
 
+  it('says when the customer asked other providers too', async () => {
+    provider([booking({ bookingType: 'quote_based', askedProviders: 3 })], { 'GET /api/v1/bookings/b1/quotation': () => ({ status: 404, body: { code: 'quotation.not_found' } }) })
+    await renderApp('/provider/bookings/b1')
+    expect(await screen.findByText(/asked 3 providers\. A fast, fair price/)).toBeInTheDocument()
+  })
+
+  it('explains a request that closed because the customer chose another provider', async () => {
+    provider([booking({ status: 'cancelled', bookingType: 'quote_based', askedProviders: 3, choseAnother: true, cancelledByProvider: false, cancelReason: 'The customer chose another provider.' })],
+      { 'GET /api/v1/bookings/b1/quotation': () => ({ status: 404, body: { code: 'quotation.not_found' } }) })
+    await renderApp('/provider/bookings/b1')
+    expect(await screen.findByText(/chose another provider\. You don't need to do anything/)).toBeInTheDocument()
+    expect(screen.getByText('Closed')).toBeInTheDocument()
+    expect(screen.queryByText(/Reason/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/asked 3 providers/)).not.toBeInTheDocument()
+  })
+
   it('explains a request that CamCare closed because the time was taken', async () => {
     provider([booking({ status: 'declined', cancelReason: 'The provider took another booking for this time.' })])
     await renderApp('/provider/bookings/b1')
