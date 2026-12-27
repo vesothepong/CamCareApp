@@ -7,6 +7,7 @@ struct ChatView: View {
     @State private var pickedPhoto: PhotosPickerItem?
     @State private var viewing: URL?
     @State private var paying: QuotationCardInfo?
+    @State private var payingExtra: ExtraWork?
     @State private var refusing: QuotationCardInfo?
     @State private var listenerId: UUID?
     @FocusState private var composing: Bool
@@ -82,6 +83,11 @@ struct ChatView: View {
                 }
             }
         }
+        .sheet(item: $payingExtra, onDismiss: { Task { await model.reloadLatest() } }) { extra in
+            NavigationStack {
+                KhqrPaymentView(extra: extra) { Task { await model.reloadLatest() } }
+            }
+        }
         .confirmationDialog("Say no to this price? Your request ends.", isPresented: Binding(get: { refusing != nil }, set: { if !$0 { refusing = nil } }),
                             titleVisibility: .visible, presenting: refusing) { price in
             Button("No, thank you", role: .destructive) { Task { _ = await model.answer(price, accept: false) } }
@@ -126,6 +132,10 @@ struct ChatView: View {
                                    photos: message.bookingId.flatMap { lines.photos[$0] } ?? [],
                                    answering: model.answering != nil && model.answering == message.quotation?.versionId,
                                    priceError: message.quotation?.step() == .answer ? model.priceError : nil,
+                                   decliningExtra: model.decliningExtra != nil && model.decliningExtra == message.extra?.id,
+                                   extraError: message.extra?.status == .asked ? model.extraError : nil,
+                                   onPayExtra: { payingExtra = $0 },
+                                   onDeclineExtra: { extra in Task { await model.declineExtra(extra) } },
                                    onAccept: { price in Task { await acceptAndPay(price) } },
                                    onRefuse: { refusing = $0 },
                                    onOpenPhoto: { viewing = $0 },
@@ -264,6 +274,10 @@ private struct MessageRow: View {
     let photos: [URL]
     let answering: Bool
     let priceError: String?
+    let decliningExtra: Bool
+    let extraError: String?
+    let onPayExtra: (ExtraWork) -> Void
+    let onDeclineExtra: (ExtraWork) -> Void
     let onAccept: (QuotationCardInfo) -> Void
     let onRefuse: (QuotationCardInfo) -> Void
     let onOpenPhoto: (URL) -> Void
@@ -274,6 +288,12 @@ private struct MessageRow: View {
         case .system where message.request != nil:
             if let request = message.request {
                 RequestBubble(request: request, photos: photos, onOpenPhoto: onOpenPhoto, onPhotoFailed: onPhotoFailed)
+                    .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
+            }
+        case .system where message.extra != nil:
+            if let extra = message.extra {
+                ExtraWorkCard(extra: extra, busy: decliningExtra, error: extraError, onPay: { onPayExtra(extra) }, onDecline: { onDeclineExtra(extra) })
+                    .frame(maxWidth: 310)
                     .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
             }
         case .system:

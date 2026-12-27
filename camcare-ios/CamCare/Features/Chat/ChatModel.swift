@@ -164,6 +164,25 @@ final class ChatModel {
         }
     }
 
+    // MARK: Extra work
+
+    private(set) var decliningExtra: UUID?
+    private(set) var extraError: String?
+
+    /// "Only do the first job".
+    func declineExtra(_ extra: ExtraWork) async {
+        guard decliningExtra == nil else { return }
+        decliningExtra = extra.id
+        defer { decliningExtra = nil }
+        do throws(APIError) {
+            let _: ExtraWork = try await APIClient.shared.post("api/v1/extra-work/\(extra.id.uuidString)/decline")
+            extraError = nil
+        } catch {
+            if !error.isCancelled { extraError = error.message }
+        }
+        await reloadLatest()
+    }
+
     // MARK: Sending
 
     func sendDraft() async {

@@ -80,6 +80,8 @@ struct ChatMessage: Codable, Identifiable, Hashable, Sendable {
     /// The booking of a price request's card, and of the photos sent with it.
     var bookingId: UUID? = nil
     var request: RequestCardInfo? = nil
+    /// Set on the card of extra work the provider asked for during a job.
+    var extra: ExtraWork? = nil
 }
 
 /// The messages as the chat shows them: a request's photos go on its card. Photos whose card is on an earlier page
@@ -108,6 +110,11 @@ enum ChatNote {
     static func text(_ body: String) -> String {
         if body == "Asked for a new price." { return String(localized: "Asked for a new price.") }
         if body == "The provider took another booking for this time." { return String(localized: "The provider took another booking for this time.") }
+        if body == "Only the first job, no extra work." { return String(localized: "Only the first job, no extra work.") }
+        if body == "Took back the extra work." { return String(localized: "The provider took back the extra work.") }
+        if let price = inside(body, "Paid ", " for the extra work. The provider can start it.") {
+            return String(localized: "Paid \(price) for the extra work. The provider can start it.")
+        }
         if body == "The customer chose another provider." { return String(localized: "You chose another provider.") }
         if let price = inside(body, "Accepted the price: ", ".") { return String(localized: "Accepted the price: \(price).") }
         if let price = inside(body, "Said no to the price: ", ".") { return String(localized: "Said no to the price: \(price).") }

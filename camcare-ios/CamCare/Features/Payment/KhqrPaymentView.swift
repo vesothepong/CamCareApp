@@ -6,6 +6,7 @@ struct KhqrPaymentView: View {
     let serviceTitle: String?
     /// Called once the payment succeeded, before the sheet closes, so the booking can reload.
     let onPaid: () -> Void
+    private let isExtra: Bool
 
     @State private var model: KhqrPaymentModel
     @Environment(\.dismiss) private var dismiss
@@ -15,6 +16,15 @@ struct KhqrPaymentView: View {
         _model = State(initialValue: KhqrPaymentModel(bookingId: bookingId))
         self.serviceTitle = serviceTitle
         self.onPaid = onPaid
+        isExtra = false
+    }
+
+    /// Paying for extra work found during the job.
+    init(extra: ExtraWork, onPaid: @escaping () -> Void) {
+        _model = State(initialValue: KhqrPaymentModel(extraWorkId: extra.id))
+        serviceTitle = extra.description
+        self.onPaid = onPaid
+        isExtra = true
     }
 
     var body: some View {
@@ -185,7 +195,7 @@ struct KhqrPaymentView: View {
                 Text("Paid \(CambodiaTime.day(paidAt)) at \(CambodiaTime.time(paidAt))")
                     .font(Fonts.caption).foregroundStyle(Palette.muted)
             }
-            Text("Your booking is confirmed. The provider has been told.")
+            Text(isExtra ? "The provider can start the extra work now." : "Your booking is confirmed. The provider has been told.")
                 .font(Fonts.body).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
             Button("Done") {
                 onPaid()

@@ -12,6 +12,9 @@ struct BookingDetailView: View {
     @State private var cancelReason = ""
     @State private var refusing = false
     @State private var paying = false
+    /// Other problems the provider found during the job.
+    @State private var extraWork: ExtraWorkList?
+    @State private var payingExtra: ExtraWork?
     @State private var chatting = false
     /// For a finished job: whether it can be rated, and the customer's review once written.
     @State private var reviewState: BookingReviewState?
@@ -86,6 +89,13 @@ struct BookingDetailView: View {
                 }
                 if let alternatives {
                     alternativesSection(alternatives)
+                }
+                if let extraWork {
+                    ForEach(extraWork.items.filter { $0.status != .withdrawn }) { extra in
+                        ExtraWorkCard(extra: extra, busy: working, answerable: booking.status == .inProgress,
+                                      onPay: { payingExtra = extra },
+                                      onDecline: { Task { await declineExtra(extra) } })
+                    }
                 }
                 if let error {
                     Text(error)
@@ -202,6 +212,11 @@ struct BookingDetailView: View {
                 KhqrPaymentView(bookingId: booking.id, serviceTitle: booking.serviceTitle) {
                     Task { await refresh() }
                 }
+            }
+        }
+        .sheet(item: $payingExtra, onDismiss: { Task { await refresh() } }) { extra in
+            NavigationStack {
+                KhqrPaymentView(extra: extra) { Task { await refresh() } }
             }
         }
         .confirmationDialog("Say no to this price? Your request ends.", isPresented: $refusing, titleVisibility: .visible) {
@@ -460,6 +475,12 @@ struct BookingDetailView: View {
             money = nil
         }
 
+        if booking.status.mayHaveExtraWork {
+            if let fresh: ExtraWorkList = try? await APIClient.shared.get("api/v1/bookings/\(booking.id.uuidString)/extra-work") {
+                extraWork = fresh
+            }
+        }
+
         guard isQuote else { return }
         do throws(APIError) {
             quotation = try await APIClient.shared.get("api/v1/bookings/\(booking.id.uuidString)/quotation")
@@ -479,6 +500,19 @@ struct BookingDetailView: View {
             try await APIClient.shared.post("api/v1/bookings/\(booking.id.uuidString)/quotation/\(version.id.uuidString)/decision",
                                             body: Body(decision: decision.rawValue))
         }
+    }
+
+    /// "Only do the first job".
+    private func declineExtra(_ extra: ExtraWork) async {
+        working = true
+        defer { working = false }
+        do throws(APIError) {
+            let _: ExtraWork = try await APIClient.shared.post("api/v1/extra-work/\(extra.id.uuidString)/decline")
+            error = nil
+        } catch {
+            if !error.isCancelled { self.error = error.message }
+        }
+        await refresh()
     }
 
     private func cancel() async {

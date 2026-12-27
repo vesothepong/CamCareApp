@@ -50,7 +50,7 @@ struct AlertsView: View {
         .refreshable { await alerts.refresh() }
         .navigationDestination(item: $opened) { alert in
             if let booking = alert.bookingId {
-                if alert.conversationId != nil || alert.kind == "quotation_received" { // a price is answered in the chat
+                if alert.conversationId != nil || ["quotation_received", "extra_asked"].contains(alert.kind) { // answered in the chat
                     ChatView(opener: .booking(booking, title: String(localized: "Chat")))
                 } else {
                     BookingLoaderView(bookingId: booking)
@@ -97,6 +97,7 @@ private struct AlertRow: View {
         case "booking_accepted", "job_done": "checkmark.circle"
         case "booking_declined", "booking_expired", "booking_cancelled": "xmark.circle"
         case "quotation_received": "tag"
+        case "extra_asked": "wrench.adjustable"
         case "visit_booked": "calendar"
         case "visit_time_asked": "calendar.badge.clock"
         case "job_started": "wrench.and.screwdriver"

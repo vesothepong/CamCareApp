@@ -6275,6 +6275,136 @@
           }
         }
       }
+    },
+    "Extra work found" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "រកឃើញការងារបន្ថែម"
+          }
+        }
+      }
+    },
+    "Work" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ការងារ"
+          }
+        }
+      }
+    },
+    "Parts" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "គ្រឿងបន្លាស់"
+          }
+        }
+      }
+    },
+    "You already paid %@ for the first job. That price stays the same." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកបានបង់ %@ សម្រាប់ការងារដំបូងរួចហើយ។ តម្លៃនោះនៅដដែល។"
+          }
+        }
+      }
+    },
+    "Approve and pay %@" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "យល់ព្រម និងបង់ %@"
+          }
+        }
+      }
+    },
+    "Only do the first job" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ធ្វើតែការងារដំបូង"
+          }
+        }
+      }
+    },
+    "The provider starts extra work only after you approve it." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកផ្តល់សេវាចាប់ផ្តើមការងារបន្ថែម តែក្រោយពេលអ្នកយល់ព្រមប៉ុណ្ណោះ។"
+          }
+        }
+      }
+    },
+    "Only the first job" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "តែការងារដំបូង"
+          }
+        }
+      }
+    },
+    "Taken back" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បានដកវិញ"
+          }
+        }
+      }
+    },
+    "Only the first job, no extra work." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "តែការងារដំបូង គ្មានការងារបន្ថែមទេ។"
+          }
+        }
+      }
+    },
+    "The provider took back the extra work." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកផ្តល់សេវាបានដកការងារបន្ថែមវិញ។"
+          }
+        }
+      }
+    },
+    "Paid %@ for the extra work. The provider can start it." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បានបង់ %@ សម្រាប់ការងារបន្ថែម។ អ្នកផ្តល់សេវាអាចចាប់ផ្តើមបាន។"
+          }
+        }
+      }
+    },
+    "The provider can start the extra work now." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកផ្តល់សេវាអាចចាប់ផ្តើមការងារបន្ថែមឥឡូវនេះ។"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Gets a KHQR code for a booking, then asks the backend every few seconds whether Bakong has seen the transfer.
+/// Gets a KHQR code for a booking or its extra work, then asks the backend every few seconds whether Bakong has seen the transfer.
 @Observable
 final class KhqrPaymentModel {
     enum Phase: Equatable {
@@ -11,7 +11,8 @@ final class KhqrPaymentModel {
         case failed(String)
     }
 
-    let bookingId: UUID
+    /// Where a code is made: for the job, or for extra work found during it.
+    private let codePath: String
     private(set) var phase: Phase = .starting
 
     var isPaid: Bool {
@@ -27,7 +28,11 @@ final class KhqrPaymentModel {
     static let checkEvery: Duration = .seconds(3)
 
     init(bookingId: UUID) {
-        self.bookingId = bookingId
+        codePath = "api/v1/bookings/\(bookingId.uuidString)/payments/khqr"
+    }
+
+    init(extraWorkId: UUID) {
+        codePath = "api/v1/extra-work/\(extraWorkId.uuidString)/payments/khqr"
     }
 
     var payment: KhqrPayment? {
@@ -47,7 +52,7 @@ final class KhqrPaymentModel {
         phase = .starting
         connectionNote = nil
         do throws(APIError) {
-            let payment: KhqrPayment = try await APIClient.shared.post("api/v1/bookings/\(bookingId.uuidString)/payments/khqr")
+            let payment: KhqrPayment = try await APIClient.shared.post(codePath)
             apply(payment)
         } catch {
             if error.isCancelled { return } // the screen closed or refreshed: not a network problem

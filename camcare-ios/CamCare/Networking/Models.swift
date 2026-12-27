@@ -227,6 +227,14 @@ enum BookingStatus: String, Codable, Sendable, CaseIterable {
         }
     }
 
+    /// The job was started, so the provider may have asked for extra work.
+    var mayHaveExtraWork: Bool {
+        switch self {
+        case .inProgress, .awaitingConfirmation, .completed, .disputed, .refunded: true
+        default: false
+        }
+    }
+
     /// Either side can still cancel (the backend allows it until the booking is paid).
     var customerCanCancel: Bool {
         switch self {

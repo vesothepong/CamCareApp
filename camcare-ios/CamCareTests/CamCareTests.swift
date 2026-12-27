@@ -342,6 +342,21 @@ struct ChatTests {
         #expect(model.alsoAsk.isEmpty) // no longer free, so no longer asked
     }
 
+    @Test func extraWorkArrivesOnItsCardAndOnTheBooking() throws {
+        let extra = """
+        {"id":"0193b7a2-0000-7000-8000-000000000051","bookingId":"0193b7a2-0000-7000-8000-000000000010","description":"The fan motor is broken too",
+        "labor":3,"parts":5,"amount":8,"currency":"USD","status":"asked","alreadyPaid":15,"createdAt":"2026-12-26T05:00:00Z"}
+        """
+        let list = try JSONCoding.decoder.decode(ExtraWorkList.self, from: Data("{\"items\":[\(extra)],\"commissionRate\":null}".utf8))
+        #expect(list.waiting?.amount == 8 && list.waiting?.alreadyPaid == 15)
+        let message = try JSONCoding.decoder.decode(ChatMessage.self, from: Data("""
+        {"id":"0193b7a2-0000-7000-8000-000000000052","conversationId":"0193b7a2-0000-7000-8000-000000000031","senderId":"0193b7a2-0000-7000-8000-000000000013",
+        "kind":"system","body":"Extra work: The fan motor is broken too, $8.00","photoUrl":null,"quotation":null,"extra":\(extra),"sentAt":"2026-12-26T05:00:00Z","readAt":null}
+        """.utf8))
+        #expect(message.extra?.status == .asked)
+        #expect(ChatNote.text("Paid $8.00 for the extra work. The provider can start it.") == "Paid $8.00 for the extra work. The provider can start it.")
+    }
+
     @Test func notesReadInTheAppsLanguageAndPeoplesWordsStay() {
         #expect(ChatNote.text("The customer chose another provider.") == "You chose another provider.")
         #expect(ChatNote.text("Accepted the price: $15.00.") == "Accepted the price: $15.00.")
