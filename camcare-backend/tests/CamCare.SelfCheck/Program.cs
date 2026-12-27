@@ -276,6 +276,7 @@ AlertChecks.Run(Check, Throws, now);
 AlertClientChecks.RunClient(Check);
 TrustChecks.Run(Check, now);
 AccountChecks.Run(Check, now);
+ProviderCheckChecks.Run(Check);
 
 Console.WriteLine();
 Console.WriteLine($"{passed} passed, {failed} failed");

@@ -123,6 +123,7 @@ namespace CamCare.Infrastructure
             var trust = new MemTrustStore(market, users, reviews);
             services.AddSingleton<CamCare.Application.Features.Trust.ITrustStore>(trust);
             services.AddSingleton<CamCare.Application.Features.MoneySafety.IMoneyStore>(money);
+            services.AddSingleton<CamCare.Application.Features.Trust.IProviderCheckStore>(new MemProviderChecks(market, money, attachments));
 
             // Step 3: deleting accounts, settings, exports and the Help contacts.
             services.AddSingleton<CamCare.Application.Features.Accounts.IAccountDeletionStore>(new MemAccountDeletionStore(market, users, money, trust));

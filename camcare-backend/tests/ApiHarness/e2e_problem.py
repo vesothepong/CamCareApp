@@ -236,6 +236,11 @@ check("whose fault doesn't fit a customer's report", fault(w["id"], "provider")[
 s, _ = call("POST", f"/api/v1/admin/disputes/{w['id']}/decision", {"decision": "refund", "refundAmount": None, "note": None, "mark": True}, admin)
 check("a full refund with a mark", s == 200 and [r["amount"] for r in money(j8, b)["refunds"]] == [15] and money(j8, prov)["marked"] is True)
 
+# Three marks paused the provider (see e2e_record.py); the admin lets them go on, so the test can too.
+pid = view(j8, prov)["providerId"]
+check("three marks in 30 days paused the provider", call("GET", "/api/v1/provider/record", token=prov)[1]["paused"] is True)
+call("POST", f"/api/v1/admin/provider-checks/{pid}", {"note": "Spoke with the provider"}, admin)
+
 # ---------- After the job: "Did you pay the provider anything outside CamCare?" ----------
 def finished(token, start):
     bid = book(token, start)

@@ -269,6 +269,14 @@ internal sealed class RecordingAlerts : IAlerts
         Reported.Add((userId, alert));
         return Task.CompletedTask;
     }
+
+    public List<(Guid ProviderId, bool Paused)> Records { get; } = [];
+
+    public Task ProviderRecordAsync(Guid providerId, bool paused, CancellationToken cancellationToken)
+    {
+        Records.Add((providerId, paused));
+        return Task.CompletedTask;
+    }
 }
 
 internal sealed class BrokenStore : INotificationStore

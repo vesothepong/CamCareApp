@@ -48,7 +48,7 @@ internal static class MarketplaceChecks
         var attachments = new MemAttachments();
         var views = new MessageViewBuilder(attachments, files, m, m, m, m, m.Extras);
         RequestBookingHandler Request(ICurrentUser u) => new(u, m, m, m, m, m, new BookingChatPoster(chats, pushed, views), m, alerts, clock);
-        BookingLifecycleHandler Life(ICurrentUser u) => new(u, m, m, m, m, m, m.Extras, m, new BookingChatPoster(chats, pushed, views), m, alerts, clock);
+        BookingLifecycleHandler Life(ICurrentUser u) => new(u, m, m, m, m, m, m.Extras, new CamCare.Application.Features.MoneySafety.PartsReceipt(m, m.Extras, new MemProviderChecks(m, new MemMoneyStore(m, new MemPayments(m)), attachments)), m, new BookingChatPoster(chats, pushed, views), m, alerts, clock);
 
         var tuesday = new DateOnly(2026, 12, 8);
         var monday = new DateOnly(2026, 12, 7);
@@ -608,6 +608,12 @@ internal sealed class MemMarket : ICatalogRepository, IScheduleRepository, IBook
     public Task<IReadOnlyList<Booking>> ListOpenOfCustomerAsync(Guid customerId, CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<Booking>>(Bookings.Where(b => b.CustomerId == customerId && (BookingStateMachine.HoldsSlot(b.Status)
             || b.Status is BookingStatus.Requested or BookingStatus.Accepted or BookingStatus.InspectionScheduled or BookingStatus.Quoted)).ToList());
+    /// <summary>Providers paused by their marks.</summary>
+    public Dictionary<Guid, DateTimeOffset> Paused { get; } = [];
+
+    public Task<bool> IsListedAsync(Guid providerId, CancellationToken cancellationToken) =>
+        Task.FromResult(Providers.All.Any(p => p.Id == providerId && p.Status == ProviderStatus.Verified) && !Paused.ContainsKey(providerId));
+
     public Task<bool> BooksInstantlyAsync(Guid providerId, CancellationToken cancellationToken) =>
         Task.FromResult(Providers.All.Any(p => p.Id == providerId && p.InstantBooking));
 
