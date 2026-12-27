@@ -157,7 +157,8 @@ struct BookingFormView: View {
             pickedPhotos = []
             Task {
                 for item in items {
-                    await model.addPhoto(try? await item.loadTransferable(type: Data.self))
+                    let data = try? await item.loadTransferable(type: Data.self)
+                    model.addPhoto(data)
                 }
             }
         }
@@ -446,13 +447,14 @@ struct BookingFormView: View {
                         }
                 }
                 if model.photos.count < BookingFormModel.maxPhotos {
+                    let isFirst = model.photos.isEmpty // read here: the picker draws its label outside the main actor
                     PhotosPicker(selection: $pickedPhotos, maxSelectionCount: BookingFormModel.maxPhotos - model.photos.count, matching: .images) {
                         VStack(spacing: 4) {
                             Image(systemName: "camera").font(.system(size: 22, weight: .medium))
-                            Text(model.photos.isEmpty ? "Add a photo" : "Add").font(Fonts.app(13, .medium, relativeTo: .subheadline))
+                            Text(isFirst ? "Add a photo" : "Add").font(Fonts.app(13, .medium, relativeTo: .subheadline))
                         }
                         .foregroundStyle(Palette.primaryDark)
-                        .frame(maxWidth: model.photos.isEmpty ? .infinity : 92, minHeight: 92)
+                        .frame(maxWidth: isFirst ? .infinity : 92, minHeight: 92)
                         .background(Palette.primaryTint, in: .rect(cornerRadius: 14))
                     }
                     .buttonStyle(.plain)
