@@ -31,6 +31,7 @@ services:
       - ./db/migrations/020_price_first.sql:/docker-entrypoint-initdb.d/020-price-first.sql:ro
       - ./db/migrations/021_instant_booking.sql:/docker-entrypoint-initdb.d/021-instant-booking.sql:ro
       - ./db/migrations/022_ask_several.sql:/docker-entrypoint-initdb.d/022-ask-several.sql:ro
+      - ./db/migrations/023_extra_work.sql:/docker-entrypoint-initdb.d/023-extra-work.sql:ro
       - dbdata:/var/lib/postgresql/data
     ports:
       # Only this computer can reach the database (not other devices on the same Wi-Fi).

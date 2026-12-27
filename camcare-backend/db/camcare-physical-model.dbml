@@ -373,6 +373,7 @@ Table messages {
   body text
   attachment_id uuid [ref: > attachments.id]
   booking_id uuid [ref: > bookings.id, note: "the card of a price request, and its photos"]
+  extra_work_id uuid [ref: > extra_works.id]
   sent_at timestamptz [not null, default: `now()`]
   read_at timestamptz
   indexes { (conversation_id, sent_at) }
@@ -380,9 +381,25 @@ Table messages {
 
 // ---------- Money ----------
 
+Table extra_works {
+  id uuid [pk, default: `gen_random_uuid()`]
+  booking_id uuid [not null, ref: > bookings.id]
+  description varchar(300) [not null]
+  labor_amount numeric(12,2) [not null]
+  parts_amount numeric(12,2) [not null, note: "no commission on parts"]
+  currency char(3) [not null, default: 'USD']
+  status varchar(12) [not null, default: 'asked', note: "asked, paid, declined, withdrawn"]
+  commission_amount numeric(12,2)
+  created_at timestamptz [not null, default: `now()`]
+  closed_at timestamptz
+  indexes { booking_id }
+  Note: 'Another problem found during a job, with its own price and payment.'
+}
+
 Table payments {
   id uuid [pk, default: `gen_random_uuid()`]
   booking_id uuid [not null, ref: > bookings.id]
+  extra_work_id uuid [ref: > extra_works.id, note: "null for the job itself"]
   gateway varchar(30) [not null]
   gateway_ref varchar(100)
   idempotency_key varchar(100) [not null, unique]
