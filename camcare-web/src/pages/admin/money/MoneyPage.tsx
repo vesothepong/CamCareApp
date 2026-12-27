@@ -8,13 +8,14 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { ChoiceCard } from '@/components/ui/choice'
 import { Field } from '@/components/ui/field'
+import { ProofPhoto } from '@/components/ui/proof-photo'
 import { KhqrCard } from '@/components/ui/khqr-card'
 import { Spinner } from '@/components/ui/spinner'
 import { ErrorState, Skeleton } from '@/components/ui/states'
 import { TextareaField } from '@/components/ui/textarea'
 import { ApiError } from '@/lib/api'
 import { day, money, shortDay, type Language } from '@/lib/format'
-import { moneyApi, type AdminDispute, type AdminMoney, type AdminRefund, type DisputeDecision, type Payee } from '@/lib/money'
+import { moneyApi, type AdminDispute, type AdminMoney, type AdminRefund, type DisputeDecision, type Payee, type ProblemFault } from '@/lib/money'
 import { displayPhone } from '@/lib/phone'
 
 export const adminMoneyKey = ['admin', 'money'] as const
@@ -43,7 +44,7 @@ export function AdminMoneyPage() {
             {queue.data.refunds.map((r) => <RefundCard key={r.id} refund={r} language={language} />)}
           </Section>
           <Section icon={ShieldAlert} title={t('adminMoney.disputes', { count: queue.data.disputes.length })} empty={t('adminMoney.noDisputes')} help={t('adminMoney.disputesHelp')}>
-            {queue.data.disputes.map((d) => <DisputeCard key={d.id} dispute={d} language={language} />)}
+            {queue.data.disputes.map((d) => d.kind ? <FaultCard key={d.id} dispute={d} language={language} /> : <DisputeCard key={d.id} dispute={d} language={language} />)}
           </Section>
           <Section icon={Banknote} title={t('adminMoney.payouts', { count: queue.data.payouts.length })} empty={t('adminMoney.noPayouts')} help={t('adminMoney.payoutsHelp')}>
             {queue.data.payouts.map((p) => <PayeeCard key={p.providerId} payee={p} language={language} />)}
@@ -191,37 +192,91 @@ function RefundCard({ refund, language }: { refund: AdminRefund; language: Langu
   )
 }
 
+function DisputeHead({ dispute, language }: { dispute: AdminDispute; language: Language }) {
+  const { t } = useTranslation()
+  return (
+    <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="min-w-0">
+        <p className="text-[16px] font-semibold text-ink">{dispute.serviceTitle}</p>
+        <p className="text-[14px] text-muted">{t('adminMoney.between', { customer: dispute.customerName, provider: dispute.providerName })}</p>
+        {!!dispute.recentMarks && <p className="mt-1 text-[14px] font-medium text-warning">{t('adminMoney.marks', { count: dispute.recentMarks })}</p>}
+      </div>
+      <div className="text-right text-[13px] text-muted">
+        <Link to={`/admin/bookings?q=${dispute.bookingCode}`} className="font-medium text-primary-dark hover:underline">{dispute.bookingCode}</Link>
+        <p className="text-[15px] font-semibold text-ink tabular-nums">{money(dispute.total, dispute.currency, language)}</p>
+        <p>{t('adminMoney.reportedOn', { day: day(dispute.createdAt, language) })}</p>
+      </div>
+    </div>
+  )
+}
+
+function Side({ title, text, missing, photo, photoLabel }: { title: string; text: string | null; missing: string; photo?: string | null; photoLabel?: string }) {
+  return (
+    <div className="rounded-[var(--radius-field)] bg-page px-3.5 py-3">
+      <h3 className="text-[13px] font-medium text-muted">{title}</h3>
+      <p className={text ? 'text-[15px] break-words text-ink' : 'text-[15px] italic text-muted'}>{text ?? missing}</p>
+      {photo && <ProofPhoto url={photo} label={photoLabel ?? title} />}
+    </div>
+  )
+}
+
+const faults: ProblemFault[] = ['provider', 'nobody', 'customer']
+
+/** A problem the provider reported, and the customer said it isn't right or didn't answer: whose fault is it? */
+function FaultCard({ dispute, language }: { dispute: AdminDispute; language: Language }) {
+  const { t } = useTranslation()
+  const [fault, setFault] = useState<ProblemFault | null>(null)
+  const [note, setNote] = useState('')
+  const decide = useQueueAction(() => moneyApi.decideFault(dispute.id, fault!, note.trim() || null))
+  const amount = (n: number) => money(n, dispute.currency, language)
+  const keeps = dispute.providerKeeps ?? 0
+  const amounts = { total: amount(dispute.total), keeps: amount(keeps), refund: amount(dispute.total - keeps) }
+
+  return (
+    <Card className="p-4 sm:p-5">
+      <DisputeHead dispute={dispute} language={language} />
+      <p className="mt-3 text-[15px] font-medium text-ink">{t(`adminMoney.reported.${dispute.kind!}`)}</p>
+      <div className="mt-2 grid gap-3 sm:grid-cols-2">
+        <Side title={t('adminMoney.providerSays')} text={dispute.reason} missing="" photo={dispute.providerPhotoUrl} photoLabel={t('adminMoney.providerPhoto')} />
+        <Side title={t('adminMoney.customerSays')} text={dispute.customerResponse ?? null} missing={t('adminMoney.noAnswerInTime')} photo={dispute.customerPhotoUrl} photoLabel={t('adminMoney.customerPhoto')} />
+      </div>
+      <fieldset className="mt-4 grid gap-2 border-t border-border/70 pt-4 sm:grid-cols-3">
+        <legend className="mb-1.5 text-[13px] font-medium text-ink">{t('adminMoney.whoseFault')}</legend>
+        {faults.map((f) => (
+          <ChoiceCard key={f} type="radio" name={`fault-${dispute.id}`} checked={fault === f} onChange={() => setFault(f)}
+            title={t(`adminMoney.fault.${f}`)} description={t(`adminMoney.faultHelp.${f}`, amounts)} />
+        ))}
+      </fieldset>
+      <div className="mt-3 flex flex-col gap-3">
+        <TextareaField label={t('adminMoney.note')} hint={t('adminMoney.noteHint')} value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)}
+          error={errorFor(decide.error, ['dispute.note'])} />
+        <div>
+          <Button disabled={decide.isPending || !fault} onClick={() => decide.mutate(undefined)}>{decide.isPending ? <Spinner /> : t('adminMoney.decide')}</Button>
+        </div>
+        <OtherError error={decide.error} codes={['dispute.note']} />
+      </div>
+    </Card>
+  )
+}
+
 function DisputeCard({ dispute, language }: { dispute: AdminDispute; language: Language }) {
   const { t } = useTranslation()
   const [decision, setDecision] = useState<DisputeDecision>('refund')
   const [amount, setAmount] = useState('')
   const [note, setNote] = useState('')
+  // A full refund is nearly always the provider's fault (nobody came, the work was bad), so the mark is ticked for it.
+  const [chosenMark, setChosenMark] = useState<boolean | null>(null)
+  const mark = decision !== 'release' && (chosenMark ?? decision === 'refund')
   const decide = useQueueAction(() =>
-    moneyApi.decide(dispute.id, decision, decision === 'partial_refund' ? Number(amount) : null, note.trim() || null))
+    moneyApi.decide(dispute.id, decision, decision === 'partial_refund' ? Number(amount) : null, note.trim() || null, mark))
   const total = money(dispute.total, dispute.currency, language)
 
   return (
     <Card className="p-4 sm:p-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-[16px] font-semibold text-ink">{dispute.serviceTitle}</p>
-          <p className="text-[14px] text-muted">{t('adminMoney.between', { customer: dispute.customerName, provider: dispute.providerName })}</p>
-        </div>
-        <div className="text-right text-[13px] text-muted">
-          <Link to={`/admin/bookings?q=${dispute.bookingCode}`} className="font-medium text-primary-dark hover:underline">{dispute.bookingCode}</Link>
-          <p className="text-[15px] font-semibold text-ink tabular-nums">{total}</p>
-          <p>{t('adminMoney.reportedOn', { day: day(dispute.createdAt, language) })}</p>
-        </div>
-      </div>
+      <DisputeHead dispute={dispute} language={language} />
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
-        <div className="rounded-[var(--radius-field)] bg-page px-3.5 py-3">
-          <h3 className="text-[13px] font-medium text-muted">{t('adminMoney.customerSays')}</h3>
-          <p className="text-[15px] text-ink">{dispute.reason}</p>
-        </div>
-        <div className="rounded-[var(--radius-field)] bg-page px-3.5 py-3">
-          <h3 className="text-[13px] font-medium text-muted">{t('adminMoney.providerSays')}</h3>
-          <p className={dispute.providerResponse ? 'text-[15px] text-ink' : 'text-[15px] italic text-muted'}>{dispute.providerResponse ?? t('adminMoney.noAnswerYet')}</p>
-        </div>
+        <Side title={t('adminMoney.customerSays')} text={dispute.reason} missing="" />
+        <Side title={t('adminMoney.providerSays')} text={dispute.providerResponse} missing={t('adminMoney.noAnswerYet')} />
       </div>
       <fieldset className="mt-4 grid gap-2 border-t border-border/70 pt-4 sm:grid-cols-3">
         <legend className="mb-1.5 text-[13px] font-medium text-ink">{t('adminMoney.decision')}</legend>
@@ -236,6 +291,9 @@ function DisputeCard({ dispute, language }: { dispute: AdminDispute; language: L
         {decision === 'partial_refund' && (
           <Field label={t('adminMoney.refundAmount', { currency: dispute.currency })} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)}
             error={errorFor(decide.error, ['dispute.refund_amount'])} />
+        )}
+        {decision !== 'release' && (
+          <ChoiceCard type="checkbox" name={`mark-${dispute.id}`} checked={mark} onChange={setChosenMark} title={t('adminMoney.mark')} description={t('adminMoney.markHelp')} />
         )}
         <TextareaField label={t('adminMoney.note')} hint={t('adminMoney.noteHint')} value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)}
           error={errorFor(decide.error, ['dispute.note'])} />

@@ -4,12 +4,13 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { ProofPhoto } from '@/components/ui/proof-photo'
 import { Spinner } from '@/components/ui/spinner'
 import { StatusPill } from '@/components/ui/status-pill'
 import { TextareaField } from '@/components/ui/textarea'
 import { ApiError } from '@/lib/api'
 import type { Booking } from '@/lib/bookings'
-import { shortDay, money, type Language } from '@/lib/format'
+import { money, shortDay, time, type Language } from '@/lib/format'
 import { moneyApi, type BookingMoney } from '@/lib/money'
 
 export const moneyKey = (bookingId: string) => ['booking-money', bookingId] as const
@@ -22,20 +23,23 @@ export function useBookingMoney(booking: Booking) {
     queryKey: moneyKey(booking.id),
     queryFn: () => moneyApi.forBooking(booking.id),
     enabled: paidStatuses.includes(booking.status),
+    // While a problem is open the other side may answer, or CamCare decide.
+    refetchInterval: (query) => (query.state.data?.dispute?.isOpen ? 30_000 : false),
   })
 }
 
 /**
- * For the provider: a problem the customer reported (with a box to give their side, once) and any refund made on the
- * booking. Shows nothing for a booking with neither.
+ * For the provider: a problem that was reported (the customer's, with a box to give their side once, or their own), a mark
+ * on their record, and any refund made on the booking. Shows nothing for a booking with none of these.
  */
 export function MoneyPanel({ booking, money: data, language }: { booking: Booking; money: BookingMoney | undefined; language: Language }) {
   const { t } = useTranslation()
-  if (!data || (!data.dispute && data.refunds.length === 0)) return null
+  if (!data || (!data.dispute && data.refunds.length === 0 && !data.marked)) return null
 
   return (
     <section aria-label={t('money.title')} className="flex flex-col gap-3">
-      {data.dispute && <DisputeCard booking={booking} money={data} language={language} />}
+      {data.dispute && (data.dispute.kind ? <OwnReportCard booking={booking} money={data} language={language} /> : <DisputeCard booking={booking} money={data} language={language} />)}
+      {data.marked && <p className="rounded-[var(--radius-field)] bg-warning-tint px-4 py-3 text-[14px] font-medium text-warning">{t('problem.marked')}</p>}
       {data.refunds.length > 0 && (
         <Card className="p-5 sm:p-6">
           <h2 className="flex items-center gap-2 text-[17px] font-semibold text-ink"><Undo2 aria-hidden className="size-5 text-primary" />{t('money.refundsTitle')}</h2>
@@ -56,6 +60,45 @@ export function MoneyPanel({ booking, money: data, language }: { booking: Bookin
         </Card>
       )}
     </section>
+  )
+}
+
+/** What the provider reported, what the customer answered, and how it ended. */
+function OwnReportCard({ booking, money: data, language }: { booking: Booking; money: BookingMoney; language: Language }) {
+  const { t } = useTranslation()
+  const d = data.dispute!
+  const name = booking.otherPartyName ?? t('bookings.theCustomer')
+  const waiting = d.isOpen && d.customerAgreed == null && !!d.answerBy && new Date(d.answerBy) > new Date()
+  const refund = d.refundAmount ?? 0
+  const amounts = { name, refund: money(refund, data.currency, language), keeps: money((booking.total ?? refund) - refund, data.currency, language) }
+
+  return (
+    <Card className="p-5 sm:p-6">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <h2 className="flex items-center gap-2 text-[17px] font-semibold text-ink"><ShieldAlert aria-hidden className="size-5 text-warning" />{t('problem.yourReport')}</h2>
+        <StatusPill kind={waiting ? 'waiting' : d.isOpen ? 'problem' : 'ended'}>{t(waiting ? 'problem.waiting' : d.isOpen ? 'money.disputeOpen' : 'money.disputeClosed')}</StatusPill>
+      </div>
+      <div className="mt-3 rounded-[var(--radius-field)] bg-page px-4 py-3">
+        <h3 className="text-[15px] font-medium text-ink">{t(`problem.kind.${d.kind!}`)}</h3>
+        <p className="text-[15px] break-words text-ink">{d.reason}</p>
+        {d.providerPhotoUrl && <ProofPhoto url={d.providerPhotoUrl} label={t('problem.yourPhoto')} />}
+      </div>
+      {d.customerResponse && (
+        <div className="mt-3 rounded-[var(--radius-field)] bg-page px-4 py-3">
+          <h3 className="text-[15px] font-medium text-ink">{t('problem.notAgreed', { name })}</h3>
+          <p className="text-[15px] break-words text-ink">{d.customerResponse}</p>
+          {d.customerPhotoUrl && <ProofPhoto url={d.customerPhotoUrl} label={t('problem.theirPhoto', { name })} />}
+        </div>
+      )}
+      {d.isOpen ? (
+        <p className="mt-3 text-[14px] text-ink">{waiting ? t('problem.askedUntil', { name, time: `${shortDay(d.answerBy!, language)}, ${time(d.answerBy!, language)}` }) : t('problem.camcareDecides')}</p>
+      ) : d.fault && (
+        <div className="mt-3 rounded-[var(--radius-field)] bg-primary-tint/60 px-4 py-3">
+          <p className="text-[15px] font-semibold text-ink">{t(`problem.${d.customerAgreed ? 'agreed' : 'decided'}.${d.fault}`, amounts)}</p>
+          {d.adminNote && <p className="mt-1 text-[14px] text-ink">{d.adminNote}</p>}
+        </div>
+      )}
+    </Card>
   )
 }
 

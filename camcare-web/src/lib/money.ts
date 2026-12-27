@@ -29,7 +29,21 @@ export type Dispute = {
   adminNote: string | null
   createdAt: string
   decidedAt: string | null
+  /** Set when the provider reported it: then `reason` is their words, and `customerResponse` the customer's. */
+  kind?: ProblemKind | null
+  /** Until when the customer is asked; afterwards an admin decides. */
+  answerBy?: string | null
+  customerAgreed?: boolean | null
+  customerResponse?: string | null
+  fault?: ProblemFault | null
+  providerPhotoUrl?: string | null
+  customerPhotoUrl?: string | null
 }
+
+/** What a provider can report on a paid job, instead of cancelling it. */
+export type ProblemKind = 'cant_do' | 'cant_repair' | 'customer_absent'
+export type ProblemFault = 'provider' | 'nobody' | 'customer'
+export type ProblemOption = { kind: ProblemKind; allowed: boolean; refund: number; providerKeeps: number; from: string | null }
 
 /** The money side of one booking: what was paid, whether CamCare still holds it, cancelling, refunds and a reported problem. */
 export type BookingMoney = {
@@ -40,6 +54,9 @@ export type BookingMoney = {
   canReport: boolean
   refunds: Refund[]
   dispute: Dispute | null
+  problemOptions?: ProblemOption[] | null
+  /** This job is a mark on the provider's record. */
+  marked?: boolean
 }
 
 export type PayoutAccount = { type: PayoutAccountType; bankName: string; accountName: string; accountNumberMasked: string; updatedAt: string }
@@ -83,6 +100,15 @@ export type AdminDispute = {
   reason: string
   providerResponse: string | null
   createdAt: string
+  /** Set when the provider reported it and the customer said no, or didn't answer. */
+  kind?: ProblemKind | null
+  customerResponse?: string | null
+  providerPhotoUrl?: string | null
+  customerPhotoUrl?: string | null
+  /** What the provider keeps if it was the customer's fault. */
+  providerKeeps?: number
+  /** The provider's marks in the last 30 days. */
+  recentMarks?: number
 }
 
 /** The admin sees the full account number: it is what they send the money to. */
@@ -108,13 +134,22 @@ export const moneyApi = {
   forBooking: (bookingId: string) => api<BookingMoney>(`bookings/${bookingId}/money`),
   respond: (bookingId: string, response: string) =>
     api<BookingMoney>(`bookings/${bookingId}/report/response`, { method: 'POST', body: { response } }),
+  reportProblem: (bookingId: string, kind: ProblemKind, text: string, photo: Blob | null) => {
+    const form = new FormData()
+    form.append('kind', kind)
+    form.append('text', text)
+    if (photo) form.append('photo', photo, 'photo.jpg')
+    return api<BookingMoney>(`bookings/${bookingId}/problem`, { method: 'POST', body: form })
+  },
   payouts: () => api<ProviderPayouts>('provider/payouts'),
   saveAccount: (body: PayoutAccountBody) => api<ProviderPayouts>('provider/payout-account', { method: 'PUT', body }),
   admin: () => api<AdminMoney>('admin/money'),
   markRefundSent: (refundId: string, reference: string) =>
     api<AdminMoney>(`admin/refunds/${refundId}/sent`, { method: 'POST', body: { reference } }),
-  decide: (disputeId: string, decision: DisputeDecision, refundAmount: number | null, note: string | null) =>
-    api<AdminMoney>(`admin/disputes/${disputeId}/decision`, { method: 'POST', body: { decision, refundAmount, note } }),
+  decide: (disputeId: string, decision: DisputeDecision, refundAmount: number | null, note: string | null, mark: boolean) =>
+    api<AdminMoney>(`admin/disputes/${disputeId}/decision`, { method: 'POST', body: { decision, refundAmount, note, mark } }),
+  decideFault: (disputeId: string, fault: ProblemFault, note: string | null) =>
+    api<AdminMoney>(`admin/disputes/${disputeId}/fault`, { method: 'POST', body: { fault, note } }),
   pay: (providerId: string, amount: number, currency: string, reference: string) =>
     api<AdminMoney>('admin/payouts', { method: 'POST', body: { providerId, amount, currency, reference } }),
 }

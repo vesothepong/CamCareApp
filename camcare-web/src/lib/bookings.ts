@@ -57,6 +57,9 @@ const takenReason = 'The provider took another booking for this time.'
 const systemReasons: Record<string, string> = {
   'The provider did not answer in time.': 'noAnswer',
   'The payment was not completed in time.': 'notPaid',
+  'It could not be repaired.': 'notRepaired',
+  'The customer was not home or said no.': 'customerAbsent',
+  'The provider did not do the job.': 'notDone',
 }
 
 /** CamCare closed it because another customer paid for the time: the provider declined nobody. */

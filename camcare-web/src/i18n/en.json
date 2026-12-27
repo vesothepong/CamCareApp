@@ -247,7 +247,10 @@
     "timeHeld": "You accepted another customer for this time, and they are paying now. If they don't pay within 15 minutes, you can accept this one.",
     "systemReasons": {
       "noAnswer": "You did not answer in time.",
-      "notPaid": "The customer did not pay in time."
+      "notPaid": "The customer did not pay in time.",
+      "notRepaired": "It could not be repaired.",
+      "customerAbsent": "The customer was not home or said no.",
+      "notDone": "CamCare decided that the job was not done."
     },
     "notFound": "This booking doesn't exist or isn't yours.",
     "actions": {
@@ -277,10 +280,6 @@
       "reasonRequired": "Tell the customer why.",
       "doneTitle": "Is the job finished?",
       "doneBody": "The customer is asked to confirm. If they don't answer, it confirms by itself after 48 hours and your earnings are released.",
-      "cancelPaidTitle": "Cancel this paid job?",
-      "cancelPaidBody": "The customer gets the full {{amount}} back, and the job leaves your earnings. Cancelling a paid job hurts your rating, so only do it when you must.",
-      "cancelPaidReason": "Reason for the customer",
-      "cancelPaidConfirm": "Cancel and refund",
       "cantDoTitle": "Can't do this job?",
       "cantDoBody": "The customer is told and can ask someone else. Nothing is charged.",
       "cantDoReason": "Reason for the customer",
@@ -309,7 +308,9 @@
       "accepted": "Accepted. The next step is a price for the customer.",
       "payment_pending_quote": "The customer accepted your price and is paying now. Wait for the payment before you go.",
       "declined_taken": "Closed for you: another customer paid for this time. You don't need to do anything.",
-      "chose_another": "The customer chose another provider. You don't need to do anything, and the time is free again."
+      "chose_another": "The customer chose another provider. You don't need to do anything, and the time is free again.",
+      "disputed_by_you": "You reported a problem. The money stays with CamCare until it is settled.",
+      "closed_by_report": "Closed after your problem report. See below how it ended."
     },
     "done": {
       "accepted": "Request accepted.",
@@ -580,7 +581,12 @@
       "choseAnother": "Chose another provider.",
       "extraPaid": "Paid {{value}} for the extra work. You can start it.",
       "extraDeclined": "Only the first job, no extra work.",
-      "extraTakenBack": "You took back the extra work."
+      "extraTakenBack": "You took back the extra work.",
+      "reportedCantDo": "You said you can't do this job. The customer gets the full {{value}} back.",
+      "reportedCantRepair": "You reported a problem: it can't be repaired.",
+      "reportedAbsent": "You reported a problem: the customer isn't home or says no.",
+      "reportAgreed": "The customer agrees. Refund: {{value}}.",
+      "reportNotAgreed": "The customer doesn't agree with your report. CamCare decides."
     }
   },
   "earnings": {
@@ -1013,7 +1019,30 @@
     "khqrAmountInside": "The amount, {{amount}}, is already filled in. Check it and send.",
     "khqrPlain": "Not working? Show the code without an amount",
     "khqrWithAmount": "Show the code with the amount",
-    "khqrFullOnly": "The KHQR is made for the full {{amount}}. Enter that amount to see it."
+    "khqrFullOnly": "The KHQR is made for the full {{amount}}. Enter that amount to see it.",
+    "marks_one": "This provider has {{count}} other mark in the last 30 days.",
+    "marks_other": "This provider has {{count}} other marks in the last 30 days.",
+    "reported": {
+      "cant_repair": "The provider reported: it can't be repaired.",
+      "customer_absent": "The provider reported: the customer isn't home or says no."
+    },
+    "noAnswerInTime": "No answer within 24 hours.",
+    "providerPhoto": "The provider's photo",
+    "customerPhoto": "The customer's photo",
+    "whoseFault": "Whose fault is it?",
+    "fault": {
+      "provider": "The provider's",
+      "nobody": "Nobody's",
+      "customer": "The customer's"
+    },
+    "faultHelp": {
+      "provider": "{{total}} back to the customer, and 1 mark for the provider.",
+      "nobody": "{{total}} back to the customer. No mark.",
+      "customer": "{{refund}} back to the customer; the provider keeps {{keeps}}."
+    },
+    "decide": "Send the decision",
+    "mark": "Also give the provider 1 mark",
+    "markHelp": "For example when nobody came. Leave it out when it wasn't the provider's fault."
   },
   "alerts": {
     "title": "Alerts",
@@ -1289,5 +1318,54 @@
     "errors": {
       "what": "Say in a few words what else is broken."
     }
+  },
+  "problem": {
+    "title": "Report a problem",
+    "body": "This job is paid, so it can't just be cancelled. Tell us what is wrong.",
+    "what": "What is the problem?",
+    "kind": {
+      "cant_do": "I can't do this job",
+      "cant_repair": "It can't be repaired",
+      "customer_absent": "The customer isn't home or says no"
+    },
+    "effect": {
+      "cant_do": "{{name}} gets all {{refund}} back now. This is 1 mark on your record.",
+      "cant_repair": "{{name}} gets all {{refund}} back. No mark, if {{name}} agrees.",
+      "customer_absent": "You keep {{keeps}} (20%), if {{name}} agrees."
+    },
+    "from": {
+      "cant_repair": "From {{time}}, one hour before the job, when you are there.",
+      "customer_absent": "From {{time}}, the time of the job."
+    },
+    "chooseKind": "Choose what the problem is.",
+    "text": "What happened?",
+    "textHint": "{{name}} and CamCare read this.",
+    "textShort": "Write at least 10 characters.",
+    "addPhoto": "Add a photo",
+    "removePhoto": "Remove photo",
+    "yourPhoto": "Your photo",
+    "theirPhoto": "Photo from {{name}}",
+    "photoHint": "A photo is needed, so {{name}} and CamCare can see it too.",
+    "photoNeeded": "Add a photo first.",
+    "extraInstead": "Another problem with a new price? Use \"Ask for extra work\" instead.",
+    "send": "Send report",
+    "sendCantDo": "Give the money back",
+    "sent": "Report sent. {{name}} is asked if it is right.",
+    "sentCantDo": "Job closed. {{name}} gets the money back.",
+    "yourReport": "You reported a problem",
+    "waiting": "Waiting for the customer",
+    "askedUntil": "{{name}} is asked if this is right, until {{time}}. Without an answer, CamCare decides.",
+    "camcareDecides": "CamCare reads both sides and decides. You both get the answer at once.",
+    "notAgreed": "{{name}} says it isn't right",
+    "agreed": {
+      "nobody": "{{name}} agrees and gets {{refund}} back. No mark for you.",
+      "customer": "{{name}} agrees. You keep {{keeps}}; {{name}} gets {{refund}} back."
+    },
+    "decided": {
+      "provider": "CamCare decided: {{name}} gets {{refund}} back.",
+      "nobody": "CamCare decided: it is nobody's fault. {{name}} gets {{refund}} back. No mark for you.",
+      "customer": "CamCare decided: you keep {{keeps}}; {{name}} gets {{refund}} back."
+    },
+    "marked": "This job is 1 mark on your record."
   }
 }

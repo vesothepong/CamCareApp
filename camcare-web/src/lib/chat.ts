@@ -123,6 +123,11 @@ const notes: [RegExp, string][] = [
   [/^Took back the extra work\.$/, 'extraTakenBack'],
   [/^The customer chose another provider\.$/, 'choseAnother'],
   [/^Can't do this job: ([^]+)$/, 'cantDo'],
+  [/^Can't do this job\. The customer gets the full (.+) back\.$/, 'reportedCantDo'],
+  [/^Reported a problem: it can't be repaired\.$/, 'reportedCantRepair'],
+  [/^Reported a problem: the customer isn't home or says no\.$/, 'reportedAbsent'],
+  [/^Agreed\. Refund: (.+)\.$/, 'reportAgreed'],
+  [/^Doesn't agree with the report\. CamCare decides\.$/, 'reportNotAgreed'],
 ]
 
 /** The short notes the backend writes into a chat, in the person's language. Anything else stays as written. */

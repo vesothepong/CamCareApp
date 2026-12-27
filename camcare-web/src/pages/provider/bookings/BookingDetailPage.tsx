@@ -22,6 +22,7 @@ import { useNow } from './hooks'
 import { QuotationSummary } from '../quotations/QuotationCard'
 import { SendPriceDialog } from '../quotations/SendPriceDialog'
 import { MoneyPanel, useBookingMoney } from './MoneyPanel'
+import { ReportProblemDialog } from './ReportProblem'
 import { ReportDialog } from '@/components/trust/ReportDialog'
 import { myReportsKey, providerReasons, trustApi } from '@/lib/trust'
 
@@ -60,7 +61,7 @@ function Detail({ booking }: { booking: Booking }) {
   const { t, i18n } = useTranslation()
   const language = (i18n.language === 'km' ? 'km' : 'en') as Language
   const now = useNow()
-  const [dialog, setDialog] = useState<ActionName | 'price' | null>(null)
+  const [dialog, setDialog] = useState<ActionName | 'price' | 'problem' | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const quoteBased = booking.bookingType === 'quote_based'
   const customer = booking.otherPartyName ?? t('bookings.theCustomer')
@@ -71,8 +72,6 @@ function Detail({ booking }: { booking: Booking }) {
   })
   const moneyQuery = useBookingMoney(booking)
   const extraWork = useExtraWork(booking)
-  const paidCancel = booking.status === 'paid' || booking.status === 'in_progress'
-  const refund = moneyQuery.data?.cancellation
   const action = useBookingAction(booking, (name) => {
     setDialog(null)
     const done = { accept: 'accepted', decline: 'declined', start: 'started', done: 'finished', cancel: 'cancelled' }[name]
@@ -84,7 +83,11 @@ function Detail({ booking }: { booking: Booking }) {
   }
 
   const left = deadline(booking)
-  const help = revisionAsked(booking) ? 'bookings.help.quoted_revision'
+  // Their own problem report: the card below says what it was and how it ended.
+  const ownReport = !!moneyQuery.data?.dispute?.kind
+  const help = booking.status === 'disputed' && ownReport ? 'bookings.help.disputed_by_you'
+    : booking.status === 'cancelled' && ownReport ? 'bookings.help.closed_by_report'
+    : revisionAsked(booking) ? 'bookings.help.quoted_revision'
     : booking.choseAnother ? 'bookings.help.chose_another'
     : booking.status === 'cancelled' && booking.cancelledByProvider != null ? `bookings.help.cancelled_by_${booking.cancelledByProvider ? 'you' : 'customer'}`
     : booking.status === 'declined' && closedForTime(booking) ? 'bookings.help.declined_taken'
@@ -105,7 +108,7 @@ function Detail({ booking }: { booking: Booking }) {
         <MessageCustomer bookingId={booking.id} />
         <p className="mt-3 text-[15px] text-ink">{t(help)}</p>
         {left && <p className="mt-2 text-[14px] font-medium text-warning">{countdownText(booking, minutesLeft(left, now), t)}</p>}
-        {booking.cancelReason && !reasonIsExplained(booking) && (
+        {booking.cancelReason && !reasonIsExplained(booking) && !ownReport && (
           <p className="mt-2 text-[14px] text-muted">{t('bookings.reason')}: {endReason(booking.cancelReason, t)}</p>
         )}
 
@@ -124,6 +127,7 @@ function Detail({ booking }: { booking: Booking }) {
           onPrice={() => { setNotice(null); setDialog('price') }}
           onStart={() => run('start')}
           onOpen={(name) => { action.reset(); setDialog(name) }}
+          onProblem={moneyQuery.data?.problemOptions ? () => { setNotice(null); setDialog('problem') } : undefined}
           language={language}
         />
       </Card>
@@ -181,9 +185,13 @@ function Detail({ booking }: { booking: Booking }) {
 
       <ReasonDialog kind={quoteBased ? 'cantDo' : 'decline'} open={dialog === 'decline'} onOpenChange={(o) => setDialog(o ? 'decline' : null)}
         onConfirm={(reason) => run('decline', { reason })} pending={action.isPending} error={action.error} />
-      <ReasonDialog kind={paidCancel ? 'cancelPaid' : 'cancel'} open={dialog === 'cancel'} onOpenChange={(o) => setDialog(o ? 'cancel' : null)}
-        description={paidCancel && refund ? t('bookings.dialogs.cancelPaidBody', { amount: money(refund.refund, refund.currency, language) }) : undefined}
+      <ReasonDialog kind="cancel" open={dialog === 'cancel'} onOpenChange={(o) => setDialog(o ? 'cancel' : null)}
         onConfirm={(reason) => run('cancel', { reason })} pending={action.isPending} error={action.error} />
+      {moneyQuery.data?.problemOptions && (
+        <ReportProblemDialog booking={booking} options={moneyQuery.data.problemOptions} name={customer} now={now} language={language}
+          open={dialog === 'problem'} onOpenChange={(o) => setDialog(o ? 'problem' : null)}
+          onSent={(kind) => { setDialog(null); setNotice(t(kind === 'cant_do' ? 'problem.sentCantDo' : 'problem.sent', { name: customer })) }} />
+      )}
       {quoteBased && (
         <SendPriceDialog booking={booking} open={dialog === 'price'} onOpenChange={(o) => setDialog(o ? 'price' : null)}
           onSent={() => { setDialog(null); setNotice(t('quotation.sent', { name: customer })) }} />
@@ -206,7 +214,7 @@ function Detail({ booking }: { booking: Booking }) {
   )
 }
 
-function Actions({ booking, now, quoteBased, pending, extraWaits, onAccept, onPrice, onStart, onOpen, language }: {
+function Actions({ booking, now, quoteBased, pending, extraWaits, onAccept, onPrice, onStart, onOpen, onProblem, language }: {
   booking: Booking
   now: Date
   quoteBased: boolean
@@ -217,6 +225,8 @@ function Actions({ booking, now, quoteBased, pending, extraWaits, onAccept, onPr
   onPrice: () => void
   onStart: () => void
   onOpen: (name: ActionName) => void
+  /** For a paid job: it can't be cancelled by the provider, only reported. */
+  onProblem?: () => void
   language: Language
 }) {
   const { t } = useTranslation()
@@ -245,9 +255,12 @@ function Actions({ booking, now, quoteBased, pending, extraWaits, onAccept, onPr
   if (booking.status === 'in_progress') {
     buttons.push(<Button key="done" disabled={extraWaits} onClick={() => onOpen('done')}>{t('bookings.actions.done')}</Button>)
   }
-  // A paid job can be cancelled too (the customer gets everything back); see the money panel.
-  if ((canCancel(booking) && booking.status !== 'requested') || booking.status === 'paid' || booking.status === 'in_progress') {
+  if (canCancel(booking) && booking.status !== 'requested') {
     buttons.push(<Button key="cancel" variant="ghost" className="text-danger hover:bg-danger-tint" onClick={() => onOpen('cancel')}>{t('bookings.actions.cancel')}</Button>)
+  }
+
+  if (onProblem && (booking.status === 'paid' || booking.status === 'in_progress')) {
+    buttons.push(<Button key="problem" variant="ghost" className="text-danger hover:bg-danger-tint" onClick={onProblem}>{t('problem.title')}</Button>)
   }
 
   const startHint = booking.status === 'paid' && booking.scheduledStart && !canStartNow(booking, now)

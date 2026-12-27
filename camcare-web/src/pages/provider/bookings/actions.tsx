@@ -29,21 +29,16 @@ export function useBookingAction(booking: Booking, onDone?: (action: ActionName,
       const merged = { ...updated, serviceTitle: updated.serviceTitle ?? booking.serviceTitle, otherPartyName: updated.otherPartyName ?? booking.otherPartyName, photos: booking.photos, distanceKm: booking.distanceKm }
       queryClient.setQueryData(['booking', booking.id, i18n.language], merged)
       void queryClient.invalidateQueries({ queryKey: ['provider-bookings'] })
-      // Cancelling a paid booking creates a refund; the money panel and payouts change with it.
-      if (action === 'cancel') {
-        void queryClient.invalidateQueries({ queryKey: ['booking-money', booking.id] })
-        void queryClient.invalidateQueries({ queryKey: ['payouts'] })
-      }
+      // What can be reported on a paid job depends on whether it was started.
+      if (action === 'start') void queryClient.invalidateQueries({ queryKey: ['booking-money', booking.id] })
       onDone?.(action, merged)
     },
   })
 }
 
 /** Decline a request (or say no to a price request), or cancel a booking: both need a reason the customer will read. */
-export function ReasonDialog({ kind, open, onOpenChange, onConfirm, pending, error, description }: {
-  kind: 'decline' | 'cantDo' | 'cancel' | 'cancelPaid'
-  /** Replaces the standard text, for example with the refund the customer will get. */
-  description?: string
+export function ReasonDialog({ kind, open, onOpenChange, onConfirm, pending, error }: {
+  kind: 'decline' | 'cantDo' | 'cancel'
   open: boolean
   onOpenChange: (open: boolean) => void
   onConfirm: (reason: string) => void
@@ -61,7 +56,7 @@ export function ReasonDialog({ kind, open, onOpenChange, onConfirm, pending, err
       open={open}
       onOpenChange={onOpenChange}
       title={t(`bookings.dialogs.${kind}Title`)}
-      description={description ?? t(`bookings.dialogs.${kind}Body`)}
+      description={t(`bookings.dialogs.${kind}Body`)}
       footer={
         <>
           <Button variant="secondary" onClick={() => onOpenChange(false)}>{t('bookings.actions.keep')}</Button>

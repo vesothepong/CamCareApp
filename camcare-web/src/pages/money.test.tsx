@@ -140,18 +140,82 @@ describe('provider booking with a reported problem', () => {
     expect(body(calls.find((c) => c.key === 'POST /api/v1/bookings/b9/report/response')!.init)).toEqual({ response: 'The customer asked me to stop; I can come back tomorrow.' })
   })
 
-  it('tells the provider a cancelled paid job refunds the customer in full', async () => {
+  const paid: Booking = { ...booking, status: 'paid', scheduledStart: '2099-12-20T02:00:00Z', scheduledEnd: '2099-12-20T04:00:00Z' }
+  const choices: BookingMoney = {
+    ...open, dispute: null,
+    problemOptions: [
+      { kind: 'cant_do', allowed: true, refund: 40, providerKeeps: 0, from: null },
+      { kind: 'cant_repair', allowed: false, refund: 40, providerKeeps: 0, from: '2099-12-20T01:00:00Z' },
+      { kind: 'customer_absent', allowed: false, refund: 32, providerKeeps: 8, from: '2099-12-20T02:00:00Z' },
+    ],
+  }
+
+  it('has no cancel button on a paid job: the provider reports, and sees what each choice costs', async () => {
     const user = userEvent.setup()
-    const paid: Booking = { ...booking, status: 'paid', scheduledStart: '2099-12-20T02:00:00Z', scheduledEnd: '2099-12-20T04:00:00Z' }
-    const money: BookingMoney = { ...open, dispute: null, cancellation: { allowed: true, refund: 40, providerKeeps: 0, currency: 'USD', freeUntil: '2099-12-19T23:00:00Z', notAllowedReason: null } }
-    await renderApp('/provider/bookings/b9', {
+    const { calls } = await renderApp('/provider/bookings/b9', {
       'GET /api/v1/bookings/b9': () => ({ status: 200, body: paid }),
-      'GET /api/v1/bookings/b9/money': () => ({ status: 200, body: money }),
+      'GET /api/v1/bookings/b9/money': () => ({ status: 200, body: choices }),
+      'POST /api/v1/bookings/b9/problem': () => ({ status: 200, body: { ...choices, problemOptions: null, marked: true } }),
     })
-    await user.click(await screen.findByRole('button', { name: 'Cancel booking' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Cancel this paid job?' })
-    expect(within(dialog).getByText(/The customer gets the full \$40\.00 back/)).toBeInTheDocument()
-    expect(within(dialog).getByRole('button', { name: 'Cancel and refund' })).toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: 'Report a problem' }))
+    expect(screen.queryByRole('button', { name: 'Cancel booking' })).not.toBeInTheDocument()
+    const dialog = await screen.findByRole('dialog', { name: 'Report a problem' })
+    expect(within(dialog).getByText('Srey Pov gets all $40.00 back now. This is 1 mark on your record.')).toBeInTheDocument()
+    expect(within(dialog).getByText('From 8:00 AM, one hour before the job, when you are there.')).toBeInTheDocument()
+    expect(within(dialog).getByRole('radio', { name: /It can't be repaired/ })).toBeDisabled()
+
+    await user.click(within(dialog).getByRole('button', { name: 'Send report' }))
+    expect(within(dialog).getByText('Choose what the problem is.')).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('radio', { name: /I can't do this job/ }))
+    await user.click(within(dialog).getByRole('button', { name: 'Give the money back' }))
+    expect(within(dialog).getByText('Write at least 10 characters.')).toBeInTheDocument()
+    expect(calls.some((c) => c.key === 'POST /api/v1/bookings/b9/problem')).toBe(false)
+    await user.type(within(dialog).getByLabelText('What happened?'), 'My motorbike broke down')
+    await user.click(within(dialog).getByRole('button', { name: 'Give the money back' }))
+
+    expect(await screen.findByText('Job closed. Srey Pov gets the money back.')).toBeInTheDocument()
+    expect(screen.getByText('This job is 1 mark on your record.')).toBeInTheDocument()
+    const form = calls.find((c) => c.key === 'POST /api/v1/bookings/b9/problem')!.init.body as FormData
+    expect([form.get('kind'), form.get('text'), form.get('photo')]).toEqual(['cant_do', 'My motorbike broke down', null])
+  })
+
+  it('needs a photo when the customer will be asked', async () => {
+    const user = userEvent.setup()
+    const { calls } = await renderApp('/provider/bookings/b9', {
+      'GET /api/v1/bookings/b9': () => ({ status: 200, body: { ...paid, status: 'in_progress' } }),
+      'GET /api/v1/bookings/b9/extra-work': () => ({ status: 200, body: { items: [], left: 3, commissionRate: 12 } }),
+      'GET /api/v1/bookings/b9/money': () => ({ status: 200, body: { ...choices, problemOptions: choices.problemOptions!.map((o) => ({ ...o, allowed: true, from: null })) } }),
+    })
+    await user.click(await screen.findByRole('button', { name: 'Report a problem' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Report a problem' })
+    expect(within(dialog).queryByRole('button', { name: 'Add a photo' })).not.toBeInTheDocument()
+    await user.click(within(dialog).getByRole('radio', { name: /The customer isn't home/ }))
+    expect(within(dialog).getByText('You keep $8.00 (20%), if Srey Pov agrees.')).toBeInTheDocument()
+    await user.type(within(dialog).getByLabelText('What happened?'), 'Nobody opens the door')
+    await user.click(within(dialog).getByRole('button', { name: 'Send report' }))
+    expect(within(dialog).getByText('Add a photo first.')).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Add a photo' })).toBeInTheDocument()
+    expect(calls.some((c) => c.key === 'POST /api/v1/bookings/b9/problem')).toBe(false)
+  })
+
+  const mine = { ...open.dispute!, kind: 'cant_repair' as const, reason: 'The compressor is broken.', answerBy: '2099-12-21T02:00:00Z', customerAgreed: null, customerResponse: null, fault: null, providerPhotoUrl: 'https://files.test/p.jpg', customerPhotoUrl: null }
+
+  it.each([
+    [mine, /Srey Pov is asked if this is right, until .*9:00 AM/],
+    [{ ...mine, customerAgreed: false, customerResponse: 'He never opened it.' }, 'CamCare reads both sides and decides. You both get the answer at once.'],
+    [{ ...mine, isOpen: false, customerAgreed: true, fault: 'nobody' as const, refundAmount: 40 }, 'Srey Pov agrees and gets $40.00 back. No mark for you.'],
+    [{ ...mine, isOpen: false, customerAgreed: false, customerResponse: 'I was home.', fault: 'customer' as const, refundAmount: 32 }, 'CamCare decided: you keep $8.00; Srey Pov gets $32.00 back.'],
+  ])('shows the provider how their own report stands (%#)', async (dispute, text) => {
+    await renderApp('/provider/bookings/b9', {
+      'GET /api/v1/bookings/b9': () => ({ status: 200, body: { ...booking, status: dispute.isOpen ? 'disputed' : 'cancelled', cancelledByProvider: dispute.isOpen ? null : true } }),
+      'GET /api/v1/bookings/b9/extra-work': () => ({ status: 200, body: { items: [], left: 3, commissionRate: 12 } }),
+      'GET /api/v1/bookings/b9/money': () => ({ status: 200, body: { ...open, dispute } }),
+    })
+    expect(await screen.findByText(text)).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: 'Your photo' })).toHaveAttribute('src', 'https://files.test/p.jpg')
+    expect(screen.queryByText(/You cancelled this booking/)).not.toBeInTheDocument()
+    // It is their own report: there is no "your side" to send.
+    expect(screen.queryByRole('button', { name: 'Send my answer' })).not.toBeInTheDocument()
   })
 })
 
@@ -233,6 +297,37 @@ describe('admin refunds and payouts', () => {
     expect(body(calls.find((c) => c.key === 'POST /api/v1/admin/refunds/r1/sent')!.init)).toEqual({ reference: 'ABA 1234567' })
   })
 
+  it('asks whose fault a provider’s report was, with both sides and the marks', async () => {
+    const user = userEvent.setup()
+    const reported = { ...queue.disputes[0], kind: 'cant_repair' as const, reason: 'The compressor is broken.', customerResponse: null, providerPhotoUrl: 'https://files.test/p.jpg', customerPhotoUrl: null, providerKeeps: 8, recentMarks: 2 }
+    const { calls } = await admin({
+      'GET /api/v1/admin/money': () => ({ status: 200, body: { ...queue, disputes: [reported] } }),
+      'POST /api/v1/admin/disputes/d1/fault': () => ({ status: 200, body: { ...queue, disputes: [] } }),
+    })
+    const section = await screen.findByRole('region', { name: 'Problems to decide (1)' })
+    expect(within(section).getByText('This provider has 2 other marks in the last 30 days.')).toBeInTheDocument()
+    expect(within(section).getByText('No answer within 24 hours.')).toBeInTheDocument()
+    expect(within(section).getByRole('img', { name: "The provider's photo" })).toBeInTheDocument()
+    expect(within(section).getByRole('button', { name: 'Send the decision' })).toBeDisabled()
+    expect(within(section).getByText('$32.00 back to the customer; the provider keeps $8.00.')).toBeInTheDocument()
+    await user.click(within(section).getByRole('radio', { name: /The customer's/ }))
+    await user.click(within(section).getByRole('button', { name: 'Send the decision' }))
+    expect(await screen.findByText('No problems reported.')).toBeInTheDocument()
+    expect(body(calls.find((c) => c.key === 'POST /api/v1/admin/disputes/d1/fault')!.init)).toEqual({ fault: 'customer', note: null })
+  })
+
+  it('ticks a mark for a full refund, and the admin can leave it out', async () => {
+    const user = userEvent.setup()
+    const { calls } = await admin({ 'POST /api/v1/admin/disputes/d1/decision': () => ({ status: 200, body: { ...queue, disputes: [] } }) })
+    const section = await screen.findByRole('region', { name: 'Problems to decide (1)' })
+    const box = within(section).getByRole('checkbox', { name: /Also give the provider 1 mark/ })
+    expect(box).toBeChecked()
+    await user.click(box)
+    await user.click(within(section).getByRole('button', { name: 'Refund everything' }))
+    expect(await screen.findByText('No problems reported.')).toBeInTheDocument()
+    expect(body(calls.find((c) => c.key === 'POST /api/v1/admin/disputes/d1/decision')!.init)).toEqual({ decision: 'refund', refundAmount: null, note: null, mark: false })
+  })
+
   it('decides a part refund with an amount and a note', async () => {
     const user = userEvent.setup()
     const { calls } = await admin({ 'POST /api/v1/admin/disputes/d1/decision': () => ({ status: 200, body: { ...queue, disputes: [] } }) })
@@ -243,7 +338,7 @@ describe('admin refunds and payouts', () => {
     await user.click(within(disputes).getByRole('button', { name: 'Refund this amount' }))
     expect(await screen.findByText('No problems reported.')).toBeInTheDocument()
     expect(body(calls.find((c) => c.key === 'POST /api/v1/admin/disputes/d1/decision')!.init))
-      .toEqual({ decision: 'partial_refund', refundAmount: 10, note: 'Half the kitchen was done.' })
+      .toEqual({ decision: 'partial_refund', refundAmount: 10, note: 'Half the kitchen was done.', mark: false })
   })
 
   it('records a payout of what is owed, and shows a refused amount next to the field', async () => {
