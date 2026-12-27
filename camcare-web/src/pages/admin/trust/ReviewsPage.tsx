@@ -9,6 +9,7 @@ import { Dialog } from '@/components/ui/dialog'
 import { Field } from '@/components/ui/field'
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/states'
 import { Spinner } from '@/components/ui/spinner'
+import { ReviewReasons } from '@/components/trust/ReviewReasons'
 import { Stars } from '@/components/trust/Stars'
 import { StatusPill } from '@/components/ui/status-pill'
 import { day, type Language } from '@/lib/format'
@@ -61,8 +62,9 @@ export function AdminReviewsPage() {
                   {r.openReports > 0 && <StatusPill kind="waiting">{t('adminTrust.openReports', { count: r.openReports })}</StatusPill>}
                   {r.hidden && <StatusPill kind="ended">{t('adminTrust.hidden')}</StatusPill>}
                 </div>
+                <ReviewReasons reasons={r.reasons} />
                 {r.comment ? <p className={cn('mt-1.5 whitespace-pre-line text-[15px]', r.hidden ? 'text-muted' : 'text-ink')}>{r.comment}</p>
-                  : <p className="mt-1.5 text-[14px] italic text-muted">{t('providerReviews.noComment')}</p>}
+                  : !r.reasons?.length && <p className="mt-1.5 text-[14px] italic text-muted">{t('providerReviews.noComment')}</p>}
                 {r.hidden && r.hiddenReason && <p className="mt-1 text-[14px] text-muted">{t('adminTrust.hiddenBecause', { reason: r.hiddenReason })}</p>}
                 <div className="mt-2">
                   {r.hidden ? (

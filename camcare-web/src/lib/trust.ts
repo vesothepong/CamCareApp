@@ -68,14 +68,18 @@ export type AdminReport = {
 
 // ---------- Reviews ----------
 
+/** What went wrong, for 1 to 3 stars. */
+export type ReviewReason = 'late' | 'poor_work' | 'rude' | 'mess' | 'price' | 'other'
+
 /** A review as the provider page shows it (the public list). */
-export type PublicReview = { id: string; authorName: string; rating: number; comment: string | null; serviceTitle: string; createdAt: string }
+export type PublicReview = { id: string; authorName: string; rating: number; reasons?: ReviewReason[]; comment: string | null; serviceTitle: string; createdAt: string }
 
 export type ReviewFilter = 'all' | 'visible' | 'reported' | 'hidden'
 
 export type AdminReview = {
   id: string
   rating: number
+  reasons?: ReviewReason[]
   comment: string | null
   createdAt: string
   authorId: string

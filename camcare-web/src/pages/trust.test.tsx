@@ -178,6 +178,18 @@ const adminRoutes = (routes: Parameters<typeof fakeApi>[0]) => routes
 const asAdmin = (path: string, routes: Parameters<typeof fakeApi>[0]) => renderApp(path, adminRoutes(routes), ['admin'], { email: 'admin@camcare.local', mfaEnabled: true })
 
 describe('the admin report queue', () => {
+  it('shows what went wrong under a low rating, without "stars only" and without "something else"', async () => {
+    await renderApp('/provider/reviews', {
+      [`GET /api/v1/providers/${me.id}/reviews`]: () => ({ status: 200, body: { items: [
+        { id: 'rv3', authorName: 'Dara C.', rating: 3, reasons: ['late', 'other'], comment: null, serviceTitle: 'AC cleaning', createdAt: '2026-12-20T00:00:00Z' },
+      ], total: 1, page: 1, pageSize: 20 } }),
+      'GET /api/v1/reports/mine': () => ({ status: 200, body: [] }),
+    })
+    expect(await screen.findByText('Came late')).toBeInTheDocument()
+    expect(screen.queryByText('Something else')).not.toBeInTheDocument()
+    expect(screen.queryByText('No comment, stars only.')).not.toBeInTheDocument()
+  })
+
   it('shows safety reports first with the history, and closes one with an outcome and a note', async () => {
     const user = userEvent.setup()
     const open = [report({ id: 'r0', reason: 'unsafe', details: 'He threatened me.', otherReportsAgainst: 0, actionsAgainst: 0 }), report({})]

@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { ReportDialog } from '@/components/trust/ReportDialog'
+import { ReviewReasons } from '@/components/trust/ReviewReasons'
 import { Stars } from '@/components/trust/Stars'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
@@ -54,8 +55,9 @@ export function ProviderReviewsPage() {
                       <span className="text-[15px] font-semibold text-ink">{r.authorName}</span>
                       <span className="text-[13px] text-muted">{r.serviceTitle} · {day(r.createdAt, language)}</span>
                     </div>
+                    <ReviewReasons reasons={r.reasons} />
                     {r.comment ? <p className="mt-2 whitespace-pre-line text-[15px] text-ink">{r.comment}</p>
-                      : <p className="mt-2 text-[14px] italic text-muted">{t('providerReviews.noComment')}</p>}
+                      : !r.reasons?.length && <p className="mt-2 text-[14px] italic text-muted">{t('providerReviews.noComment')}</p>}
                     <div className="mt-3">
                       {reported ? <StatusPill kind="waiting">{t('providerReviews.reported')}</StatusPill> : (
                         <Button variant="ghost" size="sm" className="min-h-11 text-danger hover:bg-danger-tint"

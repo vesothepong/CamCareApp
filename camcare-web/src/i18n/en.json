@@ -1145,7 +1145,16 @@
     "reported": "Reported, waiting for an admin",
     "reportName": "Report the review by {{name}}",
     "stars_one": "{{count}} out of 5 stars",
-    "stars_other": "{{count}} out of 5 stars"
+    "stars_other": "{{count}} out of 5 stars",
+    "wentWrong": "What went wrong",
+    "reason": {
+      "late": "Came late",
+      "poor_work": "Poor work",
+      "rude": "Not polite",
+      "mess": "Left a mess",
+      "price": "Price problem",
+      "other": "Something else"
+    }
   },
   "adminTrust": {
     "reportsDescription": "Reports between customers and providers. Safety reports come first.",
