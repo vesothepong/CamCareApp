@@ -137,6 +137,18 @@ For the last two the booking becomes `disputed` and the money stays with CamCare
 
 **Money outside CamCare.** For 7 days after a job, `askOutsidePayment` tells the app to ask the customer; `POST /bookings/{id}/outside-payment` (`paid`, and with yes `amount` and `note`) keeps the answer, once. A yes joins the admin's reports (`pay_outside`). The provider is never told. Migration 024, database rules in `db/camcare-problem-tests.sql`.
 
+**A provider's record.** With 3 marks in 30 days a provider is paused (`provider_profiles.paused_at`): search, profile, free times and "ask several" leave them out, and a new booking gets 422 `provider.paused`. Jobs they already have go on. The provider sees their marks in `GET /provider/record` and gets an alert. `GET /admin/provider-checks` lists paused providers first, then those with warning signs, and `POST /admin/provider-checks/{providerId}` (`{"note": "what you found"}`) shows them again; marks and signs then count from that moment. To stop a provider for good, suspend the account. Warning signs look at the last 30 days, prove nothing and change nothing by themselves:
+
+| Sign | When |
+|---|---|
+| `many_cancelled` | At least 3, and at least half, of the agreed jobs ended without work |
+| `mostly_parts` | At least 3 paid jobs, and parts are 60% or more of the money (parts carry no commission) |
+| `low_price` | At least 3 jobs in a category at less than half of what others take there (90 days, 5 jobs of 2 providers) |
+| `paid_outside` | 2 customers said they paid outside CamCare |
+| `price_complaints` | 3 reviews with the reason "Price problem" |
+
+**A receipt for parts.** When the customer paid for more than $20 (80,000 riel) of parts, `/done` answers 422 `receipt.needed` until the provider sent a photo with `POST /bookings/{id}/receipts` (form field `photo`, up to 3). The customer sees them in `GET /bookings/{id}/money` (`partsTotal`, `receiptUrls`), the admin in the provider checks. Migration 026.
+
 How bookings hold time: a request does not block the calendar. Accepting a fixed-price job (or accepting a quotation) moves it to `payment_pending`, which holds the time for 15 minutes. The database exclusion constraint makes two holds on the same time impossible, even if two accepts arrive at once (the second gets 409 `booking.slot_taken`). Several customers may ask for the same time; accepting a second one while the first is paying gives 409 `booking.time_held`. When one of them pays, the other requests for that time, and prices sent for it, are declined and those customers are told (`TakenTimes`). One customer cannot repeat a request: an overlapping time with the same provider, or the same quotation service without a time, gives 409 `booking.already_requested`, and more than 5 waiting requests gives 409 `booking.too_many_waiting` (`RequestLimits`). On a waiting request, `othersWaiting` (provider only) and `timeHeld` say where it stands. A cancelled booking says who cancelled in `cancelledByProvider` (migration 018). A background job runs every minute: unanswered requests expire after 2 hours, unpaid holds after 15 minutes, and finished jobs confirm themselves after 48 hours. Set `Jobs__BookingTimeouts=false` on extra servers if only one should run it.
 
 Commission is fixed on the booking when the price is agreed: the newest provider rule, else the category rule or override, else the global rule, else 12%.
