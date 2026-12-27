@@ -5,23 +5,38 @@ using CamCare.Domain;
 
 namespace CamCare.Application.Features.Reviews;
 
+/// <summary>What went wrong, for a rating of 1 to 3 stars. Customers tap one or more.</summary>
+public enum ReviewReason { Late, PoorWork, Rude, Mess, Price, Other }
+
 /// <summary>A review as others see it: the reviewer's short name, never their full name or phone.</summary>
-public sealed record ReviewView(Guid Id, string AuthorName, int Rating, string? Comment, string ServiceTitle, DateTimeOffset CreatedAt);
+public sealed record ReviewView(Guid Id, string AuthorName, int Rating, string? Comment, string ServiceTitle, DateTimeOffset CreatedAt)
+{
+    public IReadOnlyList<ReviewReason> Reasons { get; init; } = [];
+}
 
 public sealed record ReviewPage(IReadOnlyList<ReviewView> Items, int Total, int Page, int PageSize);
 
 /// <summary>The customer's own review of one booking.</summary>
-public sealed record MyReview(int Rating, string? Comment, DateTimeOffset CreatedAt);
+public sealed record MyReview(int Rating, string? Comment, DateTimeOffset CreatedAt)
+{
+    public IReadOnlyList<ReviewReason> Reasons { get; init; } = [];
+}
 
 /// <summary>Whether the customer can still review a booking, and their review if they wrote one.</summary>
 public sealed record BookingReviewState(bool CanReview, MyReview? Review);
 
-public sealed record ReviewRequest(int Rating, string? Comment);
+public sealed record ReviewRequest(int Rating, string? Comment, IReadOnlyList<ReviewReason>? Reasons = null);
 
-public sealed record NewReview(Guid BookingId, Guid CustomerId, Guid ProviderId, int Rating, string? Comment, DateTimeOffset CreatedAt);
+public sealed record NewReview(Guid BookingId, Guid CustomerId, Guid ProviderId, int Rating, string? Comment, DateTimeOffset CreatedAt)
+{
+    public IReadOnlyList<ReviewReason> Reasons { get; init; } = [];
+}
 
 /// <summary>A stored review with what the page needs to show it. Hidden reviews are never returned.</summary>
-public sealed record ReviewRecord(Guid Id, string? DisplayName, int Rating, string? Comment, string? ServiceTitleEn, string? ServiceTitleKm, DateTimeOffset CreatedAt);
+public sealed record ReviewRecord(Guid Id, string? DisplayName, int Rating, string? Comment, string? ServiceTitleEn, string? ServiceTitleKm, DateTimeOffset CreatedAt)
+{
+    public IReadOnlyList<ReviewReason> Reasons { get; init; } = [];
+}
 
 /// <summary>
 /// The reviews table (BR-11). The database keeps each provider's rating average and count up to date by itself,
@@ -47,6 +62,12 @@ public sealed class ReviewHandler(ICurrentUser user, IBookingRepository bookings
     public const int MaxCommentLength = 1000;
     public const int MaxPageSize = 50;
 
+    /// <summary>From this many stars down, the customer says what went wrong.</summary>
+    public const int LowRating = 3;
+
+    /// <summary>"Something else" says nothing by itself, so it needs a few words.</summary>
+    public const int MinOtherLength = 5;
+
     public async Task<Result<MyReview>> PostAsync(Guid bookingId, ReviewRequest request, CancellationToken cancellationToken)
     {
         if (Guard.SignedIn(user, out var customerId) is { } signedOut)
@@ -63,6 +84,18 @@ public sealed class ReviewHandler(ICurrentUser user, IBookingRepository bookings
         if (comment is { Length: > MaxCommentLength })
         {
             return Result.Fail<MyReview>(ErrorKind.Validation, "review.comment", $"Keep the review to {MaxCommentLength} characters or fewer.");
+        }
+
+        // Kept in the order of the list, once each. A good rating has none, also when the customer changed their mind about the stars.
+        var reasons = request.Rating > LowRating ? [] : (request.Reasons ?? []).Where(Enum.IsDefined).Distinct().Order().ToList();
+        if (request.Rating <= LowRating && reasons.Count == 0)
+        {
+            return Result.Fail<MyReview>(ErrorKind.Validation, "review.reasons", "Tap at least one reason, so the provider can do better.");
+        }
+
+        if (reasons.Contains(ReviewReason.Other) && (comment is null || comment.Length < MinOtherLength))
+        {
+            return Result.Fail<MyReview>(ErrorKind.Validation, "review.other", "Say in a few words what went wrong.");
         }
 
         var booking = await bookings.FindAsync(bookingId, cancellationToken);
@@ -82,12 +115,12 @@ public sealed class ReviewHandler(ICurrentUser user, IBookingRepository bookings
         }
 
         var now = clock.UtcNow;
-        if (!await reviews.AddAsync(new NewReview(bookingId, customerId, booking.ProviderId, request.Rating, comment, now), cancellationToken))
+        if (!await reviews.AddAsync(new NewReview(bookingId, customerId, booking.ProviderId, request.Rating, comment, now) { Reasons = reasons }, cancellationToken))
         {
             return Result.Fail<MyReview>(ErrorKind.Conflict, "review.exists", "You already reviewed this job.");
         }
 
-        return Result.Ok(new MyReview(request.Rating, comment, now));
+        return Result.Ok(new MyReview(request.Rating, comment, now) { Reasons = reasons });
     }
 
     /// <summary>For the booking screen: show the rating card, or the review already written. Only the booking's customer sees it.</summary>
@@ -132,7 +165,10 @@ public sealed class ReviewHandler(ICurrentUser user, IBookingRepository bookings
         record.Rating,
         record.Comment,
         (language == "km" && !string.IsNullOrWhiteSpace(record.ServiceTitleKm) ? record.ServiceTitleKm : record.ServiceTitleEn) ?? "Service",
-        record.CreatedAt);
+        record.CreatedAt)
+    {
+        Reasons = record.Reasons,
+    };
 
     /// <summary>"Srey Pov Chan" becomes "Srey P.": enough to feel real, not enough to find someone.</summary>
     public static string ShortName(string? displayName)

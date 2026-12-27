@@ -62,7 +62,10 @@ public sealed record AdminReviewRecord(
     bool Hidden,
     string? HiddenReason,
     DateTimeOffset? HiddenAt,
-    int OpenReports);
+    int OpenReports)
+{
+    public IReadOnlyList<Reviews.ReviewReason> Reasons { get; init; } = [];
+}
 
 public sealed record AdminReviewQuery(ReviewFilter Filter, string? Search, int Skip, int Take);
 

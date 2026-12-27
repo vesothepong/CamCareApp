@@ -221,7 +221,7 @@ internal sealed class TrustStore(AppDbContext db) : ITrustStore
     private async Task<IReadOnlyList<AdminReviewRecord>> ReviewRowsAsync(Guid? id, string? filter, string? like, int skip, int take, CancellationToken cancellationToken)
     {
         var rows = await db.Database.SqlQuery<AdminReviewRow>($"""
-            SELECT rv.id AS "Id", rv.rating::int AS "Rating", rv.comment AS "Comment", rv.created_at AS "CreatedAt",
+            SELECT rv.id AS "Id", rv.rating::int AS "Rating", rv.comment AS "Comment", rv.created_at AS "CreatedAt", rv.reasons AS "Reasons",
                    rv.customer_id AS "AuthorId", u.display_name AS "AuthorName", rv.provider_id AS "ProviderId", p.business_name AS "ProviderName",
                    rv.booking_id AS "BookingId", b.code AS "BookingCode", rv.is_hidden AS "Hidden", rv.hidden_reason AS "HiddenReason",
                    rv.hidden_at AS "HiddenAt",
@@ -242,7 +242,10 @@ internal sealed class TrustStore(AppDbContext db) : ITrustStore
             """).ToListAsync(cancellationToken);
 
         return rows.Select(r => new AdminReviewRecord(r.Id, r.Rating, r.Comment, r.CreatedAt, r.AuthorId, r.AuthorName, r.ProviderId, r.ProviderName,
-            r.BookingId, r.BookingCode, r.Hidden, r.HiddenReason, r.HiddenAt, r.OpenReports)).ToList();
+            r.BookingId, r.BookingCode, r.Hidden, r.HiddenReason, r.HiddenAt, r.OpenReports)
+        {
+            Reasons = ReviewReasons.Read(r.Reasons),
+        }).ToList();
     }
 
     // ---------- Text forms, as the database stores them ----------
@@ -364,6 +367,8 @@ internal sealed class ReportRow
 
 internal sealed class AdminReviewRow
 {
+    public string[] Reasons { get; set; } = [];
+
     public Guid Id { get; set; }
 
     public int Rating { get; set; }
