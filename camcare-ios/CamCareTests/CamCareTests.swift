@@ -362,6 +362,8 @@ struct ChatTests {
         #expect(ChatNote.text("Accepted the price: $15.00.") == "Accepted the price: $15.00.")
         #expect(ChatNote.text("Can't do this job: No tools") == "Can't do this job: No tools")
         #expect(ChatNote.text("Paid me in cash") == "Paid me in cash")
+        #expect(ChatNote.text("Can't do this job. The customer gets the full $15.00 back.") == "The provider can't do this job. You get the full $15.00 back.")
+        #expect(ChatNote.text("Agreed. Refund: $12.00.") == "You agreed. Refund: $12.00.")
     }
 
     @Test func aWaitingRefundKnowsWhetherItHasAnAccount() throws {
@@ -376,6 +378,33 @@ struct ChatTests {
         let ready = try money(#"{"bankName":"ABA","accountName":"SOK DARA","accountNumberMasked":"•••• 3456","updatedAt":"2026-12-23T05:00:00Z"}"#, state: "pending")
         #expect(ready.refundAccount?.accountNumberMasked == "•••• 3456")
         #expect(try !money("null", state: "sent").hasRefundToSend)
+    }
+
+    @Test func theProvidersReportIsAQuestionAndTheCustomersOwnIsNot() throws {
+        func money(_ dispute: String) throws -> BookingMoney {
+            try JSONCoding.decoder.decode(BookingMoney.self, from: Data("""
+            {"paidAmount":15,"currency":"USD","heldByCamCare":false,"cancellation":null,"canReport":false,"refunds":[],"refundAccount":null,"dispute":\(dispute)}
+            """.utf8))
+        }
+        let base = #""id":"0193b7a2-0000-7000-8000-000000000051","isOpen":true,"decision":null,"refundAmount":null,"providerResponse":null,"adminNote":null,"createdAt":"2026-12-26T07:00:00Z","decidedAt":null"#
+        let mine = try money("{\(base),\"reason\":\"Nobody came to my house\"}")
+        #expect(mine.ownReport != nil && mine.dispute?.kind == nil && mine.hasNews && mine.askOutsidePayment == nil)
+        let theirs = try money("""
+        {\(base),"reason":"Nobody opens the door","kind":"customer_absent","answerBy":"2026-12-27T07:00:00Z","customerAgreed":null,"customerResponse":null,
+        "fault":null,"providerPhotoUrl":"https://files.test/p.jpg","customerPhotoUrl":null,"refundIfAgreed":12,"providerKeepsIfAgreed":3}
+        """)
+        #expect(theirs.dispute?.kind == .customerAbsent && theirs.ownReport == nil && !theirs.hasNews)
+        #expect(theirs.dispute?.refundIfAgreed == 12 && theirs.dispute?.providerKeepsIfAgreed == 3 && theirs.dispute?.providerPhotoUrl != nil)
+    }
+
+    @Test func anAmountIsReadTheWayPeopleTypeIt() {
+        #expect(TypedAmount.read("5") == 5)
+        #expect(TypedAmount.read(" 5.50 ") == Decimal(string: "5.5"))
+        #expect(TypedAmount.read("5,5") == Decimal(string: "5.5"))
+        #expect(TypedAmount.read("៥") == 5)
+        for wrong in ["", "0", "0.00", "5.555", "-5", "5$", ".5", "5.", "1.2.3", "five"] {
+            #expect(TypedAmount.read(wrong) == nil, "\(wrong)")
+        }
     }
 
     @Test func aKhqrIsReadBackFromItsPicture() throws {

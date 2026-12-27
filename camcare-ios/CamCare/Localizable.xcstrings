@@ -14,12 +14,435 @@
         }
       }
     },
+    "5.00" : {
+      "shouldTranslate" : false
+    },
+    "A problem was reported. Your money stays safe with CamCare until it is settled." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មានបញ្ហាត្រូវបានរាយការណ៍។ ប្រាក់របស់អ្នកមានសុវត្ថិភាពជាមួយ CamCare រហូតដល់ដោះស្រាយរួច។"
+          }
+        }
+      }
+    },
+    "Add a photo (optional)" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បន្ថែមរូបថត (មិនចាំបាច់)"
+          }
+        }
+      }
+    },
+    "CamCare answers within 1 day." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CamCare ឆ្លើយក្នុងរយៈពេល 1 ថ្ងៃ។"
+          }
+        }
+      }
+    },
+    "CamCare looks at both sides and answers within 1 day. Your %@ stays safe until then." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CamCare ពិនិត្យទាំងពីរភាគី ហើយឆ្លើយក្នុងរយៈពេល 1 ថ្ងៃ។ ប្រាក់ %@ របស់អ្នកមានសុវត្ថិភាពរហូតដល់ពេលនោះ។"
+          }
+        }
+      }
+    },
+    "CamCare reads both sides. Your %@ stays safe until then. The provider can't take it." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CamCare អានទាំងពីរភាគី។ ប្រាក់ %@ របស់អ្នកមានសុវត្ថិភាពរហូតដល់ពេលនោះ។ អ្នកផ្តល់សេវាមិនអាចយកបានទេ។"
+          }
+        }
+      }
+    },
+    "Did you pay the provider anything outside CamCare?" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "តើអ្នកបានបង់ប្រាក់ឲ្យអ្នកផ្តល់សេវា ក្រៅពី CamCare ទេ?"
+          }
+        }
+      }
+    },
+    "For example: I was home the whole time, or he never opened the unit." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ឧទាហរណ៍៖ ខ្ញុំនៅផ្ទះរហូត ឬគាត់មិនបានបើកម៉ាស៊ីនមើលទេ។"
+          }
+        }
+      }
+    },
+    "Go back" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ត្រឡប់ក្រោយ"
+          }
+        }
+      }
+    },
+    "How much? (USD)" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ប៉ុន្មាន? (USD)"
+          }
+        }
+      }
+    },
+    "If you don't answer by %@, CamCare looks at it and decides." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ប្រសិនបើអ្នកមិនឆ្លើយមុន %@ ទេ CamCare នឹងពិនិត្យ ហើយសម្រេច។"
+          }
+        }
+      }
+    },
+    "Is this right?" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "តើនេះត្រឹមត្រូវទេ?"
+          }
+        }
+      }
+    },
+    "It could not be repaired." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មិនអាចជួសជុលបានទេ។"
+          }
+        }
+      }
+    },
+    "No, only in CamCare" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ទេ បង់តែក្នុង CamCare"
+          }
+        }
+      }
+    },
+    "No, that's not right" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ទេ មិនត្រឹមត្រូវទេ"
+          }
+        }
+      }
+    },
+    "Only CamCare sees your answer. The provider doesn't." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មានតែ CamCare ទេដែលឃើញចម្លើយរបស់អ្នក។ អ្នកផ្តល់សេវាមិនឃើញទេ។"
+          }
+        }
+      }
+    },
+    "Photo from the provider" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "រូបថតពីអ្នកផ្តល់សេវា"
+          }
+        }
+      }
+    },
+    "Send to CamCare" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ផ្ញើទៅ CamCare"
+          }
+        }
+      }
+    },
+    "Tell us what happened" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ប្រាប់យើងថាមានអ្វីកើតឡើង"
+          }
+        }
+      }
+    },
+    "The provider can't do this job. You get the full %@ back." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកផ្តល់សេវាមិនអាចធ្វើការងារនេះបានទេ។ អ្នកទទួលបាន %@ វិញទាំងអស់។"
+          }
+        }
+      }
+    },
+    "The provider did not do the job." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកផ្តល់សេវាមិនបានធ្វើការងារនេះទេ។"
+          }
+        }
+      }
+    },
+    "The provider keeps %@ for coming to you." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកផ្តល់សេវារក្សាទុក %@ សម្រាប់ការធ្វើដំណើរមកអ្នក។"
+          }
+        }
+      }
+    },
+    "The provider reported a problem: it can't be repaired." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកផ្តល់សេវាបានរាយការណ៍បញ្ហា៖ មិនអាចជួសជុលបានទេ។"
+          }
+        }
+      }
+    },
+    "The provider reported a problem: you aren't home or say no." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកផ្តល់សេវាបានរាយការណ៍បញ្ហា៖ អ្នកមិននៅផ្ទះ ឬបដិសេធ។"
+          }
+        }
+      }
+    },
+    "The provider says it can't be repaired" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកផ្តល់សេវានិយាយថា មិនអាចជួសជុលបានទេ"
+          }
+        }
+      }
+    },
+    "The provider says you weren't home or said no" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកផ្តល់សេវានិយាយថា អ្នកមិននៅផ្ទះ ឬបានបដិសេធ"
+          }
+        }
+      }
+    },
+    "The time to answer is over, so CamCare is looking at it. You can still answer until it is decided." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អស់ពេលឆ្លើយហើយ ដូច្នេះ CamCare កំពុងពិនិត្យ។ អ្នកនៅតែអាចឆ្លើយបាន រហូតដល់មានការសម្រេច។"
+          }
+        }
+      }
+    },
     "This provider has no free days right now. Send them a message, or choose another provider." : {
       "localizations" : {
         "km" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "អ្នកផ្តល់សេវានេះមិនមានថ្ងៃទំនេរនៅពេលនេះទេ។ សូមផ្ញើសារទៅពួកគេ ឬជ្រើសរើសអ្នកផ្តល់សេវាផ្សេង។"
+          }
+        }
+      }
+    },
+    "Type the amount, for example 5 or 5.50." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "សូមវាយចំនួនប្រាក់ ឧទាហរណ៍ 5 ឬ 5.50។"
+          }
+        }
+      }
+    },
+    "What for? (optional)" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "សម្រាប់អ្វី? (មិនចាំបាច់)"
+          }
+        }
+      }
+    },
+    "Yes, give me my money back" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បាទ/ចាស សូមសងប្រាក់ខ្ញុំវិញ"
+          }
+        }
+      }
+    },
+    "Yes, I did" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បាទ/ចាស ខ្ញុំបានបង់"
+          }
+        }
+      }
+    },
+    "Yes, that's right" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បាទ/ចាស ត្រឹមត្រូវ"
+          }
+        }
+      }
+    },
+    "You agreed. Refund: %@." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកបានយល់ព្រម។ ប្រាក់សងវិញ៖ %@។"
+          }
+        }
+      }
+    },
+    "You agreed. You get %@ back." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកបានយល់ព្រម។ អ្នកទទួលបាន %@ វិញ។"
+          }
+        }
+      }
+    },
+    "You did nothing wrong. This helps us keep prices fair." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកមិនបានធ្វើខុសទេ។ វាជួយយើងរក្សាតម្លៃឲ្យយុត្តិធម៌។"
+          }
+        }
+      }
+    },
+    "You don't agree with the report. CamCare decides." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកមិនយល់ព្រមជាមួយការរាយការណ៍ទេ។ CamCare ជាអ្នកសម្រេច។"
+          }
+        }
+      }
+    },
+    "You get %@ back" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកទទួលបាន %@ វិញ"
+          }
+        }
+      }
+    },
+    "You get %@ back and the provider keeps %@. This can't be changed later." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកទទួលបាន %1$@ វិញ ហើយអ្នកផ្តល់សេវារក្សាទុក %2$@។ មិនអាចផ្លាស់ប្តូរនៅពេលក្រោយបានទេ។"
+          }
+        }
+      }
+    },
+    "You said it isn't right" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកបាននិយាយថាមិនត្រឹមត្រូវ"
+          }
+        }
+      }
+    },
+    "You were not home or said no." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកមិននៅផ្ទះ ឬបានបដិសេធ។"
+          }
+        }
+      }
+    },
+    "Your money is safe with CamCare." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ប្រាក់របស់អ្នកមានសុវត្ថិភាពជាមួយ CamCare។"
+          }
+        }
+      }
+    },
+    "Your photo" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "រូបថតរបស់អ្នក"
+          }
+        }
+      }
+    },
+    "Your side" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ការពន្យល់របស់អ្នក"
           }
         }
       }
@@ -693,16 +1116,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "CamCare បានផ្ញើចម្លើយដែលកម្មវិធីមិនអាចអានបាន។ សូមធ្វើបច្ចុប្បន្នភាពកម្មវិធី។"
-          }
-        }
-      }
-    },
-    "CamCare support is looking at the problem you reported." : {
-      "localizations" : {
-        "km" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ក្រុមជំនួយ CamCare កំពុងពិនិត្យបញ្ហាដែលអ្នកបានរាយការណ៍។"
           }
         }
       }

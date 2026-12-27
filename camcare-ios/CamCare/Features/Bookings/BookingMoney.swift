@@ -31,8 +31,14 @@ struct RefundAccount: Codable, Hashable, Sendable {
     let accountNumberMasked: String
 }
 
-/// A problem the customer reported, and CamCare's decision once made.
+/// A reported problem, and how it ended. The customer reported it, or (with a `kind`) the provider did; then `reason` is
+/// the provider's words and the customer is asked if they are right.
 struct ProblemReport: Codable, Hashable, Identifiable, Sendable {
+    enum Kind: String, Codable, Sendable {
+        case cantRepair = "cant_repair"
+        case customerAbsent = "customer_absent"
+    }
+
     let id: UUID
     let reason: String
     let isOpen: Bool
@@ -43,6 +49,15 @@ struct ProblemReport: Codable, Hashable, Identifiable, Sendable {
     let adminNote: String?
     let createdAt: Date
     let decidedAt: Date?
+    var kind: Kind?
+    /// Until when the customer is asked; afterwards CamCare decides.
+    var answerBy: Date?
+    var customerAgreed: Bool?
+    var customerResponse: String?
+    var providerPhotoUrl: URL?
+    var customerPhotoUrl: URL?
+    var refundIfAgreed: Decimal?
+    var providerKeepsIfAgreed: Decimal?
 }
 
 /// The money side of a booking: what was paid, whether CamCare still holds it, cancelling, refunds and a reported problem.
@@ -56,6 +71,14 @@ struct BookingMoney: Codable, Hashable, Sendable {
     let dispute: ProblemReport?
     /// Where a waiting refund goes; nil until the customer says.
     let refundAccount: RefundAccount?
+    /// After the job: ask whether anything was paid outside CamCare.
+    var askOutsidePayment: Bool?
+
+    /// The provider's report has its own card, with the question; the customer's own report shows with the money.
+    var ownReport: ProblemReport? { dispute?.kind == nil ? dispute : nil }
+
+    /// Whether there is anything to say about the money.
+    var hasNews: Bool { heldByCamCare || ownReport != nil || !refunds.isEmpty }
 
     var hasRefundToSend: Bool { refunds.contains { !$0.isSent } }
 
@@ -82,7 +105,7 @@ struct BookingMoneyCard: View {
                         .font(Fonts.body).foregroundStyle(Palette.ink)
                 }
             }
-            if let report = money.dispute {
+            if let report = money.ownReport {
                 ProblemReportView(report: report, currency: money.currency)
             }
             ForEach(money.refunds) { refund in

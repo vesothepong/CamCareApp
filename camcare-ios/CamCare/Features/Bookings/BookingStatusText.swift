@@ -67,7 +67,7 @@ extension BookingStatus {
         case .expired: String(localized: "The provider didn't answer in time. Nothing was charged.")
         case .rejected: String(localized: "You said no to the price. Nothing was charged.")
         case .cancelled: String(localized: "This booking was cancelled.")
-        case .disputed: String(localized: "CamCare support is looking at the problem you reported.")
+        case .disputed: String(localized: "A problem was reported. Your money stays safe with CamCare until it is settled.")
         case .refunded: String(localized: "The payment was refunded.")
         case .unknown: String(localized: "This booking was updated. Pull down to refresh.")
         }

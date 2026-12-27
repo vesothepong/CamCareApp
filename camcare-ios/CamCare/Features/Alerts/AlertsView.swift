@@ -103,6 +103,7 @@ private struct AlertRow: View {
         case "job_started": "wrench.and.screwdriver"
         case "refund_sent": "arrow.uturn.backward.circle"
         case "dispute_decided": "checkmark.shield"
+        case "provider_report": "exclamationmark.bubble"
         case "message": "bubble.left"
         case "report_received", "report_action_taken", "report_no_action": "flag"
         case "report_warning": "exclamationmark.triangle"

@@ -122,6 +122,11 @@ enum ChatNote {
             return String(localized: "Paid \(price) in CamCare. The provider can now see the address.")
         }
         if let reason = inside(body, "Can't do this job: ", "") { return String(localized: "Can't do this job: \(reason)") }
+        if body == "Reported a problem: it can't be repaired." { return String(localized: "The provider reported a problem: it can't be repaired.") }
+        if body == "Reported a problem: the customer isn't home or says no." { return String(localized: "The provider reported a problem: you aren't home or say no.") }
+        if let price = inside(body, "Can't do this job. The customer gets the full ", " back.") { return String(localized: "The provider can't do this job. You get the full \(price) back.") }
+        if let price = inside(body, "Agreed. Refund: ", ".") { return String(localized: "You agreed. Refund: \(price).") }
+        if body == "Doesn't agree with the report. CamCare decides." { return String(localized: "You don't agree with the report. CamCare decides.") }
         return body
     }
 

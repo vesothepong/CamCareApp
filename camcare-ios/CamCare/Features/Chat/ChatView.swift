@@ -577,7 +577,7 @@ private struct OutgoingRow: View {
 }
 
 /// A chat photo on black, as large as it fits.
-private struct PhotoViewer: View {
+struct PhotoViewer: View {
     let url: URL
     @Environment(\.dismiss) private var dismiss
 

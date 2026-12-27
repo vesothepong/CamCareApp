@@ -22,6 +22,8 @@ struct BookingDetailView: View {
     /// Paid bookings: what was paid, whether CamCare holds it, cancelling with a refund, refunds and a reported problem.
     @State private var money: BookingMoney?
     @State private var reporting = false
+    /// Writing the customer's side of a problem the provider reported.
+    @State private var disagreeing = false
     @State private var choosingAccount = false
     @State private var reportingProvider = false
     @State private var myReport: MyReport?
@@ -70,6 +72,16 @@ struct BookingDetailView: View {
                 } else {
                     statusCard
                 }
+                if let money, let report = money.dispute, let kind = report.kind {
+                    ProviderReportCard(report: report, kind: kind, money: money, busy: working,
+                                       onAgree: { Task { await agree() } }, onDisagree: { disagreeing = true })
+                }
+                if money?.askOutsidePayment == true {
+                    OutsidePaymentCard(bookingId: booking.id) { answered in
+                        money = answered
+                        successes += 1
+                    }
+                }
                 if showsComparison, let groupId = booking.requestGroupId {
                     comparisonLink(groupId)
                 }
@@ -108,7 +120,7 @@ struct BookingDetailView: View {
                 if let review = reviewState?.review {
                     YourReviewCard(review: review)
                 }
-                if let money, money.heldByCamCare || money.dispute != nil || !money.refunds.isEmpty {
+                if let money, money.hasNews {
                     BookingMoneyCard(money: money) { choosingAccount = true }
                 }
                 providerCard
@@ -180,6 +192,14 @@ struct BookingDetailView: View {
                     money = reported
                     successes += 1
                     Task { await refresh() }
+                }
+            }
+        }
+        .sheet(isPresented: $disagreeing) {
+            NavigationStack {
+                DisagreeView(bookingId: booking.id, paid: Format.money(money?.paidAmount ?? 0, booking.currency)) { answered in
+                    money = answered
+                    successes += 1
                 }
             }
         }
@@ -515,6 +535,22 @@ struct BookingDetailView: View {
         await refresh()
     }
 
+    /// "Yes": the provider's report is right, so it is settled at once.
+    private func agree() async {
+        working = true
+        defer { working = false }
+        do throws(APIError) {
+            let settled: BookingMoney = try await APIClient.shared.upload("api/v1/bookings/\(booking.id.uuidString)/problem/answer", file: nil, field: "photo",
+                                                                          filename: "", mimeType: "", fields: ["agrees": "true"])
+            money = settled
+            error = nil
+            successes += 1
+        } catch {
+            if !error.isCancelled { self.error = error.message }
+        }
+        await refresh()
+    }
+
     private func cancel() async {
         struct Body: Encodable { let reason: String }
         let reason = cancelReason.trimmingCharacters(in: .whitespaces)
@@ -712,6 +748,9 @@ enum BookingEndReason {
         case "The provider took another booking for this time.": String(localized: "The provider took another booking for this time.")
         case "The provider did not answer in time.": String(localized: "The provider did not answer in time.")
         case "The payment was not completed in time.": String(localized: "The payment was not completed in time.")
+        case "It could not be repaired.": String(localized: "It could not be repaired.")
+        case "The customer was not home or said no.": String(localized: "You were not home or said no.")
+        case "The provider did not do the job.": String(localized: "The provider did not do the job.")
         default: reason
         }
     }
