@@ -378,7 +378,7 @@ private struct RequestBubble: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("You asked for a price").font(Fonts.headline).foregroundStyle(Palette.ink)
                 Spacer(minLength: 8)
-                StatusPill(text: request.status.label, kind: request.status.pillKind)
+                StatusPill(text: request.choseAnother == true ? String(localized: "Closed") : request.status.label, kind: request.status.pillKind)
             }
             if let service { Text(service).font(Fonts.caption).foregroundStyle(Palette.muted) }
             if !photos.isEmpty {

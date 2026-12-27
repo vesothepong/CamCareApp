@@ -1,5 +1,10 @@
 import Foundation
 
+extension Booking {
+    /// The word for where this booking stands. "Cancelled" would sound like the customer did something wrong.
+    var statusLabel: String { choseAnother == true ? String(localized: "Closed") : status.label }
+}
+
 /// What each status means to a customer: a short label for the pill, its look, and a sentence about what happens next.
 extension BookingStatus {
     var label: String {
@@ -38,6 +43,7 @@ extension BookingStatus {
     static func explanation(of booking: Booking) -> String {
         if booking.timeWasTaken { return String(localized: "Another customer booked this time first. Nothing was charged.") }
         if booking.wasNotPaid { return String(localized: "You didn't pay in time, so the time is free for others again. Nothing was charged.") }
+        if booking.choseAnother == true { return String(localized: "You chose another provider, so this request closed by itself. Nothing was charged.") }
         return switch (booking.status, booking.cancelledByProvider) {
         case (.cancelled, true?): String(localized: "Sorry, the provider cancelled this booking.")
         case (.cancelled, false?): String(localized: "You cancelled this booking.")

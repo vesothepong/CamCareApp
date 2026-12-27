@@ -29,8 +29,12 @@ struct BookingDetailView: View {
 
     private enum Decision: String { case accept, reject }
 
-    init(booking: Booking, onChange: @escaping (Booking) -> Void) {
+    /// Not when the customer came from the comparison itself: going back shows it.
+    private let showsComparison: Bool
+
+    init(booking: Booking, showsComparison: Bool = true, onChange: @escaping (Booking) -> Void) {
         _booking = State(initialValue: booking)
+        self.showsComparison = showsComparison
         self.onChange = onChange
     }
 
@@ -62,6 +66,9 @@ struct BookingDetailView: View {
                         .card()
                 } else {
                     statusCard
+                }
+                if showsComparison, let groupId = booking.requestGroupId {
+                    comparisonLink(groupId)
                 }
                 if booking.status == .requested, let due = booking.respondBy {
                     answerByCard(due)
@@ -233,15 +240,31 @@ struct BookingDetailView: View {
     /// For bookings that ended early (declined, cancelled, refunded…): the status and what it means.
     private var statusCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            StatusPill(text: booking.status.label, kind: booking.status.pillKind)
+            StatusPill(text: booking.statusLabel, kind: booking.status.pillKind)
             Text(BookingStatus.explanation(of: booking)).font(Fonts.body).foregroundStyle(Palette.ink)
-            if let reason = booking.cancelReason, !reason.isEmpty, booking.status.isPast, !booking.timeWasTaken, !booking.wasNotPaid {
+            if let reason = booking.cancelReason, !reason.isEmpty, booking.status.isPast, !booking.timeWasTaken, !booking.wasNotPaid, booking.choseAnother != true {
                 Text("Reason: \(BookingEndReason.text(reason))").font(Fonts.caption).foregroundStyle(Palette.muted)
             }
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .card()
+    }
+
+    /// The same request went to other providers too.
+    private func comparisonLink(_ groupId: UUID) -> some View {
+        NavigationLink(value: Route.prices(groupId: groupId)) {
+            HStack(spacing: 12) {
+                Image(systemName: "person.2.fill").foregroundStyle(Palette.primaryDark).accessibilityHidden(true)
+                Text(booking.isChosen || booking.status.isPast ? "See the others you asked" : "Compare with the others you asked")
+                    .font(Fonts.app(14, .semibold, relativeTo: .subheadline)).foregroundStyle(Palette.primaryDark)
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.muted).accessibilityHidden(true)
+            }
+            .padding(14)
+            .background(Palette.primaryTint, in: .rect(cornerRadius: Metrics.fieldRadius))
+        }
+        .buttonStyle(.plain)
     }
 
     /// While the request waits: when the provider must answer. The clock pauses at night, so it can be the next morning.

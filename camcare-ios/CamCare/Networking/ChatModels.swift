@@ -61,6 +61,8 @@ struct RequestCardInfo: Codable, Hashable, Sendable {
     let problem: String?
     let district: String
     let start: Date?
+    /// Closed by itself, because the customer paid another provider they had asked.
+    var choseAnother: Bool? = nil
 }
 
 /// One chat message (REST answers and the live "message" event have the same shape).
@@ -106,6 +108,7 @@ enum ChatNote {
     static func text(_ body: String) -> String {
         if body == "Asked for a new price." { return String(localized: "Asked for a new price.") }
         if body == "The provider took another booking for this time." { return String(localized: "The provider took another booking for this time.") }
+        if body == "The customer chose another provider." { return String(localized: "You chose another provider.") }
         if let price = inside(body, "Accepted the price: ", ".") { return String(localized: "Accepted the price: \(price).") }
         if let price = inside(body, "Said no to the price: ", ".") { return String(localized: "Said no to the price: \(price).") }
         if let price = inside(body, "Paid ", " in CamCare. The provider can now see the address.") {

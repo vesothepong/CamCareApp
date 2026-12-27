@@ -15,6 +15,7 @@ struct BookingFormView: View {
     /// The provider works by district, so only those can be chosen.
     private let byDistrict: Bool
     @State private var choosingPlace = false
+    @State private var choosingProviders = false
     @State private var pickedPhotos: [PhotosPickerItem] = []
     @Environment(\.dismiss) private var dismiss
     @FocusState private var focusedField: Field?
@@ -39,7 +40,7 @@ struct BookingFormView: View {
             if let created = model.created, created.status == "payment_pending" {
                 InstantPayView(created: created, service: service, providerName: providerName, start: model.selectedSlot?.start) { dismiss() }
             } else if let created = model.created {
-                BookingSentView(created: created, service: service, providerName: providerName, photosMissing: model.photosMissing) { dismiss() }
+                BookingSentView(created: created, service: service, providerName: providerName, asked: model.alsoAsk.count + 1, photosMissing: model.photosMissing) { dismiss() }
             } else {
                 form
             }
@@ -47,6 +48,9 @@ struct BookingFormView: View {
         .background(Palette.page)
         .toolbar(.hidden, for: .navigationBar)
         .sensoryFeedback(.success, trigger: model.created != nil)
+        .navigationDestination(isPresented: $choosingProviders) {
+            ChooseProvidersView(model: model, providerName: providerName) { await send() }
+        }
     }
 
     private var isQuote: Bool { service.bookingType == .quoteBased }
@@ -110,12 +114,17 @@ struct BookingFormView: View {
                 .fixedSize()
                 .accessibilityElement(children: .combine)
                 Button {
-                    Task { await send() }
+                    if isQuote {
+                        focusedField = nil
+                        choosingProviders = true
+                    } else {
+                        Task { await send() }
+                    }
                 } label: {
                     if model.sending {
                         ProgressView().tint(Palette.onPrimary)
                     } else {
-                        Text(isQuote ? String(localized: "Ask for a price") : isInstant ? String(localized: "Book and pay") : String(localized: "Request booking"))
+                        Text(isQuote ? String(localized: "Next") : isInstant ? String(localized: "Book and pay") : String(localized: "Request booking"))
                     }
                 }
                 .buttonStyle(.primary)
@@ -478,7 +487,10 @@ struct BookingFormView: View {
 
     private func send() async {
         focusedField = nil
-        if await model.send() {
+        let sent = await model.send()
+        // Something in the form has to change first (the time, or another booking), and the form says what.
+        if sent || model.formNeedsChange { choosingProviders = false }
+        if sent {
             RequestDraftStore.shared.clear()
             if let pin = model.pin {
                 places.save(JobPlace(address: model.address.trimmingCharacters(in: .whitespaces), district: model.district, pin: pin))
@@ -670,12 +682,22 @@ private struct BookingSentView: View {
     let created: BookingCreated
     let service: ServiceInfo
     let providerName: String
+    /// How many providers got the request.
+    let asked: Int
     /// Photos that did not reach the server; the request itself did.
     let photosMissing: Bool
     let done: () -> Void
     @State private var chatting = false
 
     private var isQuote: Bool { service.bookingType == .quoteBased }
+
+    private var next: String {
+        if created.requestGroupId != nil {
+            return String(localized: "\(asked) providers got your request for \(service.title). They may ask something in the chat, then send a price. We'll let you know.")
+        }
+        return isQuote ? String(localized: "\(providerName) may ask you something in the chat, then sends a price for \(service.title). We'll let you know.")
+                       : String(localized: "\(providerName) has 2 hours to answer your request for \(service.title). We'll let you know.")
+    }
 
     var body: some View {
         VStack(spacing: 20) {
@@ -687,18 +709,19 @@ private struct BookingSentView: View {
                 .background(Palette.success, in: .circle)
                 .accessibilityHidden(true)
             Text("Request sent").font(Fonts.title).foregroundStyle(Palette.ink)
-            Text(isQuote ? "\(providerName) may ask you something in the chat, then sends a price for \(service.title). We'll let you know."
-                         : "\(providerName) has 2 hours to answer your request for \(service.title). We'll let you know.")
+            Text(next)
                 .font(Fonts.body)
                 .foregroundStyle(Palette.muted)
                 .multilineTextAlignment(.center)
-            HStack(spacing: 8) {
-                Text("Booking").font(Fonts.label).foregroundStyle(Palette.muted)
-                Text(created.code).font(Fonts.headline).foregroundStyle(Palette.ink)
-                StatusPill(text: BookingStatus.requested.label, kind: .waiting)
+            if created.requestGroupId == nil {
+                HStack(spacing: 8) {
+                    Text("Booking").font(Fonts.label).foregroundStyle(Palette.muted)
+                    Text(created.code).font(Fonts.headline).foregroundStyle(Palette.ink)
+                    StatusPill(text: BookingStatus.requested.label, kind: .waiting)
+                }
+                .padding(14)
+                .card()
             }
-            .padding(14)
-            .card()
             if photosMissing {
                 Text("Your request was sent, but a photo didn't go through. Send it in the chat.")
                     .font(Fonts.app(13, .medium, relativeTo: .subheadline))
@@ -706,7 +729,13 @@ private struct BookingSentView: View {
                     .multilineTextAlignment(.center)
             }
             Spacer()
-            if isQuote {
+            if let groupId = created.requestGroupId {
+                NavigationLink("See your prices") {
+                    PriceRequestView(groupId: groupId).toolbar(.visible, for: .navigationBar)
+                }
+                .buttonStyle(.primary)
+                Button("Done", action: done).buttonStyle(.secondary)
+            } else if isQuote {
                 Button("Open the chat") { chatting = true }.buttonStyle(.primary)
                 Button("Done", action: done).buttonStyle(.secondary)
             } else {
@@ -801,6 +830,11 @@ final class BookingFormModel {
     private(set) var sending = false
     private(set) var error: String?
     private(set) var created: BookingCreated?
+    /// Who else can do this job, and which of them (by service) get the same price request.
+    private(set) var askable: LoadState<ProvidersToAsk> = .loading
+    private(set) var alsoAsk: Set<UUID> = []
+    /// The last try failed because of something on the form, not because of who was asked.
+    private(set) var formNeedsChange = false
     /// Free and total times per day ("2026-12-19"). Empty if the server could not say: then every day can be picked.
     private(set) var dayInfo: [String: DayAvailability] = [:]
     /// The customer's open bookings with this provider, so the same time is not asked for twice.
@@ -861,6 +895,51 @@ final class BookingFormModel {
                                                            filename: "photo.jpg", mimeType: "image/jpeg")
             if sent == nil { photosMissing = true }
         }
+    }
+
+    var isLoadingAskable: Bool {
+        if case .loading = askable { return true }
+        return false
+    }
+
+    func toggle(_ provider: ProviderToAsk) {
+        if alsoAsk.contains(provider.id) {
+            alsoAsk.remove(provider.id)
+        } else if alsoAsk.count + 1 < ProvidersToAsk.most {
+            alsoAsk.insert(provider.id)
+        }
+    }
+
+    /// Asked again each time the screen opens: the place or the time may have changed.
+    func loadAskable() async {
+        askable = .loading
+        error = nil
+        await refreshAskable()
+    }
+
+    private func refreshAskable() async {
+        var query = [URLQueryItem(name: "district", value: district)]
+        if let pin {
+            query.append(URLQueryItem(name: "lat", value: String(pin.latitude)))
+            query.append(URLQueryItem(name: "lng", value: String(pin.longitude)))
+        }
+        if let slot = selectedSlot {
+            query.append(URLQueryItem(name: "start", value: slot.start.ISO8601Format()))
+        }
+        do throws(APIError) {
+            let found: ProvidersToAsk = try await api.get("api/v1/services/\(service.id.uuidString)/providers-to-ask", query: query)
+            keepAskable(found)
+        } catch {
+            if error.isCancelled { return } // the screen closed or refreshed: not a network problem
+            alsoAsk = []
+            askable = .failed(error.message)
+        }
+    }
+
+    /// Someone who was chosen but can't take it any more is not asked.
+    func keepAskable(_ found: ProvidersToAsk) {
+        alsoAsk.formIntersection(found.others.map(\.id))
+        askable = .loaded(found)
     }
 
     /// Keeps the open bookings with this provider out of all the customer's bookings.
@@ -952,15 +1031,18 @@ final class BookingFormModel {
             let preferredEnd: Date?
             let latitude: Double?
             let longitude: Double?
+            let alsoServiceIds: [UUID]
         }
 
         let note = problem.trimmingCharacters(in: .whitespacesAndNewlines)
         guard note.count <= 2000 else {
             error = String(localized: "Please shorten the description to 2000 characters.")
+            formNeedsChange = true
             return false
         }
 
         sending = true
+        formNeedsChange = false
         defer { sending = false }
         do throws(APIError) {
             let booking: BookingCreated = try await api.post("api/v1/bookings", body: Body(
@@ -971,18 +1053,25 @@ final class BookingFormModel {
                 preferredStart: selectedSlot?.start,
                 preferredEnd: selectedSlot?.end,
                 latitude: pin?.latitude,
-                longitude: pin?.longitude))
+                longitude: pin?.longitude,
+                alsoServiceIds: Array(alsoAsk)))
             await sendPhotos(to: booking.id)
             created = booking
             error = nil
             return true
         } catch where error.code == "booking.slot_unavailable" || error.code == "booking.slot_taken" {
             self.error = String(localized: "Someone just took this time. Choose another one.")
+            formNeedsChange = true
             selectedSlot = nil
             await loadSlots()
             return false
+        } catch where error.code == "booking.provider_busy" {
+            await refreshAskable()
+            self.error = String(localized: "One of the providers you chose is not free at that time any more. Choose again.")
+            return false
         } catch where error.code == "booking.already_requested" {
             self.error = String(localized: "You already asked this provider for this time. Open that booking, or choose another time.")
+            formNeedsChange = true
             await loadMine()
             return false
         } catch where error.code == "booking.pay_first" {

@@ -5915,6 +5915,366 @@
           }
         }
       }
+    },
+    "Who do you want to ask?" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "តើអ្នកចង់សួរអ្នកណា?"
+          }
+        }
+      }
+    },
+    "Choose up to 3. You write it only once." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ជ្រើសរើសបានរហូតដល់ 3 នាក់។ អ្នកសរសេរតែម្តងប៉ុណ្ណោះ។"
+          }
+        }
+      }
+    },
+    "Ask %lld providers for a price" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "សុំតម្លៃពីអ្នកផ្តល់សេវា %lld នាក់"
+          }
+        }
+      }
+    },
+    "Ask %@ for a price" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "សុំតម្លៃពី %@"
+          }
+        }
+      }
+    },
+    "Free. You pay only the one you choose." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ឥតគិតថ្លៃ។ អ្នកបង់ប្រាក់តែឱ្យអ្នកដែលអ្នកជ្រើសរើសប៉ុណ្ណោះ។"
+          }
+        }
+      }
+    },
+    "Free to ask. Add others to compare prices." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "សុំតម្លៃដោយឥតគិតថ្លៃ។ បន្ថែមអ្នកផ្សេង ដើម្បីប្រៀបធៀបតម្លៃ។"
+          }
+        }
+      }
+    },
+    "They do the same work and travel to your address." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ពួកគេធ្វើការងារដូចគ្នា ហើយអាចទៅដល់អាសយដ្ឋានរបស់អ្នក។"
+          }
+        }
+      }
+    },
+    "No other provider near you does this work yet." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មិនទាន់មានអ្នកផ្តល់សេវាផ្សេងនៅជិតអ្នក ដែលធ្វើការងារនេះទេ។"
+          }
+        }
+      }
+    },
+    "No other provider near you is free at this time." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "គ្មានអ្នកផ្តល់សេវាផ្សេងនៅជិតអ្នក ដែលទំនេរនៅពេលនេះទេ។"
+          }
+        }
+      }
+    },
+    "Your choice" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ជម្រើសរបស់អ្នក"
+          }
+        }
+      }
+    },
+    "Next" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បន្ទាប់"
+          }
+        }
+      }
+    },
+    "%lld providers got your request for %@. They may ask something in the chat, then send a price. We'll let you know." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកផ្តល់សេវា %1$lld នាក់បានទទួលសំណើរបស់អ្នកសម្រាប់ %2$@។ ពួកគេអាចសួរអ្វីមួយក្នុងការជជែក រួចផ្ញើតម្លៃ។ យើងនឹងជូនដំណឹងអ្នក។"
+          }
+        }
+      }
+    },
+    "See your prices" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មើលតម្លៃរបស់អ្នក"
+          }
+        }
+      }
+    },
+    "One of the providers you chose is not free at that time any more. Choose again." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកផ្តល់សេវាម្នាក់ដែលអ្នកជ្រើសរើស លែងទំនេរនៅពេលនោះហើយ។ សូមជ្រើសរើសម្តងទៀត។"
+          }
+        }
+      }
+    },
+    "Closed" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បានបិទ"
+          }
+        }
+      }
+    },
+    "You chose another provider, so this request closed by itself. Nothing was charged." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកបានជ្រើសរើសអ្នកផ្តល់សេវាផ្សេង ដូច្នេះសំណើនេះបានបិទដោយខ្លួនឯង។ មិនមានការគិតប្រាក់ទេ។"
+          }
+        }
+      }
+    },
+    "You chose another provider." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកបានជ្រើសរើសអ្នកផ្តល់សេវាផ្សេង។"
+          }
+        }
+      }
+    },
+    "See the others you asked" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មើលអ្នកផ្សេងទៀតដែលអ្នកបានសួរ"
+          }
+        }
+      }
+    },
+    "Compare with the others you asked" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ប្រៀបធៀបជាមួយអ្នកផ្សេងទៀតដែលអ្នកបានសួរ"
+          }
+        }
+      }
+    },
+    "Your prices" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "តម្លៃរបស់អ្នក"
+          }
+        }
+      }
+    },
+    "The others you asked" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកផ្សេងទៀតដែលអ្នកបានសួរ"
+          }
+        }
+      }
+    },
+    "We told them you chose someone else. You don't need to write to them." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "យើងបានប្រាប់ពួកគេថា អ្នកបានជ្រើសរើសអ្នកផ្សេង។ អ្នកមិនចាំបាច់សរសេរទៅពួកគេទេ។"
+          }
+        }
+      }
+    },
+    "%lld of %lld providers sent a price" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកផ្តល់សេវា %1$lld ក្នុងចំណោម %2$lld នាក់បានផ្ញើតម្លៃ"
+          }
+        }
+      }
+    },
+    "You don't have to wait for all of them. When you pay one, the others close by themselves." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកមិនចាំបាច់រង់ចាំពួកគេទាំងអស់ទេ។ ពេលអ្នកបង់ប្រាក់ឱ្យម្នាក់ អ្នកផ្សេងទៀតនឹងបិទដោយខ្លួនឯង។"
+          }
+        }
+      }
+    },
+    "Waiting" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "កំពុងរង់ចាំ"
+          }
+        }
+      }
+    },
+    "Pay to book this one" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បង់ប្រាក់ដើម្បីកក់អ្នកនេះ"
+          }
+        }
+      }
+    },
+    "Open the request" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បើកសំណើ"
+          }
+        }
+      }
+    },
+    "See price and chat" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មើលតម្លៃ និងជជែក"
+          }
+        }
+      }
+    },
+    "Can come %@" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អាចមក %@"
+          }
+        }
+      }
+    },
+    "Answers by %@" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ឆ្លើយមុន %@"
+          }
+        }
+      }
+    },
+    "You asked for a new price." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកបានស្នើសុំតម្លៃថ្មី។"
+          }
+        }
+      }
+    },
+    "This price is too old. Ask for a new one in the chat." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "តម្លៃនេះហួសសុពលភាពហើយ។ សូមសុំតម្លៃថ្មីក្នុងការជជែក។"
+          }
+        }
+      }
+    },
+    "You asked %lld providers" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកបានសួរអ្នកផ្តល់សេវា %lld នាក់"
+          }
+        }
+      }
+    },
+    "Waiting for prices" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "កំពុងរង់ចាំតម្លៃ"
+          }
+        }
+      }
+    },
+    "1 price ready" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "តម្លៃ 1 រួចរាល់"
+          }
+        }
+      }
+    },
+    "%lld prices ready" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "តម្លៃ %lld រួចរាល់"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

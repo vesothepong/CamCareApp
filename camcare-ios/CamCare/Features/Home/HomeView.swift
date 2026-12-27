@@ -22,7 +22,11 @@ struct HomeView: View {
 
                 if query.isEmpty, let job = model.nextJob {
                     NavigationLink {
-                        BookingDetailView(booking: job) { updated in model.replace(updated) }
+                        if let groupId = job.requestGroupId, !job.isChosen, job.status != .paymentPending {
+                            PriceRequestView(groupId: groupId)
+                        } else {
+                            BookingDetailView(booking: job) { updated in model.replace(updated) }
+                        }
                     } label: {
                         NextJobCard(booking: job)
                     }

@@ -28,7 +28,7 @@ struct BookingsView: View {
                 case .failed(let message):
                     ErrorStateView(message: message) { Task { await model.load() } }.frame(maxWidth: .infinity)
                 case .loaded(let bookings):
-                    let shown = bookings.filter { $0.status.isPast == showPast }
+                    let shown = BookingRow.rows(from: bookings).filter { $0.isPast == showPast }
                     if shown.isEmpty {
                         if showPast {
                             EmptyStateView(systemImage: "clock.arrow.circlepath", title: "No past bookings",
@@ -39,9 +39,14 @@ struct BookingsView: View {
                                            actionTitle: "Browse services") { router.tab = .home }
                         }
                     }
-                    ForEach(shown) { booking in
-                        NavigationLink(value: booking) {
-                            BookingCard(booking: booking)
+                    ForEach(shown) { row in
+                        Group {
+                            switch row {
+                            case .one(let booking):
+                                NavigationLink(value: booking) { BookingCard(booking: booking) }
+                            case .several(let groupId, let asked):
+                                NavigationLink(value: Route.prices(groupId: groupId)) { PriceRequestCard(bookings: asked) }
+                            }
                         }
                         .buttonStyle(.plain)
                     }
@@ -78,7 +83,7 @@ struct BookingCard: View {
                     }
                 }
                 Text(subtitle).font(Fonts.caption).foregroundStyle(Palette.muted).lineLimit(1)
-                StatusPill(text: booking.status.label, kind: booking.status.pillKind)
+                StatusPill(text: booking.statusLabel, kind: booking.status.pillKind)
                     .padding(.top, 2)
             }
         }

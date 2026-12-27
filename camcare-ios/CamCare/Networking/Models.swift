@@ -187,6 +187,8 @@ struct BookingCreated: Codable, Sendable {
     let id: UUID
     let code: String
     let status: String
+    /// Set when several providers were asked: where the customer compares their prices.
+    var requestGroupId: UUID? = nil
 }
 
 /// Where a booking is in its life (the backend's booking_status).
@@ -264,6 +266,13 @@ struct Booking: Codable, Identifiable, Hashable, Sendable {
     /// A cancelled booking: true when the provider cancelled it, false when the customer did.
     var cancelledByProvider: Bool? = nil
 
+    /// Where the price stands, for jobs without a fixed one.
+    var quotationStatus: QuotationStatus? = nil
+    /// The price request this booking belongs to, when several providers were asked.
+    var requestGroupId: UUID? = nil
+    /// CamCare closed it, because the customer paid another provider they had asked.
+    var choseAnother: Bool? = nil
+
     /// Photos sent with a price request, as links that work for 15 minutes. Only on the booking page.
     var photos: [URL]? = nil
 
@@ -272,6 +281,9 @@ struct Booking: Codable, Identifiable, Hashable, Sendable {
 
     /// The customer did not pay within 15 minutes, so the time went back to everyone.
     var wasNotPaid: Bool { status == .expired && cancelReason == "The payment was not completed in time." }
+
+    /// The customer paid this one.
+    var isChosen: Bool { status.isPaidJob || [.completed, .disputed, .refunded].contains(status) }
 
     /// It ended because of the provider, not the customer: other providers are offered.
     var endedByProvider: Bool {

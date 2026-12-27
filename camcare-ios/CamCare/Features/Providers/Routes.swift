@@ -5,6 +5,8 @@ enum Route: Hashable {
     case providers(categoryId: UUID?, title: String)
     case provider(UUID)
     case book(ServiceInfo, providerName: String, districts: [String])
+    /// The prices of a request that went to several providers.
+    case prices(groupId: UUID)
     case reviews(providerId: UUID, providerName: String)
 }
 
@@ -32,6 +34,8 @@ private struct RouteScreen: View {
             } else {
                 SignInNeededView(reason: .book)
             }
+        case .prices(let groupId):
+            PriceRequestView(groupId: groupId)
         case .reviews(let providerId, let providerName):
             ReviewsListView(providerId: providerId, providerName: providerName)
         }

@@ -308,7 +308,42 @@ struct ChatTests {
         #expect(ChatLines([photo]).shown.count == 1) // its card is on an earlier page
     }
 
+    /// A price request to several providers is one row, until one is paid: then that booking is the row.
+    @Test func aRequestToSeveralProvidersIsOneRow() {
+        let group = UUID()
+        func booking(_ status: BookingStatus, in group: UUID?) -> Booking {
+            var made = Booking(id: UUID(), code: "CC-1080", status: status, bookingType: .quoteBased, serviceId: UUID(), providerId: UUID(),
+                               addressLine: nil, addressDistrict: "Sen Sok", problemDescription: "Leak", scheduledStart: nil, scheduledEnd: nil,
+                               total: nil, currency: "USD", cancelReason: nil, createdAt: .now, statusChangedAt: .now)
+            made.requestGroupId = group
+            return made
+        }
+        let alone = booking(.requested, in: nil)
+        let rows = BookingRow.rows(from: [booking(.quoted, in: group), alone, booking(.requested, in: group), booking(.declined, in: group)])
+        #expect(rows.count == 2 && rows[0].id == group && !rows[0].isPast && rows[1] == .one(alone))
+
+        let paid = booking(.paid, in: group)
+        #expect(BookingRow.rows(from: [booking(.cancelled, in: group), paid, booking(.cancelled, in: group)]) == [.one(paid)])
+        #expect(BookingRow.rows(from: [booking(.expired, in: group), booking(.declined, in: group)]).allSatisfy(\.isPast))
+    }
+
+    @Test @MainActor func atMostThreeProvidersAreAsked() {
+        func provider() -> ProviderToAsk {
+            ProviderToAsk(serviceId: UUID(), providerId: UUID(), businessName: "Fix Air", photoUrl: nil, ratingAvg: 0, ratingCount: 0, distanceKm: 3)
+        }
+        let model = BookingFormModel(service: ServiceInfo(id: UUID(), providerId: UUID(), categoryId: UUID(), title: "AC repair", description: nil,
+                                                          bookingType: .quoteBased, basePrice: nil, currency: "USD", durationMinutes: 120))
+        let (a, b, c) = (provider(), provider(), provider())
+        for provider in [a, b, c] { model.toggle(provider) }
+        #expect(model.alsoAsk == [a.id, b.id]) // with the one the customer opened, that is three
+        model.toggle(a)
+        #expect(model.alsoAsk == [b.id])
+        model.keepAskable(ProvidersToAsk(chosen: provider(), others: [a, c]))
+        #expect(model.alsoAsk.isEmpty) // no longer free, so no longer asked
+    }
+
     @Test func notesReadInTheAppsLanguageAndPeoplesWordsStay() {
+        #expect(ChatNote.text("The customer chose another provider.") == "You chose another provider.")
         #expect(ChatNote.text("Accepted the price: $15.00.") == "Accepted the price: $15.00.")
         #expect(ChatNote.text("Can't do this job: No tools") == "Can't do this job: No tools")
         #expect(ChatNote.text("Paid me in cash") == "Paid me in cash")
