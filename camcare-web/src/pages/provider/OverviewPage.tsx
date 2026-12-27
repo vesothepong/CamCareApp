@@ -8,6 +8,7 @@ import { EmptyState, ErrorState, Skeleton } from '@/components/ui/states'
 import { Spinner } from '@/components/ui/spinner'
 import { isPast, isSameCambodiaDay, type Booking } from '@/lib/bookings'
 import { cn } from '@/lib/utils'
+import { RecordCard } from './RecordCard'
 import { BookingCard } from './bookings/BookingCard'
 import { ReasonDialog, useBookingAction } from './bookings/actions'
 import { useNow, useProviderBookings } from './bookings/hooks'
@@ -40,6 +41,7 @@ export function OverviewPage() {
         <p className="mt-1 text-[15px] text-muted">{t('overview.today')}</p>
       </div>
 
+      <RecordCard />
       <SetupChecklist />
 
       {bookings.isError ? (

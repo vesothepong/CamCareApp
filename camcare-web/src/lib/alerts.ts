@@ -34,6 +34,7 @@ export const alertsApi = {
 export function alertTarget(a: Alert): string | null {
   if (a.conversationId) return `/provider/chat/${a.conversationId}`
   if (a.kind === 'payout_sent') return '/provider/earnings'
+  if (a.kind === 'provider_paused' || a.kind === 'provider_shown') return '/provider'
   if (a.bookingId) return `/provider/bookings/${a.bookingId}`
   return null
 }

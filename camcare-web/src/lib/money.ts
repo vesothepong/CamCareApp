@@ -57,6 +57,10 @@ export type BookingMoney = {
   problemOptions?: ProblemOption[] | null
   /** This job is a mark on the provider's record. */
   marked?: boolean
+  /** Parts the customer paid for. Above $20 the provider adds a photo of the receipt before the job is done. */
+  partsTotal?: number
+  receiptNeeded?: boolean
+  receiptUrls?: string[]
 }
 
 export type PayoutAccount = { type: PayoutAccountType; bankName: string; accountName: string; accountNumberMasked: string; updatedAt: string }
@@ -140,6 +144,11 @@ export const moneyApi = {
     form.append('text', text)
     if (photo) form.append('photo', photo, 'photo.jpg')
     return api<BookingMoney>(`bookings/${bookingId}/problem`, { method: 'POST', body: form })
+  },
+  addReceipt: (bookingId: string, photo: Blob) => {
+    const form = new FormData()
+    form.append('photo', photo, 'photo.jpg')
+    return api<BookingMoney>(`bookings/${bookingId}/receipts`, { method: 'POST', body: form })
   },
   payouts: () => api<ProviderPayouts>('provider/payouts'),
   saveAccount: (body: PayoutAccountBody) => api<ProviderPayouts>('provider/payout-account', { method: 'PUT', body }),

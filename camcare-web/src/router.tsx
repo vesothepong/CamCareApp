@@ -14,6 +14,7 @@ import { AdminMoneyPage } from '@/pages/admin/money/MoneyPage'
 import { AdminUsersPage } from '@/pages/admin/console/UsersPage'
 import { ApplicationsPage } from '@/pages/admin/applications/ApplicationsPage'
 import { ReviewPage } from '@/pages/admin/applications/ReviewPage'
+import { ChecksPage } from '@/pages/admin/checks/ChecksPage'
 import { CategoriesPage } from '@/pages/admin/categories/CategoriesPage'
 import { SettingsPage } from '@/pages/provider/settings/SettingsPage'
 import { EarningsPage } from '@/pages/provider/earnings/EarningsPage'
@@ -66,6 +67,7 @@ export const router = createBrowserRouter([
       { path: 'payments', element: <AdminPaymentsPage /> },
       { path: 'money', element: <AdminMoneyPage /> },
       { path: 'users', element: <AdminUsersPage /> },
+      { path: 'checks', element: <ChecksPage /> },
       { path: 'reports', element: <AdminReportsPage /> },
       { path: 'reviews', element: <AdminReviewsPage /> },
       { path: 'settings', element: <AdminSettingsPage /> },

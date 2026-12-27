@@ -23,8 +23,8 @@ export function useBookingMoney(booking: Booking) {
     queryKey: moneyKey(booking.id),
     queryFn: () => moneyApi.forBooking(booking.id),
     enabled: paidStatuses.includes(booking.status),
-    // While a problem is open the other side may answer, or CamCare decide.
-    refetchInterval: (query) => (query.state.data?.dispute?.isOpen ? 30_000 : false),
+    // During the job the customer may pay for more parts; while a problem is open they may answer, or CamCare decide.
+    refetchInterval: (query) => (booking.status === 'in_progress' || query.state.data?.dispute?.isOpen ? 30_000 : false),
   })
 }
 

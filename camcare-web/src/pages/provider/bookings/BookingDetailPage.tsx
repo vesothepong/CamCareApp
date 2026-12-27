@@ -22,6 +22,7 @@ import { useNow } from './hooks'
 import { QuotationSummary } from '../quotations/QuotationCard'
 import { SendPriceDialog } from '../quotations/SendPriceDialog'
 import { MoneyPanel, useBookingMoney } from './MoneyPanel'
+import { PartsReceipt } from './PartsReceipt'
 import { ReportProblemDialog } from './ReportProblem'
 import { ReportDialog } from '@/components/trust/ReportDialog'
 import { myReportsKey, providerReasons, trustApi } from '@/lib/trust'
@@ -123,6 +124,7 @@ function Detail({ booking }: { booking: Booking }) {
           quoteBased={quoteBased}
           pending={action.isPending}
           extraWaits={!!waitingExtra(extraWork.data)}
+          needsReceipt={!!moneyQuery.data?.receiptNeeded}
           onAccept={() => run('accept')}
           onPrice={() => { setNotice(null); setDialog('price') }}
           onStart={() => run('start')}
@@ -140,6 +142,8 @@ function Detail({ booking }: { booking: Booking }) {
       )}
 
       {extraWork.data && <ExtraWorkPanel booking={booking} list={extraWork.data} name={customer} language={language} />}
+
+      <PartsReceipt booking={booking} money={moneyQuery.data} language={language} />
 
       <MoneyPanel booking={booking} money={moneyQuery.data} language={language} />
 
@@ -214,13 +218,15 @@ function Detail({ booking }: { booking: Booking }) {
   )
 }
 
-function Actions({ booking, now, quoteBased, pending, extraWaits, onAccept, onPrice, onStart, onOpen, onProblem, language }: {
+function Actions({ booking, now, quoteBased, pending, extraWaits, needsReceipt, onAccept, onPrice, onStart, onOpen, onProblem, language }: {
   booking: Booking
   now: Date
   quoteBased: boolean
   pending: boolean
   /** Extra work waits for the customer's answer, so the job can't be finished yet. */
   extraWaits: boolean
+  /** Parts above $20: the photo of the receipt comes before "done". */
+  needsReceipt: boolean
   onAccept: () => void
   onPrice: () => void
   onStart: () => void
@@ -253,7 +259,7 @@ function Actions({ booking, now, quoteBased, pending, extraWaits, onAccept, onPr
     )
   }
   if (booking.status === 'in_progress') {
-    buttons.push(<Button key="done" disabled={extraWaits} onClick={() => onOpen('done')}>{t('bookings.actions.done')}</Button>)
+    buttons.push(<Button key="done" disabled={extraWaits || needsReceipt} onClick={() => onOpen('done')}>{t('bookings.actions.done')}</Button>)
   }
   if (canCancel(booking) && booking.status !== 'requested') {
     buttons.push(<Button key="cancel" variant="ghost" className="text-danger hover:bg-danger-tint" onClick={() => onOpen('cancel')}>{t('bookings.actions.cancel')}</Button>)
@@ -271,6 +277,7 @@ function Actions({ booking, now, quoteBased, pending, extraWaits, onAccept, onPr
   return (
     <div className="mt-5 flex flex-col gap-2">
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-start">{buttons}</div>
+      {booking.status === 'in_progress' && needsReceipt && <p className="text-[13px] font-medium text-warning">{t('receipt.first')}</p>}
       {startHint && <p className="text-[13px] text-muted">{startHint}</p>}
     </div>
   )

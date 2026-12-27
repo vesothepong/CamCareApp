@@ -24,6 +24,7 @@
     "unread": "{{count}} unread",
     "waiting": "{{count}} waiting",
     "money": "Refunds & payouts",
+    "checks": "Provider checks",
     "reviews": "Reviews",
     "reports": "Reports",
     "exports": "CSV exports"
@@ -779,6 +780,7 @@
       "confirm": "Jobs waiting for the customer to confirm",
       "unpaid": "Bookings waiting for payment",
       "reports": "Reports to look at",
+      "checks": "Providers to check",
       "payouts": "Providers waiting for a payout"
     },
     "money": "Money paid by customers",
@@ -1376,5 +1378,59 @@
       "customer": "CamCare decided: you keep {{keeps}}; {{name}} gets {{refund}} back."
     },
     "marked": "This job is 1 mark on your record."
+  },
+  "checks": {
+    "description": "Providers who may need a call. Look first, then decide.",
+    "empty": "Nobody to check",
+    "emptyBody": "Providers with 3 marks in 30 days, or with unusual numbers, appear here.",
+    "paused": "Hidden from new customers",
+    "pausedHelp": "They got 3 marks in 30 days. New customers can't find or book them until you have checked. Jobs they already have go on.",
+    "signs": "Warning signs",
+    "signsHelp": "The numbers of the last 30 days look unusual. This proves nothing yet, and customers still see them. Call and ask.",
+    "pausedSince": "Hidden since {{day}}",
+    "marks": "Marks",
+    "reason": {
+      "cant_do": "Said they can't do a paid job",
+      "decided": "CamCare decided it was their fault"
+    },
+    "yourReason": {
+      "cant_do": "You said you can't do a paid job",
+      "decided": "CamCare decided it was your fault"
+    },
+    "sign": {
+      "many_cancelled": "{{count}} of {{of}} agreed jobs ended without work. Maybe they were done for cash.",
+      "mostly_parts": "Parts are {{percent}}% of what customers paid ({{value}} of {{typical}}). Maybe labour is written as parts, which has no commission.",
+      "low_price": "{{category}}: {{value}} on average. Other providers take {{typical}}. Maybe the rest is paid outside.",
+      "paid_outside": "{{count}} customers said they paid outside CamCare.",
+      "price_complaints": "{{count}} customers chose \"Price problem\" in their review."
+    },
+    "receipts": "Receipts for parts",
+    "receiptOf": "Receipt for {{code}}",
+    "showAgain": "Checked, show again",
+    "allFine": "Checked, all fine",
+    "suspend": "Suspend account",
+    "seePhone": "Phone and account",
+    "seeBookings": "See their bookings",
+    "showTitle": "Show {{name}} to customers again?",
+    "showBody": "New customers can find and book them again. Their marks start again from zero, and they get a message.",
+    "fineTitle": "Is everything fine with {{name}}?",
+    "fineBody": "They leave this list. New warning signs count from today.",
+    "note": "What did you find?",
+    "noteHint": "Only admins see this. For example: Called him. He was ill, and is back now.",
+    "noteNeeded": "Write at least 3 characters.",
+    "youPaused": "New customers can't find you now",
+    "youPausedBody": "You got {{limit}} marks in 30 days. CamCare will look at them and contact you. Go on with the jobs you already have.",
+    "yourMarks": "{{count}} of {{limit}} marks in 30 days",
+    "yourMarksBody": "With {{limit}} marks, new customers can't find you until CamCare has checked. A mark stops counting after 30 days."
+  },
+  "receipt": {
+    "needed": "Add a photo of the receipt",
+    "body": "This job has {{amount}} of parts. {{name}} and CamCare can see the photo. No receipt? Take a photo of the new parts.",
+    "title": "Receipt for the parts",
+    "thanks": "Thank you. The customer can see it too.",
+    "photo": "Receipt photo {{number}}",
+    "add": "Add photo",
+    "addAnother": "Add another photo",
+    "first": "Add the photo of the receipt below first."
   }
 }
