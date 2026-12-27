@@ -548,7 +548,33 @@ Table disputes {
   decided_by uuid [ref: > users.id]
   decided_at timestamptz
   created_at timestamptz [not null, default: `now()`]
+  kind varchar(20) [note: "reported by the provider: cant_repair, customer_absent; null when the customer reported it"]
+  answer_by timestamptz [note: "the customer is asked until then; afterwards an admin decides"]
+  customer_agreed boolean
+  customer_response text
+  customer_responded_at timestamptz
+  fault varchar(10) [note: "provider, nobody, customer"]
   indexes { status }
+}
+
+Table provider_marks {
+  id uuid [pk, default: `gen_random_uuid()`]
+  provider_id uuid [not null, ref: > provider_profiles.user_id]
+  booking_id uuid [not null, unique, ref: > bookings.id]
+  dispute_id uuid [ref: > disputes.id]
+  reason varchar(20) [not null, note: "cant_do, decided"]
+  created_by uuid [not null, ref: > users.id]
+  created_at timestamptz [not null, default: `now()`]
+  indexes { (provider_id, created_at) }
+}
+
+Table outside_payments {
+  booking_id uuid [pk, ref: > bookings.id]
+  paid boolean [not null]
+  amount numeric(12,2)
+  note varchar(200)
+  created_at timestamptz [not null, default: `now()`]
+  Note: 'After a job: did the customer pay anything outside CamCare? Only admins see it.'
 }
 
 Table dispute_evidence {

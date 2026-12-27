@@ -742,7 +742,7 @@ INSERT INTO booking_status_transitions (from_status, to_status) VALUES
   ('in_progress', 'awaiting_confirmation'), ('in_progress', 'cancelled'), ('in_progress', 'disputed'),
   ('awaiting_confirmation', 'completed'), ('awaiting_confirmation', 'disputed'),
   ('completed', 'disputed'),
-  ('disputed', 'refunded'), ('disputed', 'completed'),
+  ('disputed', 'refunded'), ('disputed', 'completed'), ('disputed', 'cancelled'),
   ('cancelled', 'refunded');
 
 INSERT INTO commission_rules (scope, scope_id, rate_percent, effective_from) VALUES ('global', NULL, 12.00, now());
