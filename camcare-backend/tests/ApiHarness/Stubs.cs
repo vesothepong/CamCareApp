@@ -86,6 +86,7 @@ namespace CamCare.Infrastructure
             services.AddSingleton<ICatalogRepository>(market);
             services.AddSingleton<IScheduleRepository>(market);
             services.AddSingleton<IBookingRepository>(market);
+            services.AddSingleton<IExtraWorkRepository>(market.Extras);
             services.AddSingleton<IQuotationRepository>(market);
             services.AddSingleton<ICommissionRates>(market);
             services.AddSingleton<IProviderSearch>(market);
@@ -474,7 +475,7 @@ namespace CamCare.Infrastructure
                 .OrderByDescending(x => x.Payment.CreatedAt).ToList();
             var items = all.Skip((query.Page - 1) * query.PageSize).Take(query.PageSize)
                 .Select(x => new CamCare.Application.Features.Admin.AdminPaymentRow(x.Payment.Id, x.Booking.Id, x.Booking.Code, x.Payment.Method, x.Payment.Status,
-                    x.Payment.Amount, x.Payment.Currency, x.Booking.CommissionAmount, x.Payment.GatewayRef, CustomerName(x.Booking.CustomerId),
+                    x.Payment.Amount, x.Payment.Currency, market.Extras.CommissionOf(x.Payment, x.Booking), x.Payment.GatewayRef, CustomerName(x.Booking.CustomerId),
                     ProviderName(x.Booking.ProviderId), x.Payment.CreatedAt, x.Payment.PaidAt)).ToList();
             return Task.FromResult<(IReadOnlyList<CamCare.Application.Features.Admin.AdminPaymentRow>, int)>((items, all.Count));
         }
@@ -514,7 +515,7 @@ namespace CamCare.Infrastructure
             Task.FromResult<IReadOnlyList<CamCare.Application.Features.Admin.PaymentFact>>(market.Payments
                 .Where(p => p.Status == PaymentStatus.Succeeded && p.PaidAt >= Utc(since))
                 .Select(p => new CamCare.Application.Features.Admin.PaymentFact(p.Amount, p.Currency,
-                    market.Bookings.First(b => b.Id == p.BookingId).CommissionAmount ?? 0m, p.PaidAt!.Value)).ToList());
+                    market.Extras.CommissionOf(p, market.Bookings.First(b => b.Id == p.BookingId)) ?? 0m, p.PaidAt!.Value)).ToList());
 
         public Task<CamCare.Application.Features.Admin.UserCounts> UserCountsAsync(DateTimeOffset newSince, CancellationToken cancellationToken) =>
             Task.FromResult(new CamCare.Application.Features.Admin.UserCounts(

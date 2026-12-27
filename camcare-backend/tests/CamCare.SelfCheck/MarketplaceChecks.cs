@@ -46,9 +46,9 @@ internal static class MarketplaceChecks
         var pushed = new FakeChatNotifier();
         var files = new MemStorage();
         var attachments = new MemAttachments();
-        var views = new MessageViewBuilder(attachments, files, m, m, m, m);
+        var views = new MessageViewBuilder(attachments, files, m, m, m, m, m.Extras);
         RequestBookingHandler Request(ICurrentUser u) => new(u, m, m, m, m, m, new BookingChatPoster(chats, pushed, views), m, alerts, clock);
-        BookingLifecycleHandler Life(ICurrentUser u) => new(u, m, m, m, m, m, m, new BookingChatPoster(chats, pushed, views), m, alerts, clock);
+        BookingLifecycleHandler Life(ICurrentUser u) => new(u, m, m, m, m, m, m.Extras, m, new BookingChatPoster(chats, pushed, views), m, alerts, clock);
 
         var tuesday = new DateOnly(2026, 12, 8);
         var monday = new DateOnly(2026, 12, 7);
@@ -255,8 +255,8 @@ internal static class MarketplaceChecks
         var gateway = new FakeKhqrGateway();
         var payments = new MemPayments(m);
         var merchant = new KhqrMerchant("camcare@devb", "CamCare", "Phnom Penh");
-        var confirmer = new PaymentConfirmer(gateway, payments, merchant, m, m, alerts, clock, m, new BookingChatPoster(chats, pushed, views));
-        PaymentHandler Pay(ICurrentUser u) => new(u, m, payments, confirmer, gateway, merchant, m, m, clock);
+        var confirmer = new PaymentConfirmer(gateway, payments, merchant, m, m, alerts, clock, m, m.Extras, new BookingChatPoster(chats, pushed, views));
+        PaymentHandler Pay(ICurrentUser u) => new(u, m, payments, m.Extras, confirmer, gateway, merchant, m, m, clock);
         var due = m.Bookings.Single(b => b.Id == second.Id);
 
         check("the provider cannot start a payment", () => Pay(Provider(provider)).StartKhqrAsync(second.Id, ct).Result.Failure?.Code == "payment.customer_only");
@@ -345,8 +345,8 @@ internal static class MarketplaceChecks
         // Paid while Bakong did not answer: asking for a new code finds that payment instead of asking for the money twice.
         clock.Set(start);
         var darkPayments = new MemPayments(m);
-        var darkConfirmer = new PaymentConfirmer(gateway, darkPayments, merchant, m, m, alerts, clock, m, new BookingChatPoster(chats, pushed, views));
-        var darkPay = new PaymentHandler(Customer(customer), m, darkPayments, darkConfirmer, gateway, merchant, m, m, clock);
+        var darkConfirmer = new PaymentConfirmer(gateway, darkPayments, merchant, m, m, alerts, clock, m, m.Extras, new BookingChatPoster(chats, pushed, views));
+        var darkPay = new PaymentHandler(Customer(customer), m, darkPayments, m.Extras, darkConfirmer, gateway, merchant, m, m, clock);
         var dark = Request(Customer(customer)).HandleAsync(Book(clean.Id, Local(tuesday, 15, 0, 60)), ct).Result.Value!;
         Life(Provider(provider)).AcceptAsync(dark.Id, ct).Wait();
         var darkCode = darkPay.StartKhqrAsync(dark.Id, ct).Result.Value!;
@@ -523,6 +523,7 @@ internal sealed class MemMarket : ICatalogRepository, IScheduleRepository, IBook
     public List<Booking> Bookings { get; } = [];
     public List<Quotation> Quotations { get; } = [];
     public List<Payment> Payments { get; } = [];
+    public MemExtraWorks Extras { get; } = new();
     private int _nextCode = 1000;
     public HashSet<(Guid Provider, Guid Category)> Approved { get; } = [];
 
@@ -717,6 +718,36 @@ internal sealed class MemMarket : ICatalogRepository, IScheduleRepository, IBook
         new("Cannot write DateTimeOffset with a non-zero offset to PostgreSQL type 'timestamp with time zone' (Npgsql rule, emulated).");
 }
 
+/// <summary>Extra work in memory, with the database's rule of one open question per job.</summary>
+internal sealed class MemExtraWorks : IExtraWorkRepository
+{
+    public List<ExtraWork> All { get; } = [];
+
+    public Task AddAsync(ExtraWork extra, CancellationToken ct)
+    {
+        if (All.Any(e => e.BookingId == extra.BookingId && e.Status == ExtraWorkStatus.Asked))
+        {
+            throw new DomainException("data.duplicate", "one open extra per job (database rule, emulated)");
+        }
+
+        All.Add(extra);
+        return Task.CompletedTask;
+    }
+
+    public Task<ExtraWork?> FindAsync(Guid id, CancellationToken ct) => Task.FromResult(All.FirstOrDefault(e => e.Id == id));
+
+    public Task<ExtraWork?> FindOpenAsync(Guid bookingId, CancellationToken ct) => Task.FromResult(All.FirstOrDefault(e => e.BookingId == bookingId && e.Status == ExtraWorkStatus.Asked));
+
+    public Task<IReadOnlyList<ExtraWork>> ListAsync(Guid bookingId, CancellationToken ct) => Task.FromResult<IReadOnlyList<ExtraWork>>(All.Where(e => e.BookingId == bookingId).ToList());
+
+    public Task<IReadOnlyList<ExtraWork>> FindManyAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct) => Task.FromResult<IReadOnlyList<ExtraWork>>(All.Where(e => ids.Contains(e.Id)).ToList());
+
+    /// <summary>A payment's own commission: the extra's, or the booking's without its extras.</summary>
+    public decimal? CommissionOf(Payment payment, Booking booking) => payment.ExtraWorkId is { } id
+        ? All.First(e => e.Id == id).CommissionAmount
+        : booking.CommissionAmount - All.Where(e => e.BookingId == booking.Id).Sum(e => e.CommissionAmount ?? 0m);
+}
+
 internal sealed class FakeKhqrGateway : IKhqrGateway
 {
     private readonly Dictionary<string, GatewayCheck> _reports = new(StringComparer.Ordinal);
@@ -758,7 +789,10 @@ internal sealed class MemPayments(MemMarket market) : IPaymentRepository
     public Task<Payment?> FindAsync(Guid id, CancellationToken cancellationToken) => Task.FromResult(market.Payments.FirstOrDefault(p => p.Id == id));
 
     public Task<Payment?> FindPendingForBookingAsync(Guid bookingId, CancellationToken cancellationToken) =>
-        Task.FromResult(market.Payments.Where(p => p.BookingId == bookingId && p.Status == PaymentStatus.Pending).OrderByDescending(p => p.CreatedAt).FirstOrDefault());
+        Task.FromResult(market.Payments.Where(p => p.BookingId == bookingId && p.ExtraWorkId is null && p.Status == PaymentStatus.Pending).OrderByDescending(p => p.CreatedAt).FirstOrDefault());
+
+    public Task<Payment?> FindPendingForExtraAsync(Guid extraWorkId, CancellationToken cancellationToken) =>
+        Task.FromResult(market.Payments.Where(p => p.ExtraWorkId == extraWorkId && p.Status == PaymentStatus.Pending).OrderByDescending(p => p.CreatedAt).FirstOrDefault());
 
     public Task<IReadOnlyList<Payment>> ListPendingAsync(int limit, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<Payment>>(market.Payments.Where(p => p.Status == PaymentStatus.Pending).OrderBy(p => p.CreatedAt).Take(limit).ToList());

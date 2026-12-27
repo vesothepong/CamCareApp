@@ -59,6 +59,31 @@ internal static class MoneyChecks
         quoted.Accept(now);
         quoted.MarkQuoted(now);
         quoted.AgreePrice(new Money(81m, "USD"), 12m, Guid.NewGuid(), slot, now, new Money(40m, "USD"));
+        check("extra work joins a job: only its labour carries commission, and rounding never goes above the rate on the whole", () =>
+        {
+            Booking Job(decimal price)
+            {
+                var b = Booking.Request(customer, provider, Guid.NewGuid(), BookingType.FixedPrice, "USD", "[Street]", "Daun Penh", null, "Clean", slot, now);
+                b.Accept(price, 12m, now);
+                b.MarkPaid(true, now);
+                b.Start(slot.Start);
+                return b;
+            }
+
+            var plain = Job(15m);
+            var first = plain.AddPaidExtra(new Money(8m, "USD"), new Money(3m, "USD"));
+            var odd = Job(10.05m); // 1.206 and 1.206 would both round up to 1.21, but 12% of 20.10 is 2.41
+            var second = odd.AddPaidExtra(new Money(10.05m, "USD"), new Money(10.05m, "USD"));
+            return first == 0.36m && plain is { Total: 23m, CommissionAmount: 2.16m } && second == 1.20m && odd is { Total: 20.10m, CommissionAmount: 2.41m };
+        });
+        check("a refund goes back on the payments it came from", () =>
+        {
+            PaidPayment job = new(Guid.NewGuid(), 15m), extra = new(Guid.NewGuid(), 8m);
+            return RefundParts.Split([job, extra], 23m).SequenceEqual([(job.Id, 15m), (extra.Id, 8m)])
+                && RefundParts.Split([job, extra], 10m).SequenceEqual([(job.Id, 10m)])
+                && RefundParts.Split([job, extra], 18m).SequenceEqual([(job.Id, 15m), (extra.Id, 3m)])
+                && RefundParts.Split([job], 15m).SequenceEqual([(job.Id, 15m)]);
+        });
         check("commission is 12% of the $40 labour, not of the $81 total ($4.80)", () => quoted.CommissionAmount == 4.80m && quoted.Total == 81m);
         var fixedJob = Booking.Request(customer, provider, Guid.NewGuid(), BookingType.FixedPrice, "USD", "[Street]", "Daun Penh", null, "AC install", slot, now);
         fixedJob.Accept(now);
@@ -227,9 +252,10 @@ internal sealed class MemMoneyStore(MemMarket market, MemPayments payments, MemU
     public Dictionary<Guid, RefundAccountRecord> RefundAccounts { get; } = [];
     public List<(Guid ProviderId, PayoutRecord Payout)> Payouts { get; } = [];
 
-    public Task<Guid?> FindPaidPaymentIdAsync(Guid bookingId, CancellationToken ct) =>
-        Task.FromResult(market.Payments.Where(p => p.BookingId == bookingId && p.Status is PaymentStatus.Succeeded or PaymentStatus.PartiallyRefunded or PaymentStatus.Refunded)
-            .Select(p => (Guid?)p.Id).FirstOrDefault());
+    public Task<IReadOnlyList<PaidPayment>> ListPaidPaymentsAsync(Guid bookingId, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<PaidPayment>>(market.Payments.Where(p => p.BookingId == bookingId && p.Status is (PaymentStatus.Succeeded or PaymentStatus.PartiallyRefunded or PaymentStatus.Refunded)
+                && (p.ExtraWorkId is not { } id || market.Extras.All.Any(e => e.Id == id && e.Status == CamCare.Domain.Bookings.ExtraWorkStatus.Paid)))
+            .OrderBy(p => p.ExtraWorkId is not null).ThenBy(p => p.PaidAt).Select(p => new PaidPayment(p.Id, p.Amount)).ToList());
 
     public Task AddRefundAsync(Guid bookingId, Guid paymentId, decimal amount, string currency, string reason, Guid? decidedBy, DateTimeOffset now, CancellationToken ct)
     {
