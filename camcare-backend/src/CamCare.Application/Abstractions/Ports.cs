@@ -38,6 +38,9 @@ public interface IProviderDirectory
 {
     Task<ProviderStatus?> GetStatusAsync(Guid providerId, CancellationToken cancellationToken);
 
+    /// <summary>Verified and not paused: whether new customers can book them.</summary>
+    Task<bool> IsListedAsync(Guid providerId, CancellationToken cancellationToken);
+
     /// <summary>Whether customers book this provider's fixed-price services at once, without waiting for an answer.</summary>
     Task<bool> BooksInstantlyAsync(Guid providerId, CancellationToken cancellationToken);
 }

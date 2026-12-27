@@ -22,6 +22,10 @@ public sealed class Attachment : Entity
     public static Attachment ProblemPhoto(Guid uploaderId, Guid bookingId, string mimeType, long sizeBytes, DateTimeOffset now) =>
         New("problems", uploaderId, bookingId, mimeType, sizeBytes, now);
 
+    /// <summary>The receipt for the parts of a job, or the parts themselves.</summary>
+    public static Attachment ReceiptPhoto(Guid uploaderId, Guid bookingId, string mimeType, long sizeBytes, DateTimeOffset now) =>
+        New("receipts", uploaderId, bookingId, mimeType, sizeBytes, now);
+
     private static Attachment New(string folder, Guid uploaderId, Guid ownerId, string mimeType, long sizeBytes, DateTimeOffset now)
     {
         var extension = mimeType switch

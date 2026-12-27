@@ -70,7 +70,7 @@ public sealed class DiscoveryHandler(
     public async Task<Result<ProviderProfileView>> GetProfileAsync(Guid providerId, string language, CancellationToken cancellationToken)
     {
         var provider = await providers.FindAsync(providerId, cancellationToken);
-        if (provider is null || provider.Status != ProviderStatus.Verified)
+        if (provider is null || !provider.IsListed)
         {
             return Guard.NotFound<ProviderProfileView>("provider");
         }
@@ -109,7 +109,7 @@ public sealed class DiscoveryHandler(
     public async Task<Result<ReachView>> GetReachAsync(Guid providerId, MapPin place, string? district, CancellationToken cancellationToken)
     {
         var provider = await providers.FindAsync(providerId, cancellationToken);
-        if (provider is null || provider.Status != ProviderStatus.Verified)
+        if (provider is null || !provider.IsListed)
         {
             return Guard.NotFound<ReachView>("provider");
         }
@@ -131,7 +131,7 @@ public sealed class DiscoveryHandler(
         }
 
         var provider = await providers.FindAsync(service.ProviderId, cancellationToken);
-        if (provider is null || provider.Status != ProviderStatus.Verified)
+        if (provider is null || !provider.IsListed)
         {
             return Guard.NotFound<IReadOnlyList<SlotView>>("service");
         }
@@ -183,7 +183,7 @@ public sealed class DiscoveryHandler(
         return Result.Ok<IReadOnlyList<DayAvailabilityView>>(result);
     }
 
-    /// <summary>An active service of a verified provider, or null.</summary>
+    /// <summary>An active service of a provider new customers can book, or null.</summary>
     private async Task<ProviderService?> BookableServiceAsync(Guid serviceId, CancellationToken cancellationToken)
     {
         var service = await catalog.FindServiceAsync(serviceId, cancellationToken);
@@ -193,7 +193,7 @@ public sealed class DiscoveryHandler(
         }
 
         var provider = await providers.FindAsync(service.ProviderId, cancellationToken);
-        return provider is { Status: ProviderStatus.Verified } ? service : null;
+        return provider is { IsListed: true } ? service : null;
     }
 
     internal async Task<IReadOnlyList<TimeRange>> FreeSlotsAsync(ProviderService service, DateOnly localDate, CancellationToken cancellationToken) =>

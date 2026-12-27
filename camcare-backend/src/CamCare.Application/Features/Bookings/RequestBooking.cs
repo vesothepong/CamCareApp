@@ -194,6 +194,11 @@ public sealed class RequestBookingHandler(
             return Refuse(ErrorKind.Validation, "provider.not_verified", "That provider cannot take bookings yet.");
         }
 
+        if (!await providers.IsListedAsync(service.ProviderId, cancellationToken))
+        {
+            return Refuse(ErrorKind.Validation, "provider.paused", "This provider is not taking new bookings right now. Please choose another provider.");
+        }
+
         var pin = MapPin.From(command.Latitude, command.Longitude);
         var area = await schedule.FindWorkAreaAsync(service.ProviderId, cancellationToken);
         if (area is not null && pin is null)

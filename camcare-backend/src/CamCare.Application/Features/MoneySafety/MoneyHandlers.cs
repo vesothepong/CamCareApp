@@ -63,6 +63,14 @@ public sealed record BookingMoneyView(
 
     /// <summary>For the customer, after the job: ask whether they paid anything outside CamCare.</summary>
     public bool AskOutsidePayment { get; init; }
+
+    /// <summary>What was paid for parts; above the limit a photo of the receipt belongs to the job.</summary>
+    public decimal PartsTotal { get; init; }
+
+    /// <summary>For the provider: the job can't be marked done before a receipt photo is added.</summary>
+    public bool ReceiptNeeded { get; init; }
+
+    public IReadOnlyList<string> ReceiptUrls { get; init; } = [];
 }
 
 /// <summary>
@@ -75,6 +83,8 @@ public sealed class BookingMoneyHandler(
     IBookingRepository bookings,
     IMoneyStore money,
     IExtraWorkRepository extras,
+    PartsReceipt parts,
+    Trust.IProviderCheckStore checks,
     BookingLifecycleHandler lifecycle,
     JobSettlement settlement,
     IFileStorage storage,
@@ -103,6 +113,9 @@ public sealed class BookingMoneyHandler(
             ? await money.FindRefundAccountAsync(booking.CustomerId, cancellationToken)
             : null;
 
+        var partsTotal = paymentId is null ? 0m : await parts.PartsAsync(booking, cancellationToken);
+        var receipts = partsTotal > 0 ? await checks.ListReceiptsAsync(bookingId, cancellationToken) : [];
+
         return Result.Ok(new BookingMoneyView(
             paymentId is null ? null : booking.Total,
             booking.Currency,
@@ -116,6 +129,9 @@ public sealed class BookingMoneyHandler(
             ProblemOptions = byProvider && paymentId is not null ? ProblemHandler.Options(booking, now) : null,
             Marked = byProvider && booking.Status is BookingStatus.Cancelled or BookingStatus.Refunded && await money.HasMarkAsync(bookingId, cancellationToken),
             AskOutsidePayment = !byProvider && Trust.OutsidePaymentHandler.CanAsk(booking, now) && !await money.HasOutsidePaymentAnswerAsync(bookingId, cancellationToken),
+            PartsTotal = partsTotal,
+            ReceiptNeeded = byProvider && booking.Status is BookingStatus.Paid or BookingStatus.InProgress && partsTotal > PartsReceipt.Limit(booking.Currency) && receipts.Count == 0,
+            ReceiptUrls = receipts.Select(r => storage.GetReadUrl(r.FileKey, PhotoLinkLifetime).ToString()).ToList(),
         });
     }
 
@@ -544,6 +560,7 @@ public sealed class AdminMoneyHandler(
     IMoneyStore money,
     IEarningsSource earnings,
     JobSettlement settlement,
+    Trust.ProviderMarks marks,
     IFileStorage storage,
     IAuditLog audit,
     IUnitOfWork unitOfWork,
@@ -695,6 +712,7 @@ public sealed class AdminMoneyHandler(
         await audit.RecordAsync(adminId, "problem.fault_" + fault.ToString().ToLowerInvariant(), "booking", booking.Id, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await alerts.BookingAsync(booking, BookingAlert.DisputeDecided, cancellationToken);
+        await marks.AnnounceAsync(cancellationToken);
         return await GetAsync(cancellationToken);
     }
 
@@ -770,12 +788,13 @@ public sealed class AdminMoneyHandler(
 
         if (mark && decision != DisputeDecision.Release)
         {
-            await money.AddMarkAsync(booking.ProviderId, booking.Id, disputeId, MarkReason.Decided, adminId, now, cancellationToken);
+            await marks.AddAsync(booking, disputeId, MarkReason.Decided, adminId, now, cancellationToken);
         }
 
         await audit.RecordAsync(adminId, "dispute." + decision.ToString().ToLowerInvariant(), "booking", booking.Id, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await alerts.BookingAsync(booking, BookingAlert.DisputeDecided, cancellationToken);
+        await marks.AnnounceAsync(cancellationToken);
         return await GetAsync(cancellationToken);
     }
 

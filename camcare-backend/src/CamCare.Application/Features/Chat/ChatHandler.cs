@@ -115,7 +115,7 @@ public sealed class ChatHandler(
             return Result.Fail<ConversationView>(ErrorKind.Forbidden, "chat.customer_only", "Only customers can start an enquiry.");
         }
 
-        if (await directory.GetStatusAsync(providerId, cancellationToken) != ProviderStatus.Verified)
+        if (!await directory.IsListedAsync(providerId, cancellationToken))
         {
             return Guard.NotFound<ConversationView>("provider");
         }

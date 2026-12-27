@@ -63,7 +63,7 @@ public sealed record MoneyTotals(string Currency, decimal PaidToday, decimal Pai
 
 public sealed record DayStat(string Day, string Currency, decimal Paid, decimal Commission, int Bookings);
 
-public sealed record AttentionCounts(int PendingApplications, int LateRequests, int Disputes, int AwaitingConfirmation, int PaymentPending, int OpenReports, int PayoutsDue);
+public sealed record AttentionCounts(int PendingApplications, int LateRequests, int Disputes, int AwaitingConfirmation, int PaymentPending, int OpenReports, int PayoutsDue, int ProviderChecks);
 
 public sealed record AdminOverview(
     AttentionCounts Attention,
@@ -88,7 +88,7 @@ internal static class AdminGuard
 }
 
 /// <summary>The admin home: what needs attention, money in, bookings in motion and the last 14 days (UC-20).</summary>
-public sealed class AdminOverviewHandler(ICurrentUser user, IAdminQueries queries, IProviderApplicationRepository applications, Trust.ITrustStore trust, MoneySafety.AdminMoneyHandler moneyQueue, IClock clock)
+public sealed class AdminOverviewHandler(ICurrentUser user, IAdminQueries queries, IProviderApplicationRepository applications, Trust.ITrustStore trust, MoneySafety.AdminMoneyHandler moneyQueue, Trust.ProviderCheckHandler checks, IClock clock)
 {
     public static readonly TimeSpan Cambodia = TimeSpan.FromHours(7);
 
@@ -135,7 +135,8 @@ public sealed class AdminOverviewHandler(ICurrentUser user, IAdminQueries querie
             Count(BookingStatus.AwaitingConfirmation),
             Count(BookingStatus.PaymentPending),
             await trust.CountOpenReportsAsync(cancellationToken),
-            waiting?.Payouts.Count ?? 0);
+            waiting?.Payouts.Count ?? 0,
+            (await checks.ListAsync(cancellationToken)).Value?.Count ?? 0);
 
         var currencies = paid.Select(p => p.Currency).Distinct(StringComparer.Ordinal).OrderBy(c => c, StringComparer.Ordinal).ToList();
         if (currencies.Count == 0)

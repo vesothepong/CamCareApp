@@ -59,6 +59,11 @@ public static class MoneyEndpoints
             PhotoForm.ReadAsync(photo, required: false, async bytes => (await handler.AnswerAsync(id, agrees, text, bytes, ct)).ToOk(), ct))
             .RequireAuthorization(Policies.Customer).DisableAntiforgery().WithName("AnswerJobProblem");
 
+        // The receipt for the parts, or a photo of the parts: multipart/form-data with the field "photo".
+        bookings.MapPost("/{id:guid}/receipts", (Guid id, IFormFile? photo, PartsReceiptHandler handler, CancellationToken ct) =>
+            PhotoForm.ReadAsync(photo, required: true, async bytes => (await handler.AddAsync(id, bytes!, ct)).ToOk(), ct))
+            .RequireAuthorization(Policies.Provider).DisableAntiforgery().WithName("AddPartsReceipt");
+
         bookings.MapPost("/{id:guid}/outside-payment", async (Guid id, OutsidePaymentBody body, OutsidePaymentHandler handler, CancellationToken ct) =>
             (await handler.AnswerAsync(id, body.Paid, body.Amount, body.Note, ct)).ToOk()).RequireAuthorization(Policies.Customer).WithName("AnswerOutsidePayment");
 

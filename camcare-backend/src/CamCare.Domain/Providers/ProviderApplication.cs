@@ -105,6 +105,12 @@ public sealed class ProviderApplication : Entity
     /// </summary>
     public bool InstantBooking { get; private set; } = true;
 
+    /// <summary>Set by the marks (3 in 30 days) until an admin has checked: new customers can't find or book this provider.</summary>
+    public DateTimeOffset? PausedAt { get; private set; }
+
+    /// <summary>Whether new customers can find and book them. Jobs they already have go on either way.</summary>
+    public bool IsListed => Status == ProviderStatus.Verified && PausedAt is null;
+
     // A summary kept up to date by database triggers from reviews and response times. The application only reads it.
     public decimal RatingAvg { get; private set; }
     public int RatingCount { get; private set; }

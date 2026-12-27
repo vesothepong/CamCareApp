@@ -96,6 +96,7 @@ public static class DependencyInjection
         services.AddScoped<CamCare.Application.Features.MoneySafety.IMoneyStore, MoneyStore>();
         services.AddScoped<IReviewStore, ReviewStore>();
         services.AddScoped<CamCare.Application.Features.Trust.ITrustStore, TrustStore>();
+        services.AddScoped<CamCare.Application.Features.Trust.IProviderCheckStore, ProviderCheckStore>();
         services.AddScoped<IPasswordResetStore, PasswordResetStore>();
         services.AddScoped<CamCare.Application.Features.Admin.IAdminQueries, AdminQueries>();
         services.AddScoped<IBookingLabelSource, BookingLabelSource>();

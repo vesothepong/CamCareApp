@@ -119,6 +119,8 @@ internal sealed class ProviderApplicationConfiguration : IEntityTypeConfiguratio
         builder.Property(x => x.Status).HasColumnName("status");
         builder.Property(x => x.VerifiedAt).HasColumnName("verified_at");
         builder.Property(x => x.InstantBooking).HasColumnName("instant_booking");
+        builder.Property(x => x.PausedAt).HasColumnName("paused_at").ReadOnlyColumn();
+        builder.Ignore(x => x.IsListed);
 
         // Kept up to date by the database from reviews and response times. The application reads them and never writes them.
         builder.Property(x => x.RatingAvg).HasColumnName("rating_avg").HasColumnType("numeric(3,2)").ReadOnlyColumn();

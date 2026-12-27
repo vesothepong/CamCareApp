@@ -30,7 +30,7 @@ public enum ProblemFault { Provider, Nobody, Customer }
 public sealed record ProblemOption(ProblemKind Kind, bool Allowed, decimal Refund, decimal ProviderKeeps, DateTimeOffset? From);
 
 /// <summary>Moves the money and closes the booking when a paid job ends without being done.</summary>
-public sealed class JobSettlement(IMoneyStore money, IPaymentRepository payments)
+public sealed class JobSettlement(IMoneyStore money, IPaymentRepository payments, Trust.ProviderMarks marks)
 {
     public const string NotRepairedReason = "It could not be repaired.";
     public const string AbsentReason = "The customer was not home or said no.";
@@ -71,7 +71,7 @@ public sealed class JobSettlement(IMoneyStore money, IPaymentRepository payments
         await RefundAsync(booking, paid, split, "Problem reported by the provider", decidedBy, now, cancellationToken);
         if (fault == ProblemFault.Provider)
         {
-            await money.AddMarkAsync(booking.ProviderId, booking.Id, problem.Id, MarkReason.Decided, decidedBy, now, cancellationToken);
+            await marks.AddAsync(booking, problem.Id, MarkReason.Decided, decidedBy, now, cancellationToken);
         }
 
         return true;
@@ -91,6 +91,7 @@ public sealed class ProblemHandler(
     IAttachmentRepository attachments,
     IFileStorage storage,
     JobSettlement settlement,
+    Trust.ProviderMarks marks,
     BookingMoneyHandler views,
     BookingChatPoster chat,
     IAuditLog audit,
@@ -162,12 +163,13 @@ public sealed class ProblemHandler(
             await unitOfWork.CheckpointAsync(cancellationToken);
             var split = JobSettlement.SplitFor(booking, ProblemFault.Provider);
             await settlement.RefundAsync(booking, paid, split, "The provider can't do the job", null, now, cancellationToken);
-            await money.AddMarkAsync(userId, bookingId, null, MarkReason.CantDo, userId, now, cancellationToken);
+            await marks.AddAsync(booking, null, MarkReason.CantDo, userId, now, cancellationToken);
             await chat.NoteAsync(booking, userId, $"Can't do this job. The customer gets the full {Conversation.Money(split.Refund, booking.Currency)} back.", null, now, cancellationToken);
             await audit.RecordAsync(userId, "problem.cant_do", "booking", bookingId, cancellationToken);
             await unitOfWork.SaveChangesAsync(cancellationToken);
             await chat.PublishAsync(cancellationToken);
             await alerts.BookingAsync(booking, BookingAlert.CancelledByProvider, cancellationToken);
+            await marks.AnnounceAsync(cancellationToken);
             return await views.GetAsync(bookingId, cancellationToken);
         }
 

@@ -32,6 +32,7 @@ public sealed class BookingLifecycleHandler(
     IProviderDirectory directory,
     ICommissionRates commissions,
     IExtraWorkRepository extras,
+    MoneySafety.PartsReceipt receipts,
     IAuditLog audit,
     BookingChatPoster chat,
     IUnitOfWork unitOfWork,
@@ -227,6 +228,11 @@ public sealed class BookingLifecycleHandler(
             if (await extras.FindOpenAsync(bookingId, cancellationToken) is not null)
             {
                 throw new DataConflictException("extra.waiting_answer", "The customer has not answered the extra work yet. Wait for the answer, or take the extra work back first.");
+            }
+
+            if (booking.Status == BookingStatus.InProgress && await receipts.IsMissingAsync(booking, cancellationToken))
+            {
+                throw new DomainException("receipt.needed", "Add a photo of the receipt for the parts first. No receipt? Take a photo of the new parts.");
             }
 
             booking.MarkDone(now);

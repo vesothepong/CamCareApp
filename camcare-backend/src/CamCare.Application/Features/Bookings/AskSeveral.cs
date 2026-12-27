@@ -63,7 +63,7 @@ public sealed class AskSeveralHandler(
         }
 
         var service = await catalog.FindServiceAsync(serviceId, cancellationToken);
-        if (service is null || !service.IsActive || await providers.FindAsync(service.ProviderId, cancellationToken) is not { Status: ProviderStatus.Verified } chosen)
+        if (service is null || !service.IsActive || await providers.FindAsync(service.ProviderId, cancellationToken) is not { IsListed: true } chosen)
         {
             return Guard.NotFound<ProvidersToAskView>("service");
         }

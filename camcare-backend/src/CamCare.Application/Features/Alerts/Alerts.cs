@@ -89,6 +89,9 @@ public interface IAlerts
     Task PayoutAsync(Guid providerId, decimal amount, string currency, string reference, CancellationToken cancellationToken);
 
     Task ReportAsync(Guid userId, ReportAlert alert, string bookingCode, Guid bookingId, CancellationToken cancellationToken);
+
+    /// <summary>To a provider: 3 marks paused them for new customers, or an admin has checked and they are shown again.</summary>
+    Task ProviderRecordAsync(Guid providerId, bool paused, CancellationToken cancellationToken);
 }
 
 /// <summary>For tests and tools that do not send alerts.</summary>
@@ -101,6 +104,8 @@ public sealed class NoAlerts : IAlerts
     public Task PayoutAsync(Guid providerId, decimal amount, string currency, string reference, CancellationToken cancellationToken) => Task.CompletedTask;
 
     public Task ReportAsync(Guid userId, ReportAlert alert, string bookingCode, Guid bookingId, CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public Task ProviderRecordAsync(Guid providerId, bool paused, CancellationToken cancellationToken) => Task.CompletedTask;
 }
 
 public sealed class AlertService(INotificationStore store, IUserRepository users, IBookingLabelSource labels, IAlertProblems problems, IClock clock) : IAlerts
@@ -189,6 +194,20 @@ public sealed class AlertService(INotificationStore store, IUserRepository users
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             problems.Report("report alert " + alert, ex);
+        }
+    }
+
+    public async Task ProviderRecordAsync(Guid providerId, bool paused, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var language = (await users.FindByIdAsync(providerId, cancellationToken))?.Language ?? "km";
+            var (title, body) = AlertTexts.ForProviderRecord(language, paused);
+            await store.AddAsync(new NewNotification(providerId, paused ? "provider_paused" : "provider_shown", title, body, null, null, clock.UtcNow), cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            problems.Report("provider record alert", ex);
         }
     }
 
@@ -373,6 +392,14 @@ public static class AlertTexts
     public static (string Title, string? Body) ForPayout(string language, string amount, string reference) => language == "km"
         ? ($"បានផ្ទេរប្រាក់៖ {amount}", $"CamCare បានផ្ទេរប្រាក់ចំណូលរបស់អ្នក។ លេខយោង {reference}។")
         : ($"Payout sent: {amount}", $"CamCare sent your earnings. Reference {reference}.");
+
+    public static (string Title, string? Body) ForProviderRecord(string language, bool paused) => (language == "km", paused) switch
+    {
+        (true, true) => ("អតិថិជនថ្មីមិនអាចរកឃើញអ្នកជាបណ្តោះអាសន្ន", "អ្នកមានពិន្ទុអវិជ្ជមាន 3 ក្នុងរយៈពេល 30 ថ្ងៃ។ CamCare នឹងពិនិត្យ។ ការងារដែលអ្នកមានរួចហើយនៅបន្តធម្មតា។"),
+        (true, false) => ("អតិថិជនថ្មីអាចរកឃើញអ្នកវិញហើយ", "CamCare បានពិនិត្យកំណត់ត្រារបស់អ្នក។ អរគុណដែលបានរង់ចាំ។"),
+        (false, true) => ("New customers can't find you for now", "You have 3 marks in 30 days. CamCare will look at it. The jobs you already have go on as normal."),
+        (false, false) => ("New customers can find you again", "CamCare has checked your record. Thank you for waiting."),
+    };
 
     /// <summary>"Tue 23 Dec, 9:00 AM" in English, "23/12 ម៉ោង 9:00 AM" in Khmer, in Cambodia time.</summary>
     public static string? Time(DateTimeOffset? moment, bool khmer)

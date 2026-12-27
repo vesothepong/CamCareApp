@@ -7,6 +7,8 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace CamCare.Api.Endpoints;
 
+public sealed record ProviderCheckBody(string? Note);
+
 /// <summary>
 /// Step 2, trust: provider photos, reports between the two sides of a booking, and the admin's report queue and review moderation.
 /// </summary>
@@ -62,6 +64,10 @@ public static class TrustEndpoints
         reports.MapGet("/mine", async (ReportHandler handler, CancellationToken ct) => (await handler.MineAsync(ct)).ToOk())
             .WithName("ListMyReports");
 
+        // ---------- The provider's own record ----------
+        v1.MapGet("/provider/record", async (ProviderCheckHandler handler, CancellationToken ct) => (await handler.MineAsync(ct)).ToOk())
+            .RequireAuthorization(Policies.Provider).WithTags("Provider").WithName("GetMyRecord");
+
         // ---------- Admin: reports, reviews and photos ----------
         var admin = v1.MapGroup("/admin").WithTags("Admin trust").RequireAuthorization(Policies.AdminWithMfa);
 
@@ -90,6 +96,12 @@ public static class TrustEndpoints
 
         admin.MapPost("/reviews/{id:guid}/show", async (Guid id, AdminReviewHandler handler, CancellationToken ct) =>
             (await handler.ShowAsync(id, ct)).ToOk()).WithName("AdminShowReview");
+
+        admin.MapGet("/provider-checks", async (ProviderCheckHandler handler, CancellationToken ct) => (await handler.ListAsync(ct)).ToOk())
+            .WithName("AdminListProviderChecks");
+
+        admin.MapPost("/provider-checks/{providerId:guid}", async (Guid providerId, ProviderCheckBody body, ProviderCheckHandler handler, CancellationToken ct) =>
+            (await handler.CheckedAsync(providerId, body.Note, ct)).ToOk()).WithName("AdminProviderChecked");
 
         admin.MapGet("/providers/{providerId:guid}/photos", async (Guid providerId, ProviderPhotoHandler handler, CancellationToken ct) =>
             (await handler.GetForAdminAsync(providerId, ct)).ToOk()).WithName("AdminListProviderPhotos");

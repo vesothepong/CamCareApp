@@ -31,6 +31,9 @@ internal sealed class ProviderDirectory(AppDbContext db) : IProviderDirectory
             .Select(p => (ProviderStatus?)p.Status)
             .FirstOrDefaultAsync(cancellationToken);
 
+    public Task<bool> IsListedAsync(Guid providerId, CancellationToken cancellationToken) =>
+        db.ProviderApplications.AsNoTracking().AnyAsync(p => p.Id == providerId && p.Status == ProviderStatus.Verified && p.PausedAt == null, cancellationToken);
+
     public Task<bool> BooksInstantlyAsync(Guid providerId, CancellationToken cancellationToken) =>
         db.ProviderApplications.AsNoTracking().AnyAsync(p => p.Id == providerId && p.InstantBooking, cancellationToken);
 }
