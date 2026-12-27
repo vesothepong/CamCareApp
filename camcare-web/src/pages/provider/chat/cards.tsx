@@ -4,6 +4,7 @@ import { Link } from 'react-router'
 import { StatusPill, type PillKind } from '@/components/ui/status-pill'
 import { pillFor } from '@/lib/bookings'
 import { AskedNote } from '../bookings/BookingCard'
+import type { ExtraWork } from '@/lib/extraWork'
 import type { PriceCard, RequestCard } from '@/lib/chat'
 import { day, money, shortDay, time, type Language } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -55,6 +56,27 @@ export function RequestMessage({ request, photos, name, onPhotoError }: { reques
       <Link to={`/provider/bookings/${request.bookingId}`} className="mt-1 inline-flex min-h-11 items-center text-[14px] font-medium text-primary-dark hover:underline">
         {t('chat.openBooking')}
       </Link>
+    </section>
+  )
+}
+
+/** Extra work the provider asked for during a job, with what the customer answered. */
+export function ExtraMessage({ extra, name, sentAt }: { extra: ExtraWork; name: string; sentAt: string }) {
+  const { t, i18n } = useTranslation()
+  const language = (i18n.language === 'km' ? 'km' : 'en') as Language
+  const kind: PillKind = extra.status === 'asked' ? 'waiting' : extra.status === 'paid' ? 'done' : 'ended'
+  return (
+    <section aria-label={t('extra.title')} className="my-1.5 w-full max-w-sm self-end rounded-[var(--radius-control)] border border-border/70 bg-surface p-4">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-[15px] font-semibold text-ink">{t('extra.title')}</h3>
+        <StatusPill kind={kind}>{t(`extra.states.${extra.status}`, { name })}</StatusPill>
+      </div>
+      <p className="mt-2 flex items-start justify-between gap-3 text-[15px] text-ink">
+        <span className="min-w-0 break-words">{extra.description}</span>
+        <span className="text-[18px] font-semibold tabular-nums">{money(extra.amount, extra.currency, language)}</span>
+      </p>
+      <Link to={`/provider/bookings/${extra.bookingId}`} className="mt-1 inline-flex min-h-11 items-center text-[14px] font-medium text-primary-dark hover:underline">{t('chat.openBooking')}</Link>
+      <p className="text-[11px] text-muted">{time(sentAt, language)}</p>
     </section>
   )
 }

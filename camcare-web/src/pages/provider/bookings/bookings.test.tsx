@@ -127,6 +127,32 @@ describe('provider bookings', () => {
     expect(await screen.findByText(text)).toBeInTheDocument()
   })
 
+  it('asks for extra work during a job, then waits for the customer', async () => {
+    const job = booking({ status: 'in_progress', total: 15, otherPartyName: 'Dara' })
+    let items: object[] = []
+    const { calls } = provider([job], {
+      'GET /api/v1/bookings/b1/extra-work': () => ({ status: 200, body: { items, commissionRate: 12 } }),
+      'POST /api/v1/bookings/b1/extra-work': () => {
+        items = [{ id: 'x1', bookingId: 'b1', description: 'The fan motor is broken', labor: 3, parts: 5, amount: 8, currency: 'USD', status: 'asked', createdAt: new Date().toISOString() }]
+        return { status: 200, body: items[0] }
+      },
+    })
+    await renderApp('/provider/bookings/b1')
+    await userEvent.click(await screen.findByRole('button', { name: 'Ask for extra work' }))
+    const form = await screen.findByRole('dialog')
+    await userEvent.click(within(form).getByRole('button', { name: 'Ask for extra work' }))
+    expect(within(form).getByText('Say in a few words what else is broken.')).toBeInTheDocument()
+    await userEvent.type(within(form).getByLabelText('What else is broken?'), 'The fan motor is broken')
+    await userEvent.type(within(form).getByLabelText('Your work (USD)'), '3')
+    await userEvent.type(within(form).getByLabelText('Parts to buy (USD)'), '5')
+    expect(within(form).getByText('$7.64')).toBeInTheDocument() // 12% of the work only
+    await userEvent.click(within(form).getByRole('button', { name: 'Ask Dara for $8.00' }))
+    expect(await screen.findByText('Waiting for Dara')).toBeInTheDocument()
+    expect(JSON.parse(calls.find((c) => c.key === 'POST /api/v1/bookings/b1/extra-work')!.init.body as string)).toEqual({ description: 'The fan motor is broken', labor: 3, parts: 5 })
+    expect(screen.getByRole('button', { name: 'Mark the job done' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Take it back' })).toBeEnabled()
+  })
+
   it('says when the customer asked other providers too', async () => {
     provider([booking({ bookingType: 'quote_based', askedProviders: 3 })], { 'GET /api/v1/bookings/b1/quotation': () => ({ status: 404, body: { code: 'quotation.not_found' } }) })
     await renderApp('/provider/bookings/b1')

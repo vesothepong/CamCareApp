@@ -1,5 +1,6 @@
 import { HubConnectionBuilder, HubConnectionState, LogLevel, type HubConnection } from '@microsoft/signalr'
 import { api, currentAccessToken } from './api'
+import type { ExtraWork } from './extraWork'
 import type { BookingStatus, QuotationLine, QuotationStatus } from './bookings'
 
 export type MessageKind = 'text' | 'photo' | 'system' | 'quotation'
@@ -50,6 +51,8 @@ export type ChatMessage = {
   /** The booking of a price request's card, and of the photos sent with it. */
   bookingId?: string | null
   request?: RequestCard | null
+  /** Set on the card of extra work asked for during a job. */
+  extra?: ExtraWork | null
   sentAt: string
   readAt: string | null
 }
@@ -115,6 +118,9 @@ const notes: [RegExp, string][] = [
   [/^Said no to the price: (.+)\.$/, 'refused'],
   [/^Paid (.+) in CamCare\. The provider can now see the address\.$/, 'paid'],
   [/^The provider took another booking for this time\.$/, 'taken'],
+  [/^Paid (.+) for the extra work\. The provider can start it\.$/, 'extraPaid'],
+  [/^Only the first job, no extra work\.$/, 'extraDeclined'],
+  [/^Took back the extra work\.$/, 'extraTakenBack'],
   [/^The customer chose another provider\.$/, 'choseAnother'],
   [/^Can't do this job: ([^]+)$/, 'cantDo'],
 ]

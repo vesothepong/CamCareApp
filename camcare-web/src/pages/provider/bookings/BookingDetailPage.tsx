@@ -10,11 +10,13 @@ import { ErrorState, Skeleton } from '@/components/ui/states'
 import { Spinner } from '@/components/ui/spinner'
 import { StatusPill } from '@/components/ui/status-pill'
 import { ApiError } from '@/lib/api'
+import { waitingExtra } from '@/lib/extraWork'
 import { chatApi } from '@/lib/chat'
 import { conversationsKey } from '../chat/live'
 import { endReason, bookingsApi, canCancel, canQuote, canStartNow, closedForTime, deadline, isPast, mapsLink, minutesLeft, pillFor, reasonIsExplained, revisionAsked, statusKey, startEarlyMs, type Booking } from '@/lib/bookings'
 import { day, money, time, type Language } from '@/lib/format'
 import { ReasonDialog, useBookingAction, type ActionName } from './actions'
+import { ExtraWorkPanel, useExtraWork } from './ExtraWork'
 import { AskedNote, SameTimeNote, countdownText } from './BookingCard'
 import { useNow } from './hooks'
 import { QuotationSummary } from '../quotations/QuotationCard'
@@ -68,6 +70,7 @@ function Detail({ booking }: { booking: Booking }) {
     enabled: quoteBased,
   })
   const moneyQuery = useBookingMoney(booking)
+  const extraWork = useExtraWork(booking)
   const paidCancel = booking.status === 'paid' || booking.status === 'in_progress'
   const refund = moneyQuery.data?.cancellation
   const action = useBookingAction(booking, (name) => {
@@ -116,6 +119,7 @@ function Detail({ booking }: { booking: Booking }) {
           now={now}
           quoteBased={quoteBased}
           pending={action.isPending}
+          extraWaits={!!waitingExtra(extraWork.data)}
           onAccept={() => run('accept')}
           onPrice={() => { setNotice(null); setDialog('price') }}
           onStart={() => run('start')}
@@ -130,6 +134,8 @@ function Detail({ booking }: { booking: Booking }) {
           <QuotationSummary quotation={quotation.data} />
         </section>
       )}
+
+      {extraWork.data && <ExtraWorkPanel booking={booking} list={extraWork.data} name={customer} language={language} />}
 
       <MoneyPanel booking={booking} money={moneyQuery.data} language={language} />
 
@@ -200,11 +206,13 @@ function Detail({ booking }: { booking: Booking }) {
   )
 }
 
-function Actions({ booking, now, quoteBased, pending, onAccept, onPrice, onStart, onOpen, language }: {
+function Actions({ booking, now, quoteBased, pending, extraWaits, onAccept, onPrice, onStart, onOpen, language }: {
   booking: Booking
   now: Date
   quoteBased: boolean
   pending: boolean
+  /** Extra work waits for the customer's answer, so the job can't be finished yet. */
+  extraWaits: boolean
   onAccept: () => void
   onPrice: () => void
   onStart: () => void
@@ -235,7 +243,7 @@ function Actions({ booking, now, quoteBased, pending, onAccept, onPrice, onStart
     )
   }
   if (booking.status === 'in_progress') {
-    buttons.push(<Button key="done" onClick={() => onOpen('done')}>{t('bookings.actions.done')}</Button>)
+    buttons.push(<Button key="done" disabled={extraWaits} onClick={() => onOpen('done')}>{t('bookings.actions.done')}</Button>)
   }
   // A paid job can be cancelled too (the customer gets everything back); see the money panel.
   if ((canCancel(booking) && booking.status !== 'requested') || booking.status === 'paid' || booking.status === 'in_progress') {

@@ -577,7 +577,10 @@
       "paid": "Paid {{value}} in CamCare. You can see the address now.",
       "cantDo": "Can't do this job: {{value}}",
       "taken": "You took another booking for this time.",
-      "choseAnother": "Chose another provider."
+      "choseAnother": "Chose another provider.",
+      "extraPaid": "Paid {{value}} for the extra work. You can start it.",
+      "extraDeclined": "Only the first job, no extra work.",
+      "extraTakenBack": "You took back the extra work."
     }
   },
   "earnings": {
@@ -1261,5 +1264,30 @@
     "download": "Download CSV",
     "saved": "Saved {{name}}",
     "privacy": "These files hold phone numbers and full account numbers. Keep them private and delete them when you are done."
+  },
+  "extra": {
+    "title": "Extra work",
+    "intro": "Found a different problem? {{name}} pays for it here before you start on it.",
+    "ask": "Ask for extra work",
+    "formTitle": "Ask for extra work",
+    "formBody": "Only for a different problem. The price of the first job can't go up.",
+    "what": "What else is broken?",
+    "whatExample": "For example: the fan motor is broken too.",
+    "work": "Your work ({{currency}})",
+    "parts": "Parts to buy ({{currency}})",
+    "rule": "Start the extra work only after {{name}} has paid. Never take cash for it.",
+    "send": "Ask {{name}} for {{amount}}",
+    "sendEmpty": "Ask for extra work",
+    "waitFirst": "Wait for {{name}}'s answer before you start it or finish the job.",
+    "takeBack": "Take it back",
+    "states": {
+      "asked": "Waiting for {{name}}",
+      "paid": "Paid, you can start",
+      "declined": "Only the first job",
+      "withdrawn": "Taken back"
+    },
+    "errors": {
+      "what": "Say in a few words what else is broken."
+    }
   }
 }

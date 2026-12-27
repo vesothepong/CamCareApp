@@ -15,7 +15,7 @@ import { useSession } from '@/lib/session'
 import { cn } from '@/lib/utils'
 import { ReasonDialog, useBookingAction } from '../bookings/actions'
 import { SendPriceDialog } from '../quotations/SendPriceDialog'
-import { PriceMessage, RequestMessage } from './cards'
+import { ExtraMessage, PriceMessage, RequestMessage } from './cards'
 import { relativeDay } from './ChatPage'
 import { conversationsKey, setOpenConversation, useConversations, useLive } from './live'
 
@@ -318,6 +318,10 @@ function Message({ message, mine, seen, language, name, photos, onPhotoError }: 
 
   if (message.request) {
     return <RequestMessage request={message.request} photos={photos} name={name} onPhotoError={onPhotoError} />
+  }
+
+  if (message.extra) {
+    return <ExtraMessage extra={message.extra} name={name} sentAt={message.sentAt} />
   }
 
   if (message.kind === 'system') {
