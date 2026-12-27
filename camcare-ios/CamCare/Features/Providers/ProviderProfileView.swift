@@ -387,6 +387,7 @@ struct ReviewCard: View {
                     .background(Palette.warningTint, in: .capsule)
                     .accessibilityLabel(Text("\(review.rating) out of 5 stars"))
             }
+            ReviewReasonsRow(reasons: review.reasons)
             if let comment = review.comment, !comment.isEmpty {
                 Text(comment).font(Fonts.app(14, .regular, relativeTo: .body)).foregroundStyle(Palette.ink).lineSpacing(2)
             }

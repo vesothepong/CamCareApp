@@ -407,6 +407,21 @@ struct ChatTests {
         }
     }
 
+    @Test func aLowRatingNeedsAReasonAndAGoodOneDoesNot() {
+        #expect(!RatingDraft().canPost)
+        #expect(RatingDraft(rating: 4).canPost && RatingDraft(rating: 5).canPost)
+        for stars in 1...3 {
+            #expect(!RatingDraft(rating: stars, comment: "It was bad").canPost)
+            #expect(RatingDraft(rating: stars, reasons: [.late]).canPost)
+        }
+        #expect(!RatingDraft(rating: 2, reasons: [.late, .other]).canPost)
+        #expect(RatingDraft(rating: 2, reasons: [.other], comment: "Wrong part").canPost)
+        #expect(RatingDraft(rating: 1, reasons: [.price, .late]).sentReasons == ["late", "price"])
+        // The customer tapped a reason, then gave more stars after all.
+        #expect(RatingDraft(rating: 5, reasons: [.late]).sentReasons.isEmpty)
+        #expect(ReviewReason.shown(["poor_work", "other", "new_one"]) == [.poorWork] && ReviewReason.shown(nil).isEmpty)
+    }
+
     @Test func aKhqrIsReadBackFromItsPicture() throws {
         let khqr = "00020101021129450013srey_pov@aclb01095556667770211ACLEDA Bank53038405802KH5908SREY POV6010Phnom Penh6304ABCD"
         let picture = try #require(QRCode.image(for: khqr)?.pngData())

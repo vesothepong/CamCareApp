@@ -86,6 +86,45 @@ struct ProviderPhoto: Codable, Identifiable, Hashable, Sendable {
     let caption: String?
 }
 
+/// What went wrong, for 1 to 3 stars.
+enum ReviewReason: String, CaseIterable, Sendable {
+    case late, poorWork = "poor_work", rude, mess, price, other
+
+    var title: String {
+        switch self {
+        case .late: String(localized: "Came late")
+        case .poorWork: String(localized: "Poor work")
+        case .rude: String(localized: "Not polite")
+        case .mess: String(localized: "Left a mess")
+        case .price: String(localized: "Price problem")
+        case .other: String(localized: "Something else")
+        }
+    }
+
+    /// The reasons to show under a review. "Something else" is left out: the customer's own words say it.
+    static func shown(_ names: [String]?) -> [ReviewReason] {
+        (names ?? []).compactMap(ReviewReason.init(rawValue:)).filter { $0 != .other }
+    }
+}
+
+/// What the customer has filled in on the rating card, and whether it can be posted.
+struct RatingDraft: Equatable, Sendable {
+    static let lowRating = 3
+    static let maxComment = 1000
+
+    var rating = 0
+    var reasons: Set<ReviewReason> = []
+    var comment = ""
+
+    var text: String { comment.trimmingCharacters(in: .whitespacesAndNewlines) }
+    /// 1 to 3 stars: ask what went wrong.
+    var asksWhy: Bool { (1...Self.lowRating).contains(rating) }
+    var needsWords: Bool { asksWhy && reasons.contains(.other) && text.count < 5 }
+    var canPost: Bool { rating > 0 && comment.count <= Self.maxComment && (!asksWhy || !reasons.isEmpty) && !needsWords }
+    /// In the order of the list; none for a good rating, also when the stars were changed afterwards.
+    var sentReasons: [String] { asksWhy ? ReviewReason.allCases.filter(reasons.contains).map(\.rawValue) : [] }
+}
+
 /// A review as everyone sees it: the reviewer's short name ("Srey P."), never their phone.
 struct Review: Codable, Identifiable, Hashable, Sendable {
     let id: UUID
@@ -94,6 +133,7 @@ struct Review: Codable, Identifiable, Hashable, Sendable {
     let comment: String?
     let serviceTitle: String
     let createdAt: Date
+    var reasons: [String]?
 }
 
 /// GET /api/v1/providers/{id}/reviews
@@ -109,6 +149,7 @@ struct MyReview: Codable, Hashable, Sendable {
     let rating: Int
     let comment: String?
     let createdAt: Date
+    var reasons: [String]?
 }
 
 /// GET /api/v1/bookings/{id}/review: whether the job can still be rated, and the review if there is one.

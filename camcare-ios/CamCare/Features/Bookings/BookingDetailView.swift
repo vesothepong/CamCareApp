@@ -606,6 +606,7 @@ private struct YourReviewCard: View {
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text("\(review.rating) out of 5 stars"))
+            ReviewReasonsRow(reasons: review.reasons)
             if let comment = review.comment, !comment.isEmpty {
                 Text(comment).font(Fonts.body).foregroundStyle(Palette.ink)
             }

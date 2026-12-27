@@ -67,12 +67,32 @@
         }
       }
     },
+    "Came late" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មកយឺត"
+          }
+        }
+      }
+    },
     "Did you pay the provider anything outside CamCare?" : {
       "localizations" : {
         "km" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "តើអ្នកបានបង់ប្រាក់ឲ្យអ្នកផ្តល់សេវា ក្រៅពី CamCare ទេ?"
+          }
+        }
+      }
+    },
+    "For example: came 1 hour late and did not call." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ឧទាហរណ៍៖ មកយឺត 1 ម៉ោង ហើយមិនបានទូរសព្ទប្រាប់។"
           }
         }
       }
@@ -137,6 +157,16 @@
         }
       }
     },
+    "Left a mess" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ទុកឲ្យប្រឡាក់"
+          }
+        }
+      }
+    },
     "No, only in CamCare" : {
       "localizations" : {
         "km" : {
@@ -153,6 +183,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ទេ មិនត្រឹមត្រូវទេ"
+          }
+        }
+      }
+    },
+    "Not polite" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មិនគួរសម"
           }
         }
       }
@@ -177,12 +217,62 @@
         }
       }
     },
+    "Poor work" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ការងារមិនល្អ"
+          }
+        }
+      }
+    },
+    "Price problem" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បញ្ហាតម្លៃ"
+          }
+        }
+      }
+    },
+    "Say in a few words what went wrong" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "សូមប្រាប់ខ្លីៗថាមានបញ្ហាអ្វី"
+          }
+        }
+      }
+    },
     "Send to CamCare" : {
       "localizations" : {
         "km" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "ផ្ញើទៅ CamCare"
+          }
+        }
+      }
+    },
+    "Tap one or more." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ចុចជ្រើសរើសមួយ ឬច្រើន។"
+          }
+        }
+      }
+    },
+    "Tell us more (optional)" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ប្រាប់បន្ថែម (មិនចាំបាច់)"
           }
         }
       }
@@ -297,12 +387,32 @@
         }
       }
     },
+    "What could be better?" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្វីដែលគួរធ្វើឲ្យប្រសើរជាងនេះ?"
+          }
+        }
+      }
+    },
     "What for? (optional)" : {
       "localizations" : {
         "km" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "សម្រាប់អ្វី? (មិនចាំបាច់)"
+          }
+        }
+      }
+    },
+    "What went wrong?" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មានបញ្ហាអ្វី?"
           }
         }
       }

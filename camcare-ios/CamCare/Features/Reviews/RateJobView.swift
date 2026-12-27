@@ -6,8 +6,7 @@ struct RateJobView: View {
     let booking: Booking
     let onPosted: (MyReview) -> Void
 
-    @State private var rating = 0
-    @State private var comment = ""
+    @State private var draft = RatingDraft()
     @State private var sending = false
     @State private var error: String?
     @State private var posted = 0
@@ -49,7 +48,8 @@ struct RateJobView: View {
         .scrollDismissesKeyboard(.interactively)
         .background(Palette.page)
         .toolbar(.hidden, for: .navigationBar)
-        .sensoryFeedback(.selection, trigger: rating)
+        .sensoryFeedback(.selection, trigger: draft.rating)
+        .sensoryFeedback(.selection, trigger: draft.reasons)
         .sensoryFeedback(.success, trigger: posted)
     }
 
@@ -71,31 +71,33 @@ struct RateJobView: View {
             HStack(spacing: 4) {
                 ForEach(1...5, id: \.self) { star in
                     Button {
-                        rating = star
+                        draft.rating = star
                     } label: {
-                        Image(systemName: star <= rating ? "star.fill" : "star")
+                        Image(systemName: star <= draft.rating ? "star.fill" : "star")
                             .font(.system(size: 32))
-                            .foregroundStyle(star <= rating ? Palette.star : Palette.border)
+                            .foregroundStyle(star <= draft.rating ? Palette.star : Palette.border)
                             .frame(width: 48, height: 48)
                             .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(star == 1 ? Text("1 star") : Text("\(star) stars"))
-                    .accessibilityAddTraits(star == rating ? .isSelected : [])
+                    .accessibilityAddTraits(star == draft.rating ? .isSelected : [])
                 }
             }
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Rating")
 
-            Text(rating == 0 ? String(localized: "Tap a star to rate") : Self.words[rating])
+            Text(draft.rating == 0 ? String(localized: "Tap a star to rate") : Self.words[draft.rating])
                 .font(Fonts.app(14, .medium, relativeTo: .subheadline))
-                .foregroundStyle(rating == 0 ? Palette.muted : Palette.warning)
+                .foregroundStyle(draft.rating == 0 ? Palette.muted : Palette.warning)
                 .frame(minHeight: 21)
-                .animation(nil, value: rating)
+                .animation(nil, value: draft.rating)
+
+            if draft.asksWhy { reasonsSection }
 
             VStack(alignment: .leading, spacing: 6) {
-                Text("Tell others what went well (optional)").font(Fonts.app(13, .regular, relativeTo: .subheadline)).foregroundStyle(Palette.muted)
-                TextField("Came on time, cleaned both units and showed me the dirty filter.", text: $comment, axis: .vertical)
+                Text(commentLabel).font(Fonts.app(13, .regular, relativeTo: .subheadline)).foregroundStyle(Palette.muted)
+                TextField(draft.asksWhy ? "For example: came 1 hour late and did not call." : "Came on time, cleaned both units and showed me the dirty filter.", text: $draft.comment, axis: .vertical)
                     .lineLimit(4...8)
                     .font(Fonts.body)
                     .padding(12)
@@ -103,8 +105,8 @@ struct RateJobView: View {
                     .overlay(RoundedRectangle(cornerRadius: 14).stroke(writing ? Palette.primary : Palette.border, lineWidth: writing ? 1.5 : 1))
                     .focused($writing)
                     .accessibilityLabel("Your review")
-                if comment.count > 900 {
-                    Text(verbatim: "\(comment.count)/1000").font(Fonts.caption).foregroundStyle(comment.count > 1000 ? Palette.danger : Palette.muted)
+                if draft.comment.count > 900 {
+                    Text(verbatim: "\(draft.comment.count)/1000").font(Fonts.caption).foregroundStyle(draft.comment.count > 1000 ? Palette.danger : Palette.muted)
                         .frame(maxWidth: .infinity, alignment: .trailing)
                 }
             }
@@ -122,7 +124,7 @@ struct RateJobView: View {
                 if sending { ProgressView().tint(Palette.onPrimary) } else { Text("Post review") }
             }
             .buttonStyle(.primary)
-            .disabled(rating == 0 || sending || comment.count > 1000)
+            .disabled(!draft.canPost || sending)
             .padding(.top, 4)
 
             Text("Your first name and review show on \(providerName)'s page.")
@@ -137,18 +139,54 @@ struct RateJobView: View {
         .shadow(color: Palette.cardShadow, radius: 7, y: 4)
     }
 
+    /// What the words are for: praise after a good rating, more detail after a low one.
+    private var commentLabel: LocalizedStringKey {
+        if draft.needsWords { return "Say in a few words what went wrong" }
+        return draft.asksWhy ? "Tell us more (optional)" : "Tell others what went well (optional)"
+    }
+
+    /// For 1 to 3 stars: one tap is enough, no typing.
+    private var reasonsSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(draft.rating == RatingDraft.lowRating ? "What could be better?" : "What went wrong?")
+                .font(Fonts.headline).foregroundStyle(Palette.ink)
+                .accessibilityAddTraits(.isHeader)
+            Text("Tap one or more.").font(Fonts.caption).foregroundStyle(Palette.muted)
+            FlowLayout(spacing: 8) {
+                ForEach(ReviewReason.allCases, id: \.self) { reason in
+                    let chosen = draft.reasons.contains(reason)
+                    Button {
+                        if chosen { draft.reasons.remove(reason) } else { draft.reasons.insert(reason) }
+                    } label: {
+                        Text(reason.title)
+                            .font(Fonts.app(14, .medium, relativeTo: .subheadline))
+                            .foregroundStyle(chosen ? Palette.onPrimary : Palette.ink)
+                            .padding(.horizontal, 14)
+                            .frame(minHeight: 44)
+                            .background(chosen ? Palette.primary : Palette.surface, in: .capsule)
+                            .overlay(Capsule().stroke(chosen ? Palette.primary : Palette.border, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(chosen ? .isSelected : [])
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     private func post() async {
         struct Body: Encodable {
             let rating: Int
+            let reasons: [String]
             let comment: String?
         }
         writing = false
         sending = true
         defer { sending = false }
-        let text = comment.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = draft.text
         do throws(APIError) {
             let review: MyReview = try await APIClient.shared.post("api/v1/bookings/\(booking.id.uuidString)/review",
-                                                                   body: Body(rating: rating, comment: text.isEmpty ? nil : text))
+                                                                   body: Body(rating: draft.rating, reasons: draft.sentReasons, comment: text.isEmpty ? nil : text))
             posted += 1
             onPosted(review)
             dismiss()
