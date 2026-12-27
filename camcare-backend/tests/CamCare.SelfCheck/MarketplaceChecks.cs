@@ -151,6 +151,15 @@ internal static class MarketplaceChecks
                 && Code(five, provider, at) == "booking.too_many_waiting" && Code(five.Take(4).ToList(), provider, at) is null;
         });
 
+        check("a price request to three providers counts as one waiting request", () =>
+        {
+            var who = Guid.NewGuid();
+            Booking Ask(Guid? group) => Booking.Request(who, Guid.NewGuid(), clean.Id, BookingType.QuoteBased, "USD", "Street 1", "Daun Penh", null, "Work", null, clock.UtcNow, null, group);
+            List<Booking> Groups(int count) => Enumerable.Range(0, count).SelectMany(_ => { var id = Guid.NewGuid(); return new[] { Ask(id), Ask(id), Ask(id) }; }).ToList();
+            string? Code(List<Booking> open) => CamCare.Application.Features.Bookings.RequestLimits.Check(open, provider, clean.Id, null)?.Code;
+            return Code(Groups(4)) is null && Code(Groups(5)) == "booking.too_many_waiting";
+        });
+
         // ---- Requesting a fixed-price booking ----
         var nine = Local(tuesday, 9, 0, 60);
         RequestBookingCommand Book(Guid serviceId, TimeRange? slot) =>
@@ -605,6 +614,14 @@ internal sealed class MemMarket : ICatalogRepository, IScheduleRepository, IBook
         Task.FromResult<IReadOnlyList<Booking>>(Bookings.Where(b => WantedTime(b) is { } wanted
             && Bookings.Any(p => p.ProviderId == b.ProviderId && BookingStateMachine.IsPaidJob(p.Status) && p.Slot is { } taken && taken.Overlaps(wanted))).Take(limit).ToList());
 
+    public Task<IReadOnlyList<Booking>> ListGroupAsync(Guid groupId, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<Booking>>(Bookings.Where(b => b.RequestGroupId == groupId).ToList());
+
+    public Task<IReadOnlyList<Booking>> ListOpenBesideChosenAsync(int limit, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<Booking>>(Bookings.Where(b => b.RequestGroupId is not null
+            && b.Status is (BookingStatus.Requested or BookingStatus.Accepted or BookingStatus.InspectionScheduled or BookingStatus.Quoted or BookingStatus.PaymentPending)
+            && Bookings.Any(p => p.RequestGroupId == b.RequestGroupId && (BookingStateMachine.IsPaidJob(p.Status) || p.Status == BookingStatus.Completed))).Take(limit).ToList());
+
     private TimeRange? WantedTime(Booking b) => b.Status switch
     {
         BookingStatus.Requested => b.Slot,
@@ -760,6 +777,7 @@ internal sealed class MemBookingLabels(MemMarket market) : IBookingLabelSource
             {
                 OthersWaiting = b.ProviderId == viewerId ? Same(b, BookingStatus.Requested).Count(o => o.CustomerId != b.CustomerId) : 0,
                 TimeHeld = Same(b, BookingStatus.PaymentPending).Any(),
+                AskedProviders = b.RequestGroupId is null ? 1 : market.Bookings.Count(o => o.RequestGroupId == b.RequestGroupId),
             }));
 
     private IEnumerable<Booking> Same(Booking b, BookingStatus status) =>
