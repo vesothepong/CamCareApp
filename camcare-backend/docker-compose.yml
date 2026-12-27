@@ -33,6 +33,7 @@ services:
       - ./db/migrations/022_ask_several.sql:/docker-entrypoint-initdb.d/022-ask-several.sql:ro
       - ./db/migrations/023_extra_work.sql:/docker-entrypoint-initdb.d/023-extra-work.sql:ro
       - ./db/migrations/024_problem_reports.sql:/docker-entrypoint-initdb.d/024-problem-reports.sql:ro
+      - ./db/migrations/025_review_reasons.sql:/docker-entrypoint-initdb.d/025-review-reasons.sql:ro
       - dbdata:/var/lib/postgresql/data
     ports:
       # Only this computer can reach the database (not other devices on the same Wi-Fi).

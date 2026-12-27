@@ -494,6 +494,7 @@ Table reviews {
   customer_id uuid [not null, ref: > customer_profiles.user_id]
   provider_id uuid [not null, ref: > provider_profiles.user_id]
   rating smallint [not null, note: '1 to 5']
+  reasons "text[]" [not null, note: 'what went wrong, for 1 to 3 stars: late, poor_work, rude, mess, price, other (025)']
   comment text
   is_hidden boolean [not null, default: false]
   hidden_reason varchar(300) [note: 'required while hidden (010)']
