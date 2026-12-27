@@ -28,7 +28,26 @@ public sealed record RefundRecord(
 
 public sealed record DisputeRecord(
     Guid Id, Guid BookingId, Guid OpenedBy, string Reason, bool IsOpen, DisputeDecision? Decision, decimal? RefundAmount,
-    string? ProviderResponse, DateTimeOffset? ProviderRespondedAt, string? AdminNote, DateTimeOffset CreatedAt, DateTimeOffset? DecidedAt);
+    string? ProviderResponse, DateTimeOffset? ProviderRespondedAt, string? AdminNote, DateTimeOffset CreatedAt, DateTimeOffset? DecidedAt)
+{
+    /// <summary>What the provider reported (see <see cref="ProblemHandler"/>); null for a report by the customer.</summary>
+    public ProblemKind? Kind { get; init; }
+
+    /// <summary>Until when the customer is asked; afterwards an admin decides.</summary>
+    public DateTimeOffset? AnswerBy { get; init; }
+
+    public bool? CustomerAgreed { get; init; }
+
+    public string? CustomerResponse { get; init; }
+
+    public ProblemFault? Fault { get; init; }
+}
+
+/// <summary>A photo one side sent with a problem.</summary>
+public sealed record DisputeEvidence(Guid DisputeId, Guid UploaderId, string FileKey);
+
+/// <summary>Why a provider has a mark: they said they can't do a paid job, or an admin decided it was their fault.</summary>
+public enum MarkReason { CantDo, Decided }
 
 /// <param name="AccountNumber">The full number: only staff who send payouts, and the store itself, ever see it whole.</param>
 public sealed record PayoutAccountRecord(Guid Id, PayoutAccountType Type, string BankName, string AccountName, string AccountNumber, DateTimeOffset UpdatedAt)
@@ -60,7 +79,28 @@ public sealed record AdminRefundRow(
 
 public sealed record AdminDisputeRow(
     Guid Id, Guid BookingId, string BookingCode, string ServiceTitle, string CustomerName, string ProviderName,
-    decimal Total, string Currency, string Reason, string? ProviderResponse, DateTimeOffset CreatedAt);
+    decimal Total, string Currency, string Reason, string? ProviderResponse, DateTimeOffset CreatedAt)
+{
+    public Guid CustomerId { get; init; }
+
+    public Guid ProviderId { get; init; }
+
+    /// <summary>Set when the provider reported it: then <c>Reason</c> is their side, and <c>CustomerResponse</c> the customer's.</summary>
+    public ProblemKind? Kind { get; init; }
+
+    /// <summary>Null when the customer did not answer in time.</summary>
+    public string? CustomerResponse { get; init; }
+
+    public string? ProviderPhotoUrl { get; init; }
+
+    public string? CustomerPhotoUrl { get; init; }
+
+    /// <summary>What the provider keeps if it was the customer's fault.</summary>
+    public decimal ProviderKeeps { get; init; }
+
+    /// <summary>The provider's marks in the last 30 days.</summary>
+    public int RecentMarks { get; init; }
+}
 
 public sealed record Payee(Guid ProviderId, string BusinessName, string? Phone, DateTimeOffset? LastPaidAt);
 
@@ -136,9 +176,32 @@ public interface IMoneyStore
     Task<bool> RespondToDisputeAsync(Guid disputeId, string response, DateTimeOffset now, CancellationToken cancellationToken);
 
     /// <summary>Records the decision. False when the dispute was not open any more.</summary>
-    Task<bool> ResolveDisputeAsync(Guid disputeId, DisputeDecision decision, decimal? refundAmount, Guid adminId, string? note, DateTimeOffset now, CancellationToken cancellationToken);
+    Task<bool> ResolveDisputeAsync(Guid disputeId, DisputeDecision decision, decimal? refundAmount, Guid decidedBy, string? note, ProblemFault? fault, DateTimeOffset now, CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<AdminDisputeRow>> ListOpenDisputesAsync(CancellationToken cancellationToken);
+    /// <summary>What an admin has to decide now. A provider's report waits here only once the customer said no, or did not answer in time.</summary>
+    Task<IReadOnlyList<AdminDisputeRow>> ListOpenDisputesAsync(DateTimeOffset now, CancellationToken cancellationToken);
+
+    /// <summary>Opens a problem the provider reported. Null when the booking already has one open.</summary>
+    Task<Guid?> OpenProblemAsync(Guid bookingId, Guid providerId, ProblemKind kind, string text, DateTimeOffset answerBy, DateTimeOffset now, CancellationToken cancellationToken);
+
+    /// <summary>The customer's answer to it. False when they answered already, or it was decided.</summary>
+    Task<bool> AnswerProblemAsync(Guid disputeId, bool agrees, string? text, DateTimeOffset now, CancellationToken cancellationToken);
+
+    Task AddEvidenceAsync(Guid disputeId, Guid attachmentId, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<DisputeEvidence>> ListEvidenceAsync(IReadOnlyCollection<Guid> disputeIds, CancellationToken cancellationToken);
+
+    /// <summary>A mark on the provider's record. A job gives one at most.</summary>
+    Task AddMarkAsync(Guid providerId, Guid bookingId, Guid? disputeId, MarkReason reason, Guid createdBy, DateTimeOffset now, CancellationToken cancellationToken);
+
+    Task<bool> HasMarkAsync(Guid bookingId, CancellationToken cancellationToken);
+
+    Task<int> CountMarksAsync(Guid providerId, DateTimeOffset since, CancellationToken cancellationToken);
+
+    /// <summary>The customer's answer about money outside CamCare. False when they answered already.</summary>
+    Task<bool> AddOutsidePaymentAsync(Guid bookingId, bool paid, decimal? amount, string? note, DateTimeOffset now, CancellationToken cancellationToken);
+
+    Task<bool> HasOutsidePaymentAnswerAsync(Guid bookingId, CancellationToken cancellationToken);
 
     Task<PayoutAccountRecord?> FindPayoutAccountAsync(Guid providerId, CancellationToken cancellationToken);
 

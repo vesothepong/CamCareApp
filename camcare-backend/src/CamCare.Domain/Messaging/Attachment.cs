@@ -15,7 +15,14 @@ public sealed class Attachment : Entity
     public long SizeBytes { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
 
-    public static Attachment ChatPhoto(Guid uploaderId, Guid conversationId, string mimeType, long sizeBytes, DateTimeOffset now)
+    public static Attachment ChatPhoto(Guid uploaderId, Guid conversationId, string mimeType, long sizeBytes, DateTimeOffset now) =>
+        New("chat", uploaderId, conversationId, mimeType, sizeBytes, now);
+
+    /// <summary>A photo sent with a problem report, or with the customer's side of it.</summary>
+    public static Attachment ProblemPhoto(Guid uploaderId, Guid bookingId, string mimeType, long sizeBytes, DateTimeOffset now) =>
+        New("problems", uploaderId, bookingId, mimeType, sizeBytes, now);
+
+    private static Attachment New(string folder, Guid uploaderId, Guid ownerId, string mimeType, long sizeBytes, DateTimeOffset now)
     {
         var extension = mimeType switch
         {
@@ -27,7 +34,7 @@ public sealed class Attachment : Entity
         var attachment = new Attachment { UploaderId = uploaderId, MimeType = mimeType, SizeBytes = sizeBytes, CreatedAt = now };
 
         // A random, unguessable name: the key reveals nothing about the user or the photo.
-        attachment.FileKey = $"chat/{conversationId:N}/{attachment.Id:N}.{extension}";
+        attachment.FileKey = $"{folder}/{ownerId:N}/{attachment.Id:N}.{extension}";
         return attachment;
     }
 }

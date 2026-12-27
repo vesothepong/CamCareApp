@@ -26,7 +26,10 @@ public static class ApplicationRegistration
         services.AddScoped<ProviderServicesHandler>();
         services.AddScoped<ScheduleHandler>();
         services.AddScoped<EarningsHandler>();
+        services.AddScoped<CamCare.Application.Features.MoneySafety.JobSettlement>();
         services.AddScoped<CamCare.Application.Features.MoneySafety.BookingMoneyHandler>();
+        services.AddScoped<CamCare.Application.Features.MoneySafety.ProblemHandler>();
+        services.AddScoped<CamCare.Application.Features.Trust.OutsidePaymentHandler>();
         services.AddScoped<CamCare.Application.Features.MoneySafety.ProviderPayoutHandler>();
         services.AddScoped<CamCare.Application.Features.MoneySafety.AdminMoneyHandler>();
         services.AddScoped<IAlerts, AlertService>();

@@ -317,6 +317,44 @@ public sealed class Booking : Entity
         MoveTo(BookingStatus.Disputed, now);
     }
 
+    /// <summary>
+    /// From when the provider can report that a paid job can't be repaired (when they could start it), or that the customer
+    /// is not home (from the job's time). Null once the job is started, or when it has no time.
+    /// </summary>
+    public DateTimeOffset? ReportableFrom(bool customerAbsent) =>
+        Status != BookingStatus.Paid ? null : customerAbsent ? ScheduledStart : ScheduledStart - TimeSpan.FromHours(1);
+
+    /// <summary>The provider says the job can't be done, and the customer is asked if that is right. The money stays on hold.</summary>
+    public void OpenProviderReport(bool customerAbsent, DateTimeOffset now)
+    {
+        if (Status is not (BookingStatus.Paid or BookingStatus.InProgress))
+        {
+            throw new DomainException("booking.cannot_report", "A problem can be reported on a paid job or a job in progress.");
+        }
+
+        if (ReportableFrom(customerAbsent) is { } from && now < from)
+        {
+            throw new DomainException("problem.too_early", customerAbsent
+                ? "You can report that the customer isn't home from the time of the job."
+                : "You can report this from one hour before the job, when you are there.");
+        }
+
+        MoveTo(BookingStatus.Disputed, now);
+    }
+
+    /// <summary>A problem the provider reported is settled: the job ends like a cancelled one, with its refund.</summary>
+    public void CloseProblem(string reason, bool byProvider, DateTimeOffset now)
+    {
+        if (Status != BookingStatus.Disputed)
+        {
+            throw new DomainException("booking.not_disputed", "This booking has no open problem report.");
+        }
+
+        MoveTo(BookingStatus.Cancelled, now);
+        CancelReason = reason;
+        CancelledById = byProvider ? ProviderId : null;
+    }
+
     /// <summary>The admin's decision on a dispute: the money goes back (all of it), or the job counts as completed.</summary>
     public void ResolveDispute(bool fullRefund, DateTimeOffset now)
     {

@@ -126,14 +126,16 @@ public sealed class AdminOverviewHandler(ICurrentUser user, IAdminQueries querie
 
         int Count(BookingStatus s) => counts.TryGetValue(s, out var n) ? n : 0;
 
+        // Only the problems an admin has to decide: not those where the customer still has time to answer the provider.
+        var waiting = (await moneyQueue.GetAsync(cancellationToken)).Value;
         var attention = new AttentionCounts(
             pending.Count,
             created.Count(b => b.Status == BookingStatus.Requested && now - b.CreatedAt > ResponseTime),
-            Count(BookingStatus.Disputed),
+            waiting?.Disputes.Count ?? 0,
             Count(BookingStatus.AwaitingConfirmation),
             Count(BookingStatus.PaymentPending),
             await trust.CountOpenReportsAsync(cancellationToken),
-            (await moneyQueue.GetAsync(cancellationToken)).Value?.Payouts.Count ?? 0);
+            waiting?.Payouts.Count ?? 0);
 
         var currencies = paid.Select(p => p.Currency).Distinct(StringComparer.Ordinal).OrderBy(c => c, StringComparer.Ordinal).ToList();
         if (currencies.Count == 0)

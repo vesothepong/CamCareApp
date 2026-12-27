@@ -32,8 +32,14 @@ public static class CancellationTerms
             return new CancellationSplit(total, 0m, currency, freeUntil);
         }
 
+        return CustomersFault(total, currency) with { FreeUntil = freeUntil };
+    }
+
+    /// <summary>The job fell through because of the customer: the provider keeps 20% for their time.</summary>
+    public static CancellationSplit CustomersFault(decimal total, string currency)
+    {
         var keeps = new Money(total, currency).Percent(LateFeePercent).Amount;
-        return new CancellationSplit(total - keeps, keeps, currency, freeUntil);
+        return new CancellationSplit(total - keeps, keeps, currency, null);
     }
 
     /// <summary>

@@ -29,6 +29,10 @@ public enum BookingAlert
     ExtraPaid,
     ExtraDeclined,
 
+    /// <summary>The customer says the provider's report is right, or not.</summary>
+    ReportAgreed,
+    ReportNotAgreed,
+
     // To the customer
     Accepted,
     Declined,
@@ -44,6 +48,9 @@ public enum BookingAlert
     Started,
     Done,
     CancelledByProvider,
+
+    /// <summary>The provider says the paid job can't be done; the customer is asked if that is right.</summary>
+    ProviderReported,
     RefundSent,
 
     // To both
@@ -122,7 +129,10 @@ public sealed class AlertService(INotificationStore store, IUserRepository users
                     booking.ScheduledStart,
                     booking.RespondBy,
                     amount is { } a ? Money(a, booking.Currency) : booking.Total is { } t ? Money(t, booking.Currency) : null,
-                    booking.BookingType == BookingType.FixedPrice);
+                    booking.BookingType == BookingType.FixedPrice)
+                {
+                    Kept = alert == BookingAlert.ReportAgreed && amount is { } kept ? Money(kept, booking.Currency) : null,
+                };
                 var (title, body) = AlertTexts.ForBooking(alert, language, context);
                 await store.AddAsync(new NewNotification(recipient, kind, title, body, booking.Id, null, clock.UtcNow), cancellationToken);
             }
@@ -210,6 +220,9 @@ public sealed class AlertService(INotificationStore store, IUserRepository users
         BookingAlert.ExtraAsked => "extra_asked",
         BookingAlert.ExtraPaid => "extra_paid",
         BookingAlert.ExtraDeclined => "extra_declined",
+        BookingAlert.ProviderReported => "provider_report",
+        BookingAlert.ReportAgreed => "report_agreed",
+        BookingAlert.ReportNotAgreed => "report_not_agreed",
         BookingAlert.Started => "job_started",
         BookingAlert.Done => "job_done",
         BookingAlert.RefundSent => "refund_sent",
@@ -221,7 +234,8 @@ public sealed class AlertService(INotificationStore store, IUserRepository users
         BookingAlert.Requested or BookingAlert.Reminder or BookingAlert.QuotationAccepted or BookingAlert.RevisionRequested
             or BookingAlert.QuotationDeclined or BookingAlert.Paid or BookingAlert.Confirmed
             or BookingAlert.CancelledByCustomer or BookingAlert.ChoseAnother or BookingAlert.ProblemReported
-            or BookingAlert.ExtraPaid or BookingAlert.ExtraDeclined => [booking.ProviderId],
+            or BookingAlert.ExtraPaid or BookingAlert.ExtraDeclined
+            or BookingAlert.ReportAgreed or BookingAlert.ReportNotAgreed => [booking.ProviderId],
         BookingAlert.DisputeDecided => [booking.CustomerId, booking.ProviderId],
         _ => [booking.CustomerId],
     };
@@ -231,7 +245,11 @@ public sealed class AlertService(INotificationStore store, IUserRepository users
 }
 
 /// <summary>What an alert can mention. Never the address or a phone number: alerts show on locked screens.</summary>
-public sealed record AlertContext(string Service, string Other, string District, DateTimeOffset? When, DateTimeOffset? RespondBy, string? Amount, bool FixedPrice);
+public sealed record AlertContext(string Service, string Other, string District, DateTimeOffset? When, DateTimeOffset? RespondBy, string? Amount, bool FixedPrice)
+{
+    /// <summary>For a settled report: what the provider keeps, when they keep something.</summary>
+    public string? Kept { get; init; }
+}
 
 /// <summary>The words of every alert, in English and Khmer.</summary>
 public static class AlertTexts
@@ -283,6 +301,15 @@ public static class AlertTexts
             BookingAlert.ProblemReported => km
                 ? ($"មានការរាយការណ៍បញ្ហា៖ {c.Service}", $"{c.Other} បានរាយការណ៍បញ្ហា។ សូមពន្យល់ពីភាគីអ្នកនៅលើទំព័រការកក់។")
                 : ($"Problem reported: {c.Service}", $"{c.Other} reported a problem. Give your side on the booking page."),
+            BookingAlert.ReportAgreed => km
+                ? ($"អតិថិជនយល់ព្រម៖ {c.Service}", c.Kept is null ? $"{c.Other} យល់ព្រមជាមួយការរាយការណ៍របស់អ្នក។ ការកក់ត្រូវបានបិទ ដោយគ្មានពិន្ទុអវិជ្ជមាន។" : $"{c.Other} យល់ព្រមជាមួយការរាយការណ៍របស់អ្នក។ អ្នករក្សាទុក {c.Kept}។")
+                : ($"Customer agrees: {c.Service}", c.Kept is null ? $"{c.Other} agrees with your report. The booking is closed, with no mark." : $"{c.Other} agrees with your report. You keep {c.Kept}."),
+            BookingAlert.ReportNotAgreed => km
+                ? ($"អតិថិជនមិនយល់ព្រម៖ {c.Service}", $"{c.Other} មិនយល់ព្រមជាមួយការរាយការណ៍របស់អ្នកទេ។ CamCare អានទាំងពីរភាគី ហើយសម្រេច។")
+                : ($"Customer doesn't agree: {c.Service}", $"{c.Other} doesn't agree with your report. CamCare reads both sides and decides."),
+            BookingAlert.ProviderReported => km
+                ? ($"តើនេះត្រឹមត្រូវទេ? {c.Service}", $"{c.Other} បានរាយការណ៍ថាការងារនេះមិនអាចធ្វើបាន។ សូមបើកការកក់ ហើយប្រាប់យើងថាត្រឹមត្រូវឬអត់។ ប្រាក់របស់អ្នកមានសុវត្ថិភាព។")
+                : ($"Is this right? {c.Service}", $"{c.Other} says this job can't be done. Open the booking and tell us if that is right. Your money is safe."),
             BookingAlert.Accepted => km
                 ? ($"បានទទួលយក៖ {c.Service}", $"{c.Other} បានទទួលយក។ សូមបង់ប្រាក់តាម KHQR ក្នុងរយៈពេល 15 នាទី ដើម្បីរក្សាពេល {when}។")
                 : ($"Accepted: {c.Service}", $"{c.Other} accepted. Pay within 15 minutes with KHQR to keep {when}."),

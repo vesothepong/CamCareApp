@@ -137,7 +137,8 @@ internal sealed class MoneyStore(AppDbContext db, IDataProtectionProvider protec
         Dispute(await db.Database.SqlQuery<DisputeRow>($"""
             SELECT id AS "Id", booking_id AS "BookingId", opened_by AS "OpenedBy", reason AS "Reason", status::text AS "Status",
                    decision::text AS "Decision", refund_amount AS "RefundAmount", provider_response AS "ProviderResponse",
-                   provider_responded_at AS "ProviderRespondedAt", admin_note AS "AdminNote", created_at AS "CreatedAt", decided_at AS "DecidedAt"
+                   provider_responded_at AS "ProviderRespondedAt", admin_note AS "AdminNote", created_at AS "CreatedAt", decided_at AS "DecidedAt",
+                   kind AS "Kind", answer_by AS "AnswerBy", customer_agreed AS "CustomerAgreed", customer_response AS "CustomerResponse", fault AS "Fault"
             FROM disputes WHERE booking_id = {bookingId}
             ORDER BY created_at DESC LIMIT 1
             """).ToListAsync(cancellationToken));
@@ -146,7 +147,8 @@ internal sealed class MoneyStore(AppDbContext db, IDataProtectionProvider protec
         Dispute(await db.Database.SqlQuery<DisputeRow>($"""
             SELECT id AS "Id", booking_id AS "BookingId", opened_by AS "OpenedBy", reason AS "Reason", status::text AS "Status",
                    decision::text AS "Decision", refund_amount AS "RefundAmount", provider_response AS "ProviderResponse",
-                   provider_responded_at AS "ProviderRespondedAt", admin_note AS "AdminNote", created_at AS "CreatedAt", decided_at AS "DecidedAt"
+                   provider_responded_at AS "ProviderRespondedAt", admin_note AS "AdminNote", created_at AS "CreatedAt", decided_at AS "DecidedAt",
+                   kind AS "Kind", answer_by AS "AnswerBy", customer_agreed AS "CustomerAgreed", customer_response AS "CustomerResponse", fault AS "Fault"
             FROM disputes WHERE id = {disputeId}
             """).ToListAsync(cancellationToken));
 
@@ -156,8 +158,9 @@ internal sealed class MoneyStore(AppDbContext db, IDataProtectionProvider protec
             WHERE id = {disputeId} AND status = 'open' AND provider_response IS NULL
             """, cancellationToken) == 1;
 
-    public async Task<bool> ResolveDisputeAsync(Guid disputeId, DisputeDecision decision, decimal? refundAmount, Guid adminId, string? note, DateTimeOffset now, CancellationToken cancellationToken)
+    public async Task<bool> ResolveDisputeAsync(Guid disputeId, DisputeDecision decision, decimal? refundAmount, Guid decidedBy, string? note, ProblemFault? fault, DateTimeOffset now, CancellationToken cancellationToken)
     {
+        var whose = fault?.ToString().ToLowerInvariant();
         var value = decision switch
         {
             DisputeDecision.Refund => "refund",
@@ -167,28 +170,104 @@ internal sealed class MoneyStore(AppDbContext db, IDataProtectionProvider protec
         return await db.Database.ExecuteSqlAsync($"""
             UPDATE disputes
             SET status = 'resolved', decision = {value}::dispute_decision, refund_amount = {refundAmount}::numeric,
-                decided_by = {adminId}, decided_at = {now.ToUniversalTime()}, admin_note = {note}::text
+                decided_by = {decidedBy}, decided_at = {now.ToUniversalTime()}, admin_note = {note}::text, fault = {whose}::text
             WHERE id = {disputeId} AND status = 'open'
             """, cancellationToken) == 1;
     }
 
-    public async Task<IReadOnlyList<AdminDisputeRow>> ListOpenDisputesAsync(CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<AdminDisputeRow>> ListOpenDisputesAsync(DateTimeOffset now, CancellationToken cancellationToken)
     {
+        var at = now.ToUniversalTime();
         var rows = await db.Database.SqlQuery<AdminDisputeRowData>($"""
             SELECT d.id AS "Id", b.id AS "BookingId", b.code AS "BookingCode", s.title_en AS "ServiceTitle", c.display_name AS "CustomerName",
                    p.business_name AS "ProviderName", b.total AS "Total", b.currency AS "Currency", d.reason AS "Reason",
-                   d.provider_response AS "ProviderResponse", d.created_at AS "CreatedAt"
+                   d.provider_response AS "ProviderResponse", d.created_at AS "CreatedAt", b.customer_id AS "CustomerId", b.provider_id AS "ProviderId",
+                   d.kind AS "Kind", d.customer_response AS "CustomerResponse"
             FROM disputes d
             JOIN bookings b ON b.id = d.booking_id
             JOIN services s ON s.id = b.service_id
             JOIN users c ON c.id = b.customer_id
             JOIN provider_profiles p ON p.user_id = b.provider_id
-            WHERE d.status = 'open'
+            WHERE d.status = 'open' AND (d.kind IS NULL OR d.customer_responded_at IS NOT NULL OR d.answer_by <= {at})
             ORDER BY d.created_at
             """).ToListAsync(cancellationToken);
         return rows.Select(r => new AdminDisputeRow(r.Id, r.BookingId, r.BookingCode, r.ServiceTitle, r.CustomerName, r.ProviderName,
-            r.Total ?? 0m, r.Currency.Trim(), r.Reason, r.ProviderResponse, r.CreatedAt)).ToList();
+            r.Total ?? 0m, r.Currency.Trim(), r.Reason, r.ProviderResponse, r.CreatedAt)
+        {
+            CustomerId = r.CustomerId,
+            ProviderId = r.ProviderId,
+            Kind = KindOf(r.Kind),
+            CustomerResponse = r.CustomerResponse,
+        }).ToList();
     }
+
+    public async Task<Guid?> OpenProblemAsync(Guid bookingId, Guid providerId, ProblemKind kind, string text, DateTimeOffset answerBy, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var name = kind == ProblemKind.CantRepair ? "cant_repair" : "customer_absent";
+        var ids = await db.Database.SqlQuery<Guid>($"""
+            INSERT INTO disputes (booking_id, opened_by, reason, kind, answer_by, created_at)
+            VALUES ({bookingId}, {providerId}, {text}, {name}, {answerBy.ToUniversalTime()}, {now.ToUniversalTime()})
+            ON CONFLICT (booking_id) WHERE status = 'open' DO NOTHING
+            RETURNING id AS "Value"
+            """).ToListAsync(cancellationToken);
+        return ids.Count == 0 ? null : ids[0];
+    }
+
+    public async Task<bool> AnswerProblemAsync(Guid disputeId, bool agrees, string? text, DateTimeOffset now, CancellationToken cancellationToken) =>
+        await db.Database.ExecuteSqlAsync($"""
+            UPDATE disputes SET customer_agreed = {agrees}, customer_response = {text}::text, customer_responded_at = {now.ToUniversalTime()}
+            WHERE id = {disputeId} AND status = 'open' AND customer_responded_at IS NULL
+            """, cancellationToken) == 1;
+
+    public Task AddEvidenceAsync(Guid disputeId, Guid attachmentId, CancellationToken cancellationToken) =>
+        db.Database.ExecuteSqlAsync($"INSERT INTO dispute_evidence (dispute_id, attachment_id) VALUES ({disputeId}, {attachmentId})", cancellationToken);
+
+    public async Task<IReadOnlyList<DisputeEvidence>> ListEvidenceAsync(IReadOnlyCollection<Guid> disputeIds, CancellationToken cancellationToken)
+    {
+        var ids = disputeIds.ToArray();
+        var rows = await db.Database.SqlQuery<EvidenceRow>($"""
+            SELECT e.dispute_id AS "DisputeId", a.uploader_id AS "UploaderId", a.file_key AS "FileKey"
+            FROM dispute_evidence e JOIN attachments a ON a.id = e.attachment_id
+            WHERE e.dispute_id = ANY({ids})
+            ORDER BY a.created_at
+            """).ToListAsync(cancellationToken);
+        return rows.Select(r => new DisputeEvidence(r.DisputeId, r.UploaderId, r.FileKey)).ToList();
+    }
+
+    public Task AddMarkAsync(Guid providerId, Guid bookingId, Guid? disputeId, MarkReason reason, Guid createdBy, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var name = reason == MarkReason.CantDo ? "cant_do" : "decided";
+        return db.Database.ExecuteSqlAsync($"""
+            INSERT INTO provider_marks (provider_id, booking_id, dispute_id, reason, created_by, created_at)
+            VALUES ({providerId}, {bookingId}, {disputeId}::uuid, {name}, {createdBy}, {now.ToUniversalTime()})
+            ON CONFLICT (booking_id) DO NOTHING
+            """, cancellationToken);
+    }
+
+    public Task<bool> HasMarkAsync(Guid bookingId, CancellationToken cancellationToken) =>
+        db.Database.SqlQuery<bool>($"""SELECT EXISTS (SELECT 1 FROM provider_marks WHERE booking_id = {bookingId}) AS "Value" """).SingleAsync(cancellationToken);
+
+    public Task<int> CountMarksAsync(Guid providerId, DateTimeOffset since, CancellationToken cancellationToken) =>
+        db.Database.SqlQuery<int>($"""
+            SELECT count(*)::int AS "Value" FROM provider_marks WHERE provider_id = {providerId} AND created_at >= {since.ToUniversalTime()}
+            """).SingleAsync(cancellationToken);
+
+    public async Task<bool> AddOutsidePaymentAsync(Guid bookingId, bool paid, decimal? amount, string? note, DateTimeOffset now, CancellationToken cancellationToken) =>
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO outside_payments (booking_id, paid, amount, note, created_at)
+            VALUES ({bookingId}, {paid}, {amount}::numeric, {note}::text, {now.ToUniversalTime()})
+            ON CONFLICT (booking_id) DO NOTHING
+            """, cancellationToken) == 1;
+
+    public Task<bool> HasOutsidePaymentAnswerAsync(Guid bookingId, CancellationToken cancellationToken) =>
+        db.Database.SqlQuery<bool>($"""SELECT EXISTS (SELECT 1 FROM outside_payments WHERE booking_id = {bookingId}) AS "Value" """).SingleAsync(cancellationToken);
+
+    private static ProblemKind? KindOf(string? kind) => kind switch
+    {
+        "cant_repair" => ProblemKind.CantRepair,
+        "customer_absent" => ProblemKind.CustomerAbsent,
+        _ => null,
+    };
 
     public async Task<PayoutAccountRecord?> FindPayoutAccountAsync(Guid providerId, CancellationToken cancellationToken)
     {
@@ -279,7 +358,20 @@ internal sealed class MoneyStore(AppDbContext db, IDataProtectionProvider protec
             _ => null,
         };
         return new DisputeRecord(r.Id, r.BookingId, r.OpenedBy, r.Reason, r.Status == "open", decision, r.RefundAmount,
-            r.ProviderResponse, r.ProviderRespondedAt, r.AdminNote, r.CreatedAt, r.DecidedAt);
+            r.ProviderResponse, r.ProviderRespondedAt, r.AdminNote, r.CreatedAt, r.DecidedAt)
+        {
+            Kind = KindOf(r.Kind),
+            AnswerBy = r.AnswerBy,
+            CustomerAgreed = r.CustomerAgreed,
+            CustomerResponse = r.CustomerResponse,
+            Fault = r.Fault switch
+            {
+                "provider" => ProblemFault.Provider,
+                "nobody" => ProblemFault.Nobody,
+                "customer" => ProblemFault.Customer,
+                _ => null,
+            },
+        };
     }
 }
 
@@ -388,6 +480,25 @@ internal sealed class DisputeRow
     public DateTimeOffset CreatedAt { get; set; }
 
     public DateTimeOffset? DecidedAt { get; set; }
+
+    public string? Kind { get; set; }
+
+    public DateTimeOffset? AnswerBy { get; set; }
+
+    public bool? CustomerAgreed { get; set; }
+
+    public string? CustomerResponse { get; set; }
+
+    public string? Fault { get; set; }
+}
+
+internal sealed class EvidenceRow
+{
+    public Guid DisputeId { get; set; }
+
+    public Guid UploaderId { get; set; }
+
+    public string FileKey { get; set; } = string.Empty;
 }
 
 internal sealed class AdminDisputeRowData
@@ -411,6 +522,14 @@ internal sealed class AdminDisputeRowData
     public string Reason { get; set; } = string.Empty;
 
     public string? ProviderResponse { get; set; }
+
+    public Guid CustomerId { get; set; }
+
+    public Guid ProviderId { get; set; }
+
+    public string? Kind { get; set; }
+
+    public string? CustomerResponse { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }
 }

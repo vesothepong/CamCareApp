@@ -55,21 +55,6 @@ public static class ChatEndpoints
         return v1;
     }
 
-    /// <summary>Reads the form field 'photo' (at most 5 MB) and hands its bytes on. The handler checks what is in it.</summary>
-    private static async Task<IResult> WithPhotoAsync(IFormFile? photo, Func<byte[], Task<Result<MessageView>>> send, CancellationToken ct)
-    {
-        if (photo is null || photo.Length == 0)
-        {
-            return Results.ValidationProblem(new Dictionary<string, string[]> { ["photo"] = ["Attach a photo as the form field 'photo'."] });
-        }
-
-        if (photo.Length > PhotoCleaner.MaxBytes)
-        {
-            return Results.Problem(statusCode: StatusCodes.Status413PayloadTooLarge, title: "A photo can be at most 5 MB.", extensions: new Dictionary<string, object?> { ["code"] = "photo.too_large" });
-        }
-
-        using var buffer = new MemoryStream((int)photo.Length);
-        await photo.CopyToAsync(buffer, ct);
-        return (await send(buffer.ToArray())).ToOk();
-    }
+    private static Task<IResult> WithPhotoAsync(IFormFile? photo, Func<byte[], Task<Result<MessageView>>> send, CancellationToken ct) =>
+        PhotoForm.ReadAsync(photo, required: true, async bytes => (await send(bytes!)).ToOk(), ct);
 }

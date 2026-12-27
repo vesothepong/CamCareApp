@@ -17,7 +17,7 @@ public static class BookingStateMachine
         [BookingStatus.InProgress] = [BookingStatus.AwaitingConfirmation, BookingStatus.Cancelled, BookingStatus.Disputed],
         [BookingStatus.AwaitingConfirmation] = [BookingStatus.Completed, BookingStatus.Disputed],
         [BookingStatus.Completed] = [BookingStatus.Disputed],
-        [BookingStatus.Disputed] = [BookingStatus.Refunded, BookingStatus.Completed],
+        [BookingStatus.Disputed] = [BookingStatus.Refunded, BookingStatus.Completed, BookingStatus.Cancelled],
         [BookingStatus.Cancelled] = [BookingStatus.Refunded],
     };
 
