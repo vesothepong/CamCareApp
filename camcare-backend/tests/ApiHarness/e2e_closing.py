@@ -156,7 +156,7 @@ check("settings: the rate changes to 12.5% from now, with the reason kept", s ==
 # ---------- A provider with earnings waits for the payout ----------
 b1, p1, start1 = book_paid()
 check("a paid job is finished and confirmed", finish(b1, start1))
-call("POST", f"/api/v1/bookings/{b1}/review", {"rating": 2, "comment": "Late, but the flat is clean."}, cust)
+call("POST", f"/api/v1/bookings/{b1}/review", {"rating": 2, "reasons": ["late"], "comment": "Late, but the flat is clean."}, cust)
 s, chk = call("GET", "/api/v1/me/deletion", token=prov)
 check("delete: the provider is told earnings must be paid out first", s == 200 and not chk["canDelete"] and any(b["code"] == "unpaid_earnings" for b in chk["blockers"]))
 check("overview: nobody is waiting for a payout while the 7 days run", call("GET", "/api/v1/admin/overview", token=admin)[1]["attention"]["payoutsDue"] == 0)

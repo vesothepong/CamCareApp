@@ -833,7 +833,7 @@ internal sealed class MemReviewStore(MemMarket market) : CamCare.Application.Fea
 
     public Task<CamCare.Application.Features.Reviews.MyReview?> FindForBookingAsync(Guid bookingId, CancellationToken ct) =>
         Task.FromResult(All.Where(r => r.Review.BookingId == bookingId)
-            .Select(r => new CamCare.Application.Features.Reviews.MyReview(r.Review.Rating, r.Review.Comment, r.Review.CreatedAt)).FirstOrDefault());
+            .Select(r => new CamCare.Application.Features.Reviews.MyReview(r.Review.Rating, r.Review.Comment, r.Review.CreatedAt) { Reasons = r.Review.Reasons }).FirstOrDefault());
 
     public Task<bool> AddAsync(CamCare.Application.Features.Reviews.NewReview review, CancellationToken ct)
     {
@@ -856,7 +856,7 @@ internal sealed class MemReviewStore(MemMarket market) : CamCare.Application.Fea
     {
         var mine = All.Where(r => r.Review.ProviderId == providerId && !Hidden.ContainsKey(r.Id)).OrderByDescending(r => r.Review.CreatedAt).ToList();
         IReadOnlyList<CamCare.Application.Features.Reviews.ReviewRecord> items = mine.Skip(skip).Take(take)
-            .Select(r => new CamCare.Application.Features.Reviews.ReviewRecord(r.Id, "Srey Pov Chan", r.Review.Rating, r.Review.Comment, "AC cleaning", "សម្អាតម៉ាស៊ីនត្រជាក់", r.Review.CreatedAt))
+            .Select(r => new CamCare.Application.Features.Reviews.ReviewRecord(r.Id, "Srey Pov Chan", r.Review.Rating, r.Review.Comment, "AC cleaning", "សម្អាតម៉ាស៊ីនត្រជាក់", r.Review.CreatedAt) { Reasons = r.Review.Reasons })
             .ToList();
         return Task.FromResult((items, mine.Count));
     }

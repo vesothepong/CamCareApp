@@ -60,12 +60,23 @@ internal static class ReviewChecks
         check("reviews: someone signed out is refused", () =>
             Handler(null).PostAsync(done.Id, new ReviewRequest(4, null), ct).Result.Failure?.Code == "auth.required");
 
+        check("reviews: 1 to 3 stars need a reason (422 review.reasons)", () =>
+            Enumerable.Range(1, 3).All(stars => Handler(customer).PostAsync(done.Id, new ReviewRequest(stars, "It was bad", []), ct).Result.Failure?.Code == "review.reasons"));
+        check("reviews: 'something else' needs a few words (422 review.other)", () =>
+            Handler(customer).PostAsync(done.Id, new ReviewRequest(2, " ", [ReviewReason.Late, ReviewReason.Other]), ct).Result.Failure?.Code == "review.other");
+        var lowJob = Finished(Guid.Parse("00000000-0000-4000-8000-00000000abcd"));
+        var low = Handler(lowJob.CustomerId).PostAsync(lowJob.Id, new ReviewRequest(3, null, [ReviewReason.Price, ReviewReason.Late, ReviewReason.Late]), ct).Result;
+        check("reviews: reasons are kept once each, in the order of the list, without words", () =>
+            low.IsSuccess && low.Value!.Comment is null && low.Value.Reasons.SequenceEqual([ReviewReason.Late, ReviewReason.Price]));
+        store.All.Clear();
+        m.Bookings.Remove(lowJob);
+
         var posted = Handler(customer).PostAsync(done.Id, new ReviewRequest(5, "  Came on time and cleaned both units.  "), ct).Result;
         check("reviews: the customer posts 5 stars with a trimmed comment", () =>
             posted.IsSuccess && posted.Value!.Rating == 5 && posted.Value.Comment == "Came on time and cleaned both units.");
         check("reviews: one review is stored for the job", () => store.All.Count == 1);
 
-        var again = Handler(customer).PostAsync(done.Id, new ReviewRequest(1, "Changed my mind"), ct).Result;
+        var again = Handler(customer).PostAsync(done.Id, new ReviewRequest(1, "Changed my mind", [ReviewReason.Late]), ct).Result;
         check("reviews: only one review per job (409 review.exists)", () => again.Failure?.Code == "review.exists");
 
         var after = Handler(customer).GetForBookingAsync(done.Id, ct).Result.Value!;

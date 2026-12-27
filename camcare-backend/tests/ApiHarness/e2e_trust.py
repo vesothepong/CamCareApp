@@ -139,7 +139,7 @@ check("a customer cannot use the admin photo routes (403)", s == 403)
 
 # ---------- A finished job with a review, then reports ----------
 check("the job is finished and confirmed", finish(bk))
-call("POST", f"/api/v1/bookings/{bk['id']}/review", {"rating": 1, "comment": "Thief. Call me on 012 999 888"}, cust)
+call("POST", f"/api/v1/bookings/{bk['id']}/review", {"rating": 1, "reasons": ["rude"], "comment": "Thief. Call me on 012 999 888"}, cust)
 review_id = call("GET", f"/api/v1/providers/{pid}/reviews")[1]["items"][0]["id"]
 
 s, e = call("POST", "/api/v1/reports", {"bookingId": bk["id"], "reason": "rude"}, None)

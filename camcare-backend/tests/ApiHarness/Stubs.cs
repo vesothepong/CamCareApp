@@ -394,7 +394,7 @@ namespace CamCare.Infrastructure
 
         public Task<CamCare.Application.Features.Reviews.MyReview?> FindForBookingAsync(Guid bookingId, CancellationToken ct) =>
             Task.FromResult(All.Where(r => r.Review.BookingId == bookingId)
-                .Select(r => new CamCare.Application.Features.Reviews.MyReview(r.Review.Rating, r.Review.Comment, r.Review.CreatedAt)).FirstOrDefault());
+                .Select(r => new CamCare.Application.Features.Reviews.MyReview(r.Review.Rating, r.Review.Comment, r.Review.CreatedAt) { Reasons = r.Review.Reasons }).FirstOrDefault());
 
         public Task<bool> AddAsync(CamCare.Application.Features.Reviews.NewReview review, CancellationToken ct)
         {
@@ -432,7 +432,7 @@ namespace CamCare.Infrastructure
                 var service = market.Services.FirstOrDefault(s => s.Id == booking.ServiceId);
                 var author = users.All.FirstOrDefault(u => u.Id == r.Review.CustomerId);
                 var name = author?.Status == UserStatus.Deleted ? null : author?.DisplayName;
-                return new CamCare.Application.Features.Reviews.ReviewRecord(r.Id, name, r.Review.Rating, r.Review.Comment, service?.TitleEn, service?.TitleKm, r.Review.CreatedAt);
+                return new CamCare.Application.Features.Reviews.ReviewRecord(r.Id, name, r.Review.Rating, r.Review.Comment, service?.TitleEn, service?.TitleKm, r.Review.CreatedAt) { Reasons = r.Review.Reasons };
             }).ToList();
             return Task.FromResult<(IReadOnlyList<CamCare.Application.Features.Reviews.ReviewRecord>, int)>((items, mine.Count));
         }
