@@ -153,7 +153,7 @@ internal static class AccountChecks
         var exportQueries = new MemExportQueries();
         exportQueries.Payouts.Add(new PayoutExportRow(start, "Dara, Cool Air", 35.2m, "USD", "ABA-123", "Admin"));
         var adminUser = new TestUser(admin.Id, [Roles.Admin], [AuthMethods.Password, AuthMethods.Mfa]);
-        var moneyHandler = new AdminMoneyHandler(adminUser, m, payments, money, earnings, m, m, new RecordingAlerts(), clock);
+        var moneyHandler = new AdminMoneyHandler(adminUser, m, payments, money, earnings, new JobSettlement(money, payments), new MemStorage(), m, m, new RecordingAlerts(), clock);
         ExportHandler Exports(bool mfa = true) =>
             new(new TestUser(admin.Id, [Roles.Admin], mfa ? [AuthMethods.Password, AuthMethods.Mfa] : [AuthMethods.Password]), exportQueries, moneyHandler, m, m, clock);
 

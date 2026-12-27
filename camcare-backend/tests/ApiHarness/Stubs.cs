@@ -117,7 +117,8 @@ namespace CamCare.Infrastructure
             
             var reviews = new MemReviews(market, users);
             services.AddSingleton<CamCare.Application.Features.Reviews.IReviewStore>(reviews);
-            var money = new MemMoneyStore(market, payments, users);
+            var attachments = new MemAttachments();
+            var money = new MemMoneyStore(market, payments, users, attachments);
             services.AddSingleton<CamCare.Application.Features.Marketplace.IEarningsSource>(new MemEarnings(market, payments, money));
             var trust = new MemTrustStore(market, users, reviews);
             services.AddSingleton<CamCare.Application.Features.Trust.ITrustStore>(trust);
@@ -134,7 +135,7 @@ namespace CamCare.Infrastructure
             services.AddSingleton<IPaymentSimulator>(sp => sp.GetRequiredService<CamCare.Infrastructure.Payments.SimulatedKhqrGateway>());
             services.AddSingleton(new KhqrMerchant("camcare@devb", "CamCare", "Phnom Penh"));
             services.AddSingleton<IChatRepository>(new MemChats(market));
-            services.AddSingleton<IAttachmentRepository>(new MemAttachments());
+            services.AddSingleton<IAttachmentRepository>(attachments);
             var files = new CamCare.Infrastructure.Storage.LocalFileStorage(Path.Combine(Path.GetTempPath(), "camcare-harness-files"), 50L * 1024 * 1024,
                 new Uri("http://127.0.0.1:5099/"), new byte[32], () => DateTimeOffset.UtcNow);
             services.AddSingleton<IFileStorage>(files);

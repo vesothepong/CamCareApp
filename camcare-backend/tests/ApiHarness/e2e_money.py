@@ -175,13 +175,15 @@ call("POST", f"/api/v1/admin/refunds/{r2['id']}/sent", {"reference": "Bakong 998
 pay = call("GET", f"/api/v1/payments/{p2}", token=cust)[1]
 check("after sending $32 of $40 back, the payment is partially refunded", pay["status"] == "partially_refunded")
 
-# ---------- 4. The provider cancels at the last minute: full refund ----------
+# ---------- 4. The provider can't do it, at the last minute: full refund (the other reports are in e2e_problem.py) ----------
 b3, p3, start3 = book_paid()
 advance_to(start3 - timedelta(minutes=30))
 m = money(b3, prov)[1]
-check("the provider's own cancellation always refunds everything ($40)", m["cancellation"]["allowed"] and m["cancellation"]["refund"] == 40 and m["cancellation"]["providerKeeps"] == 0)
-s, c = call("POST", f"/api/v1/bookings/{b3}/cancel", {"reason": "My motorbike broke down"}, prov)
-check("the provider cancels 30 minutes before the job", s == 200 and c["status"] == "cancelled")
+check("the provider has no cancel button after the payment", m["cancellation"]["allowed"] is False and "Report a problem" in m["cancellation"]["notAllowedReason"])
+b = "----x" + uuid.uuid4().hex
+form = "".join(f'--{b}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n' for k, v in {"kind": "cant_do", "text": "My motorbike broke down"}.items()) + f"--{b}--\r\n"
+s, m = call("POST", f"/api/v1/bookings/{b3}/problem", raw=form.encode(), token=prov, ctype=f"multipart/form-data; boundary={b}")
+check("30 minutes before the job the provider says they can't do it", s == 200 and call("GET", f"/api/v1/bookings/{b3}", token=prov)[1]["status"] == "cancelled")
 check("the customer is owed the full $40", money(b3)[1]["refunds"][0]["amount"] == 40)
 
 

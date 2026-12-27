@@ -222,6 +222,45 @@ internal static class MoneyChecks
         check("a long or Khmer name can't break the code", () =>
             Khqr.HasValidCrc(Pay(Receive(person), name: new string('A', 90))!) && Pay(Receive(person), name: "ស្រី ពៅ") is null);
 
+        // ---- Problems the provider reports ----
+        check("the customer's fault: the provider keeps 20%, whatever the time", () => CancellationTerms.CustomersFault(15m, "USD") is { Refund: 12m, ProviderKeeps: 3m, FreeUntil: null });
+        check("'can't do it' can be reported as soon as the job is paid; the other two only when the provider can be there", () =>
+        {
+            var b = Paid();
+            var early = ProblemHandler.Options(b, slot.Start.AddHours(-2))!;
+            var there = ProblemHandler.Options(b, slot.Start.AddHours(-1))!;
+            var after = ProblemHandler.Options(b, slot.Start)!;
+            return early.Select(o => o.Allowed).SequenceEqual([true, false, false])
+                && there.Select(o => o.Allowed).SequenceEqual([true, true, false])
+                && after.All(o => o.Allowed)
+                && early.Select(o => o.ProviderKeeps).SequenceEqual([0m, 0m, 4m]) && early.All(o => o.Refund + o.ProviderKeeps == 20m);
+        });
+        check("too early is refused by the booking itself too", () =>
+            throws(() => Paid().OpenProviderReport(true, slot.Start.AddMinutes(-1)), "problem.too_early") && throws(() => Paid().OpenProviderReport(false, slot.Start.AddMinutes(-61)), "problem.too_early"));
+        check("once the job is started, all three can be reported", () =>
+        {
+            var b = Paid();
+            b.Start(slot.Start.AddMinutes(-30));
+            b.OpenProviderReport(true, slot.Start.AddMinutes(-20));
+            return b.Status == BookingStatus.Disputed;
+        });
+        check("a settled problem ends the job like a cancellation, by the provider only when it was their fault", () =>
+        {
+            var b = Paid();
+            b.OpenProviderReport(false, slot.Start);
+            b.CloseProblem(JobSettlement.NotRepairedReason, byProvider: false, slot.Start);
+            var c = Paid();
+            c.OpenProviderReport(false, slot.Start);
+            c.CloseProblem(JobSettlement.ProviderReason, byProvider: true, slot.Start);
+            return b is { Status: BookingStatus.Cancelled, CancelledById: null } && c.CancelledById == provider && throws(() => Paid().CloseProblem("x", false, now), "booking.not_disputed");
+        });
+        check("nothing to report on a job that is not paid or is over", () =>
+        {
+            var b = Paid();
+            b.CancelAfterPayment("Plans changed", false, now);
+            return ProblemHandler.Options(b, now) is null;
+        });
+
         // ---- Payout days and money paid out too early ----
         DateOnly Next(int day, int hourUtc) => ProviderPayoutHandler.NextPayoutDay(new DateTimeOffset(2026, 12, day, hourUtc, 0, 0, TimeSpan.Zero));
         check("the next payout is the coming Monday", () => Next(22, 5) == new DateOnly(2026, 12, 28));
@@ -244,8 +283,11 @@ internal static class MoneyChecks
 }
 
 /// <summary>Refunds, disputes and payouts in memory, with the database's rules (one open dispute per booking, refunds sent once).</summary>
-internal sealed class MemMoneyStore(MemMarket market, MemPayments payments, MemUsers? users = null) : IMoneyStore
+internal sealed class MemMoneyStore(MemMarket market, MemPayments payments, MemUsers? users = null, MemAttachments? attachments = null) : IMoneyStore
 {
+    public List<(Guid DisputeId, Guid AttachmentId)> Evidence { get; } = [];
+    public List<(Guid ProviderId, Guid BookingId, MarkReason Reason, DateTimeOffset At)> Marks { get; } = [];
+    public Dictionary<Guid, (bool Paid, decimal? Amount, string? Note)> Outside { get; } = [];
     public List<RefundRecord> Refunds { get; } = [];
     public List<DisputeRecord> Disputes { get; } = [];
     public Dictionary<Guid, PayoutAccountRecord> Accounts { get; } = [];
@@ -329,7 +371,7 @@ internal sealed class MemMoneyStore(MemMarket market, MemPayments payments, MemU
         return Task.FromResult(true);
     }
 
-    public Task<bool> ResolveDisputeAsync(Guid disputeId, DisputeDecision decision, decimal? refundAmount, Guid adminId, string? note, DateTimeOffset now, CancellationToken ct)
+    public Task<bool> ResolveDisputeAsync(Guid disputeId, DisputeDecision decision, decimal? refundAmount, Guid decidedBy, string? note, ProblemFault? fault, DateTimeOffset now, CancellationToken ct)
     {
         var i = Disputes.FindIndex(d => d.Id == disputeId && d.IsOpen);
         if (i < 0)
@@ -337,18 +379,75 @@ internal sealed class MemMoneyStore(MemMarket market, MemPayments payments, MemU
             return Task.FromResult(false);
         }
 
-        Disputes[i] = Disputes[i] with { IsOpen = false, Decision = decision, RefundAmount = refundAmount, AdminNote = note, DecidedAt = now };
+        Disputes[i] = Disputes[i] with { IsOpen = false, Decision = decision, RefundAmount = refundAmount, AdminNote = note, Fault = fault, DecidedAt = now };
         return Task.FromResult(true);
     }
 
-    public Task<IReadOnlyList<AdminDisputeRow>> ListOpenDisputesAsync(CancellationToken ct) =>
-        Task.FromResult<IReadOnlyList<AdminDisputeRow>>(Disputes.Where(d => d.IsOpen).OrderBy(d => d.CreatedAt).Select(d =>
+    public Task<Guid?> OpenProblemAsync(Guid bookingId, Guid providerId, ProblemKind kind, string text, DateTimeOffset answerBy, DateTimeOffset now, CancellationToken ct)
+    {
+        if (Disputes.Any(d => d.BookingId == bookingId && d.IsOpen))
+        {
+            return Task.FromResult<Guid?>(null);
+        }
+
+        var d = new DisputeRecord(Guid.NewGuid(), bookingId, providerId, text, true, null, null, null, null, null, now, null) { Kind = kind, AnswerBy = answerBy };
+        Disputes.Add(d);
+        return Task.FromResult<Guid?>(d.Id);
+    }
+
+    public Task<bool> AnswerProblemAsync(Guid disputeId, bool agrees, string? text, DateTimeOffset now, CancellationToken ct)
+    {
+        var i = Disputes.FindIndex(d => d.Id == disputeId && d.IsOpen && d.CustomerAgreed is null);
+        if (i < 0)
+        {
+            return Task.FromResult(false);
+        }
+
+        Disputes[i] = Disputes[i] with { CustomerAgreed = agrees, CustomerResponse = text };
+        return Task.FromResult(true);
+    }
+
+    public Task AddEvidenceAsync(Guid disputeId, Guid attachmentId, CancellationToken ct)
+    {
+        Evidence.Add((disputeId, attachmentId));
+        return Task.CompletedTask;
+    }
+
+    public Task<IReadOnlyList<DisputeEvidence>> ListEvidenceAsync(IReadOnlyCollection<Guid> disputeIds, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<DisputeEvidence>>(Evidence.Where(e => disputeIds.Contains(e.DisputeId))
+            .Select(e => (e.DisputeId, Photo: attachments!.All.First(a => a.Id == e.AttachmentId)))
+            .Select(e => new DisputeEvidence(e.DisputeId, e.Photo.UploaderId, e.Photo.FileKey)).ToList());
+
+    public Task AddMarkAsync(Guid providerId, Guid bookingId, Guid? disputeId, MarkReason reason, Guid createdBy, DateTimeOffset now, CancellationToken ct)
+    {
+        if (Marks.All(m => m.BookingId != bookingId))
+        {
+            Marks.Add((providerId, bookingId, reason, now));
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public Task<bool> HasMarkAsync(Guid bookingId, CancellationToken ct) => Task.FromResult(Marks.Any(m => m.BookingId == bookingId));
+
+    public Task<int> CountMarksAsync(Guid providerId, DateTimeOffset since, CancellationToken ct) => Task.FromResult(Marks.Count(m => m.ProviderId == providerId && m.At >= since));
+
+    public Task<bool> AddOutsidePaymentAsync(Guid bookingId, bool paid, decimal? amount, string? note, DateTimeOffset now, CancellationToken ct) =>
+        Task.FromResult(Outside.TryAdd(bookingId, (paid, amount, note)));
+
+    public Task<bool> HasOutsidePaymentAnswerAsync(Guid bookingId, CancellationToken ct) => Task.FromResult(Outside.ContainsKey(bookingId));
+
+    public Task<IReadOnlyList<AdminDisputeRow>> ListOpenDisputesAsync(DateTimeOffset now, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<AdminDisputeRow>>(Disputes.Where(d => d.IsOpen && (d.Kind is null || d.CustomerAgreed is not null || d.AnswerBy <= now)).OrderBy(d => d.CreatedAt).Select(d =>
         {
             var b = market.Bookings.First(x => x.Id == d.BookingId);
             return new AdminDisputeRow(d.Id, b.Id, b.Code, market.Services.FirstOrDefault(s => s.Id == b.ServiceId)?.TitleEn ?? "Service",
                 users?.All.FirstOrDefault(u => u.Id == b.CustomerId)?.DisplayName ?? "Customer",
                 market.Providers.All.FirstOrDefault(p => p.Id == b.ProviderId)?.BusinessName ?? "Provider",
-                b.Total ?? 0m, b.Currency, d.Reason, d.ProviderResponse, d.CreatedAt);
+                b.Total ?? 0m, b.Currency, d.Reason, d.ProviderResponse, d.CreatedAt)
+            {
+                CustomerId = b.CustomerId, ProviderId = b.ProviderId, Kind = d.Kind, CustomerResponse = d.CustomerResponse,
+            };
         }).ToList());
 
     public Task<PayoutAccountRecord?> FindPayoutAccountAsync(Guid providerId, CancellationToken ct) => Task.FromResult(Accounts.GetValueOrDefault(providerId));
