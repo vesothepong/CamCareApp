@@ -94,6 +94,22 @@ public interface IBookingRepository
     Task<IReadOnlyList<Booking>> ListOpenBesideChosenAsync(int limit, CancellationToken cancellationToken);
 }
 
+public interface IExtraWorkRepository
+{
+    Task AddAsync(ExtraWork extra, CancellationToken cancellationToken);
+
+    Task<ExtraWork?> FindAsync(Guid id, CancellationToken cancellationToken);
+
+    /// <summary>The extra of this job that waits for the customer, if any.</summary>
+    Task<ExtraWork?> FindOpenAsync(Guid bookingId, CancellationToken cancellationToken);
+
+    /// <summary>The job's extras, to read only, oldest first.</summary>
+    Task<IReadOnlyList<ExtraWork>> ListAsync(Guid bookingId, CancellationToken cancellationToken);
+
+    /// <summary>Extras by id, to read only: for the cards in the chat.</summary>
+    Task<IReadOnlyList<ExtraWork>> FindManyAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
+}
+
 public interface IQuotationRepository
 {
     Task<Quotation?> FindByBookingAsync(Guid bookingId, CancellationToken cancellationToken);

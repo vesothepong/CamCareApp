@@ -25,6 +25,10 @@ public enum BookingAlert
 
     ProblemReported,
 
+    /// <summary>The customer paid for the extra work, or wants only the first job.</summary>
+    ExtraPaid,
+    ExtraDeclined,
+
     // To the customer
     Accepted,
     Declined,
@@ -34,6 +38,9 @@ public enum BookingAlert
     TimeTaken,
 
     QuotationSent,
+
+    /// <summary>The provider found another problem during the job and asks a price for it.</summary>
+    ExtraAsked,
     Started,
     Done,
     CancelledByProvider,
@@ -200,6 +207,9 @@ public sealed class AlertService(INotificationStore store, IUserRepository users
         BookingAlert.Expired => "booking_expired",
         BookingAlert.TimeTaken => "booking_declined",
         BookingAlert.QuotationSent => "quotation_received",
+        BookingAlert.ExtraAsked => "extra_asked",
+        BookingAlert.ExtraPaid => "extra_paid",
+        BookingAlert.ExtraDeclined => "extra_declined",
         BookingAlert.Started => "job_started",
         BookingAlert.Done => "job_done",
         BookingAlert.RefundSent => "refund_sent",
@@ -210,7 +220,8 @@ public sealed class AlertService(INotificationStore store, IUserRepository users
     {
         BookingAlert.Requested or BookingAlert.Reminder or BookingAlert.QuotationAccepted or BookingAlert.RevisionRequested
             or BookingAlert.QuotationDeclined or BookingAlert.Paid or BookingAlert.Confirmed
-            or BookingAlert.CancelledByCustomer or BookingAlert.ChoseAnother or BookingAlert.ProblemReported => [booking.ProviderId],
+            or BookingAlert.CancelledByCustomer or BookingAlert.ChoseAnother or BookingAlert.ProblemReported
+            or BookingAlert.ExtraPaid or BookingAlert.ExtraDeclined => [booking.ProviderId],
         BookingAlert.DisputeDecided => [booking.CustomerId, booking.ProviderId],
         _ => [booking.CustomerId],
     };
@@ -287,6 +298,15 @@ public static class AlertTexts
             BookingAlert.QuotationSent => km
                 ? ($"តម្លៃសម្រាប់អ្នក៖ {amount}", $"{c.Other} បានផ្ញើតម្លៃសម្រាប់ {c.Service}។ សូមបើកការជជែក ដើម្បីទទួលយក និងបង់ប្រាក់ ឬបដិសេធ។")
                 : ($"Price for you: {amount}", $"{c.Other} sent a price for {c.Service}. Open the chat to accept and pay, or say no."),
+            BookingAlert.ExtraAsked => km
+                ? ($"ការងារបន្ថែម៖ {amount}", $"{c.Other} បានរកឃើញបញ្ហាមួយទៀតក្នុងពេលធ្វើ {c.Service}។ សូមបើកការជជែក ដើម្បីយល់ព្រម និងបង់ប្រាក់ ឬធ្វើតែការងារដំបូង។")
+                : ($"Extra work: {amount}", $"{c.Other} found another problem during {c.Service}. Open the chat to approve and pay, or keep only the first job."),
+            BookingAlert.ExtraPaid => km
+                ? ($"បានបង់ប្រាក់ការងារបន្ថែម៖ {amount}", $"{c.Other} បានយល់ព្រម និងបង់ប្រាក់។ អ្នកអាចចាប់ផ្តើមការងារបន្ថែមបាន។")
+                : ($"Extra work paid: {amount}", $"{c.Other} approved and paid it. You can start the extra work."),
+            BookingAlert.ExtraDeclined => km
+                ? ("គ្មានការងារបន្ថែម", $"{c.Other} ចង់បានតែការងារដំបូង។ សូមបញ្ចប់ {c.Service} តាមការព្រមព្រៀង។")
+                : ("No extra work", $"{c.Other} wants only the first job. Finish {c.Service} as agreed."),
             BookingAlert.Started => km
                 ? ($"ការងារបានចាប់ផ្តើម៖ {c.Service}", $"{c.Other} បានចាប់ផ្តើមការងារហើយ។")
                 : ($"Job started: {c.Service}", $"{c.Other} has started the job."),

@@ -104,6 +104,17 @@ public sealed class Conversation : Entity
         return Message.Create(Id, providerId, MessageKind.Quotation, body, now, quotationVersionId: versionId);
     }
 
+    /// <summary>The card of extra work found during a job. The apps show its current state from <see cref="Message.ExtraWorkId"/>.</summary>
+    public Message WriteExtraCard(Guid providerId, Guid extraWorkId, string description, decimal amount, string currency, DateTimeOffset now)
+    {
+        if (providerId != ProviderId)
+        {
+            throw new DomainException("chat.extra_card", "Only the provider asks for extra work.");
+        }
+
+        return Message.Create(Id, providerId, MessageKind.System, $"Extra work: {description}, {Money(amount, currency)}", now, extraWorkId: extraWorkId);
+    }
+
     /// <summary>A short note about what happened (for example "Accepted the price"), written in the name of the person who did it.</summary>
     public Message WriteNote(Guid actorId, string text, Guid? versionId, DateTimeOffset now)
     {

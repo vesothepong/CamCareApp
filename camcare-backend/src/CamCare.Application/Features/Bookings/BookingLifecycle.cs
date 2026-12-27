@@ -31,6 +31,7 @@ public sealed class BookingLifecycleHandler(
     ICatalogRepository catalog,
     IProviderDirectory directory,
     ICommissionRates commissions,
+    IExtraWorkRepository extras,
     IAuditLog audit,
     BookingChatPoster chat,
     IUnitOfWork unitOfWork,
@@ -221,10 +222,14 @@ public sealed class BookingLifecycleHandler(
         }, cancellationToken);
 
     public Task<Result<BookingView>> MarkDoneAsync(Guid bookingId, CancellationToken cancellationToken) =>
-        AsProviderAsync(bookingId, "booking.done", BookingAlert.Done, (booking, now) =>
+        AsProviderAsync(bookingId, "booking.done", BookingAlert.Done, async (booking, now) =>
         {
+            if (await extras.FindOpenAsync(bookingId, cancellationToken) is not null)
+            {
+                throw new DataConflictException("extra.waiting_answer", "The customer has not answered the extra work yet. Wait for the answer, or take the extra work back first.");
+            }
+
             booking.MarkDone(now);
-            return Task.CompletedTask;
         }, cancellationToken);
 
     // ---------- Customer steps ----------

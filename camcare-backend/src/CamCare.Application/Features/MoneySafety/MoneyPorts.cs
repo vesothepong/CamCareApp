@@ -64,11 +64,48 @@ public sealed record AdminDisputeRow(
 
 public sealed record Payee(Guid ProviderId, string BusinessName, string? Phone, DateTimeOffset? LastPaidAt);
 
+public sealed record PaidPayment(Guid Id, decimal Amount);
+
+/// <summary>
+/// A refund goes back on the payment it came from. A job with extra work was paid in more than one transfer, so a refund
+/// larger than any one of them becomes several, each at most what that payment was.
+/// </summary>
+public static class RefundParts
+{
+    public static IReadOnlyList<(Guid PaymentId, decimal Amount)> Split(IReadOnlyList<PaidPayment> paid, decimal refund)
+    {
+        if (paid.FirstOrDefault(p => p.Amount >= refund) is { } covers)
+        {
+            return [(covers.Id, refund)];
+        }
+
+        var parts = new List<(Guid, decimal)>();
+        foreach (var payment in paid)
+        {
+            var part = Math.Min(payment.Amount, refund - parts.Sum(p => p.Item2));
+            if (part > 0)
+            {
+                parts.Add((payment.Id, part));
+            }
+        }
+
+        return parts;
+    }
+
+    public static async Task AddRefundsAsync(this IMoneyStore money, Guid bookingId, IReadOnlyList<PaidPayment> paid, decimal refund, string currency, string reason, Guid? decidedBy, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        foreach (var (paymentId, amount) in Split(paid, refund))
+        {
+            await money.AddRefundAsync(bookingId, paymentId, amount, currency, reason, decidedBy, now, cancellationToken);
+        }
+    }
+}
+
 /// <summary>Refunds, disputes, payout accounts and payouts. Writes join the open unit of work's transaction.</summary>
 public interface IMoneyStore
 {
-    /// <summary>The booking's payment that went through (succeeded, or since refunded), if any.</summary>
-    Task<Guid?> FindPaidPaymentIdAsync(Guid bookingId, CancellationToken cancellationToken);
+    /// <summary>The booking's payments that went through (succeeded, or since refunded): the job first, then its extra work.</summary>
+    Task<IReadOnlyList<PaidPayment>> ListPaidPaymentsAsync(Guid bookingId, CancellationToken cancellationToken);
 
     Task AddRefundAsync(Guid bookingId, Guid paymentId, decimal amount, string currency, string reason, Guid? decidedBy, DateTimeOffset now, CancellationToken cancellationToken);
 

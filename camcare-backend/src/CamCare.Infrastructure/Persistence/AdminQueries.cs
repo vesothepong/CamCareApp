@@ -77,7 +77,10 @@ internal sealed class AdminQueries(AppDbContext db) : IAdminQueries
                 x.p.Status,
                 x.p.Amount,
                 x.p.Currency,
-                x.b.CommissionAmount,
+                // The booking's commission includes its extra work, which was paid on its own.
+                x.p.ExtraWorkId != null
+                    ? db.ExtraWorks.Where(e => e.Id == x.p.ExtraWorkId).Select(e => e.CommissionAmount).FirstOrDefault()
+                    : x.b.CommissionAmount - (db.ExtraWorks.Where(e => e.BookingId == x.b.Id).Sum(e => e.CommissionAmount) ?? 0m),
                 x.p.GatewayRef,
                 db.Users.Where(u => u.Id == x.b.CustomerId).Select(u => u.DisplayName).FirstOrDefault() ?? "Customer",
                 db.ProviderApplications.Where(pa => pa.Id == x.b.ProviderId).Select(pa => pa.BusinessName).FirstOrDefault() ?? "Provider",
@@ -164,7 +167,15 @@ internal sealed class AdminQueries(AppDbContext db) : IAdminQueries
     {
         var rows = await db.Payments.AsNoTracking()
             .Where(p => p.Status == PaymentStatus.Succeeded && p.PaidAt != null && p.PaidAt >= since)
-            .Join(db.Bookings.AsNoTracking(), p => p.BookingId, b => b.Id, (p, b) => new { p.Amount, p.Currency, b.CommissionAmount, p.PaidAt })
+            .Join(db.Bookings.AsNoTracking(), p => p.BookingId, b => b.Id, (p, b) => new
+            {
+                p.Amount,
+                p.Currency,
+                CommissionAmount = p.ExtraWorkId != null
+                    ? db.ExtraWorks.Where(e => e.Id == p.ExtraWorkId).Select(e => e.CommissionAmount).FirstOrDefault()
+                    : b.CommissionAmount - (db.ExtraWorks.Where(e => e.BookingId == b.Id).Sum(e => e.CommissionAmount) ?? 0m),
+                p.PaidAt,
+            })
             .ToListAsync(cancellationToken);
         return rows.Select(r => new PaymentFact(r.Amount, r.Currency.Trim(), r.CommissionAmount ?? 0m, r.PaidAt!.Value)).ToList();
     }

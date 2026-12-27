@@ -29,6 +29,7 @@ public sealed class PaymentHandler(
     ICurrentUser user,
     IBookingRepository bookings,
     IPaymentRepository payments,
+    IExtraWorkRepository extras,
     PaymentConfirmer confirmer,
     IKhqrGateway gateway,
     KhqrMerchant merchant,
@@ -65,8 +66,37 @@ public sealed class PaymentHandler(
             return Result.Fail<PaymentView>(ErrorKind.Conflict, "payment.not_due", "This booking is not waiting for payment.");
         }
 
+        return await StartAsync(booking, total, null, await payments.FindPendingForBookingAsync(bookingId, cancellationToken), userId, cancellationToken);
+    }
+
+    /// <summary>A code for the extra work the provider asked for during the job.</summary>
+    public async Task<Result<PaymentView>> StartExtraKhqrAsync(Guid extraWorkId, CancellationToken cancellationToken)
+    {
+        if (Guard.SignedIn(user, out var userId) is { } denied)
+        {
+            return Guard.Fail<PaymentView>(denied);
+        }
+
+        var extra = await extras.FindAsync(extraWorkId, cancellationToken);
+        var booking = extra is null ? null : await bookings.FindAsync(extra.BookingId, cancellationToken);
+        if (extra is null || booking is null || !booking.IsParticipant(userId))
+        {
+            return Guard.NotFound<PaymentView>("extra_work");
+        }
+
+        if (booking.CustomerId != userId)
+        {
+            return Result.Fail<PaymentView>(ErrorKind.Forbidden, "payment.customer_only", "Only the customer pays for a booking.");
+        }
+
+        return extra.Status != ExtraWorkStatus.Asked || booking.Status != BookingStatus.InProgress
+            ? Result.Fail<PaymentView>(ErrorKind.Conflict, "payment.not_due", "This extra work is not waiting for payment any more.")
+            : await StartAsync(booking, extra.Amount, extra.Id, await payments.FindPendingForExtraAsync(extraWorkId, cancellationToken), userId, cancellationToken);
+    }
+
+    private async Task<Result<PaymentView>> StartAsync(Booking booking, decimal total, Guid? extraWorkId, Payment? open, Guid userId, CancellationToken cancellationToken)
+    {
         var now = clock.UtcNow;
-        var open = await payments.FindPendingForBookingAsync(bookingId, cancellationToken);
         if (open is not null && open.IsOpen(now))
         {
             // Asking twice returns the same code, so a double tap never creates two codes.
@@ -90,7 +120,8 @@ public sealed class PaymentHandler(
             }
         }
 
-        var holdEnds = booking.StatusChangedAt + Booking.PaymentHold - SafetyMargin;
+        // The job's time is held for 15 minutes; extra work waits as long as the job lasts.
+        var holdEnds = extraWorkId is null ? booking.StatusChangedAt + Booking.PaymentHold - SafetyMargin : now + CodeLifetime;
         var expiresAt = now + CodeLifetime < holdEnds ? now + CodeLifetime : holdEnds;
         if (expiresAt - now < TimeSpan.FromMinutes(1))
         {
@@ -122,7 +153,7 @@ public sealed class PaymentHandler(
             return CannotConfirm();
         }
 
-        var payment = Payment.StartKhqr(booking.Id, new Money(total, booking.Currency), code.Payload, code.Md5, expiresAt, now);
+        var payment = Payment.StartKhqr(booking.Id, new Money(total, booking.Currency), code.Payload, code.Md5, expiresAt, now, extraWorkId);
         await payments.AddAsync(payment, cancellationToken);
         await audit.RecordAsync(userId, "payment.khqr_started", "payment", payment.Id, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);

@@ -15,6 +15,9 @@ public sealed class Payment : Entity
     }
 
     public Guid BookingId { get; private set; }
+
+    /// <summary>The extra work this pays for; null for the job itself.</summary>
+    public Guid? ExtraWorkId { get; private set; }
     public string Gateway { get; private set; } = null!;
     public string? GatewayRef { get; private set; }
     public string IdempotencyKey { get; private set; } = null!;
@@ -28,7 +31,7 @@ public sealed class Payment : Entity
     public string? QrMd5 { get; private set; }
     public DateTimeOffset? ExpiresAt { get; private set; }
 
-    public static Payment StartKhqr(Guid bookingId, Money amount, string qrPayload, string qrMd5, DateTimeOffset expiresAt, DateTimeOffset now)
+    public static Payment StartKhqr(Guid bookingId, Money amount, string qrPayload, string qrMd5, DateTimeOffset expiresAt, DateTimeOffset now, Guid? extraWorkId = null)
     {
         if (amount.Amount <= 0)
         {
@@ -43,6 +46,7 @@ public sealed class Payment : Entity
         return new Payment
         {
             BookingId = bookingId,
+            ExtraWorkId = extraWorkId,
             Gateway = BakongGateway,
             IdempotencyKey = "khqr:" + qrMd5,
             Method = PaymentMethod.Khqr,

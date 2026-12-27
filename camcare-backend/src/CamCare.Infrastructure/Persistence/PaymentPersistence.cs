@@ -19,6 +19,10 @@ internal sealed class PaymentConfiguration : IEntityTypeConfiguration<Payment>
         builder.Property(x => x.BookingId).HasColumnName("booking_id");
         builder.HasOne<Booking>().WithMany().HasForeignKey(x => x.BookingId).OnDelete(DeleteBehavior.NoAction);
 
+        // Declared so EF writes an extra before its payments.
+        builder.Property(x => x.ExtraWorkId).HasColumnName("extra_work_id");
+        builder.HasOne<ExtraWork>().WithMany().HasForeignKey(x => x.ExtraWorkId).OnDelete(DeleteBehavior.NoAction);
+
         builder.Property(x => x.Gateway).HasColumnName("gateway").HasMaxLength(30);
         builder.Property(x => x.GatewayRef).HasColumnName("gateway_ref").HasMaxLength(100);
         builder.Property(x => x.IdempotencyKey).HasColumnName("idempotency_key").HasMaxLength(100);
@@ -81,7 +85,13 @@ internal sealed class PaymentRepository(AppDbContext db) : IPaymentRepository
 
     public Task<Payment?> FindPendingForBookingAsync(Guid bookingId, CancellationToken cancellationToken) =>
         db.Payments
-            .Where(p => p.BookingId == bookingId && p.Status == PaymentStatus.Pending)
+            .Where(p => p.BookingId == bookingId && p.ExtraWorkId == null && p.Status == PaymentStatus.Pending)
+            .OrderByDescending(p => p.CreatedAt)
+            .FirstOrDefaultAsync(cancellationToken);
+
+    public Task<Payment?> FindPendingForExtraAsync(Guid extraWorkId, CancellationToken cancellationToken) =>
+        db.Payments
+            .Where(p => p.ExtraWorkId == extraWorkId && p.Status == PaymentStatus.Pending)
             .OrderByDescending(p => p.CreatedAt)
             .FirstOrDefaultAsync(cancellationToken);
 

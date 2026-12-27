@@ -5,6 +5,7 @@ using CamCare.Application.Features.Bookings;
 using CamCare.Application.Features.Chat;
 using CamCare.Domain;
 using CamCare.Domain.Bookings;
+using CamCare.Domain.Common;
 using CamCare.Domain.Messaging;
 using CamCare.Domain.Payments;
 
@@ -25,6 +26,7 @@ public sealed class PaymentConfirmer(
     IAlerts alerts,
     IClock clock,
     IBookingRepository bookings,
+    IExtraWorkRepository extras,
     BookingChatPoster chat)
 {
     public async Task<ConfirmOutcome> ConfirmAsync(Payment payment, Booking booking, CancellationToken cancellationToken)
@@ -72,6 +74,11 @@ public sealed class PaymentConfirmer(
         // so the payment is written first, then the booking and the ledger, in one transaction.
         await unitOfWork.CheckpointAsync(cancellationToken);
 
+        if (payment.ExtraWorkId is { } extraId)
+        {
+            return await ExtraPaidAsync(payment, extraId, booking, now, cancellationToken);
+        }
+
         if (booking.Status != BookingStatus.PaymentPending)
         {
             // The booking expired or was cancelled before the transfer was seen. Keep the money on record for a refund.
@@ -102,6 +109,29 @@ public sealed class PaymentConfirmer(
             // once-a-minute job closes what is left.
         }
 
+        return ConfirmOutcome.Paid;
+    }
+
+    /// <summary>Extra work joins the job it belongs to: its total, the provider's earnings and CamCare's commission.</summary>
+    private async Task<ConfirmOutcome> ExtraPaidAsync(Payment payment, Guid extraId, Booking booking, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var extra = await extras.FindAsync(extraId, cancellationToken);
+        if (extra is not { Status: ExtraWorkStatus.Asked } || booking.Status != BookingStatus.InProgress)
+        {
+            // Answered another way, or the job ended, before the transfer was seen. Keep the money on record for a refund.
+            await audit.RecordAsync(null, "payment.after_extra_closed_needs_refund", "payment", payment.Id, cancellationToken);
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+            return ConfirmOutcome.PaidAfterBookingEnded;
+        }
+
+        var commission = booking.AddPaidExtra(new Money(extra.Amount, extra.Currency), new Money(extra.LaborAmount, extra.Currency));
+        extra.MarkPaid(commission, now);
+        await payments.AddLedgerEntriesAsync(LedgerEntry.ForBookingPayment(payment, booking.ProviderId, commission, now), cancellationToken);
+        await audit.RecordAsync(null, "payment.extra_succeeded", "payment", payment.Id, cancellationToken);
+        await chat.NoteAsync(booking, booking.CustomerId, $"Paid {Conversation.Money(payment.Amount, payment.Currency)} for the extra work. The provider can start it.", null, now, cancellationToken);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        await chat.PublishAsync(cancellationToken);
+        await alerts.BookingAsync(booking, BookingAlert.ExtraPaid, cancellationToken, payment.Amount);
         return ConfirmOutcome.Paid;
     }
 }

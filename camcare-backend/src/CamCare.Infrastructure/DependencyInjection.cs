@@ -76,6 +76,7 @@ public static class DependencyInjection
             .AddInterceptors(provider.GetRequiredService<SessionUserInterceptor>()));
 
         services.AddScoped<IBookingRepository, BookingRepository>();
+        services.AddScoped<IExtraWorkRepository, ExtraWorkRepository>();
         services.AddScoped<ICatalogReadStore, CatalogReadStore>();
         services.AddScoped<IProviderDirectory, ProviderDirectory>();
         services.AddScoped<ICatalogRepository, CatalogRepository>();

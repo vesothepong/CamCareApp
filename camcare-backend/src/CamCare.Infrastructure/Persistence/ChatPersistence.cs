@@ -36,6 +36,7 @@ internal sealed class MessageConfiguration : IEntityTypeConfiguration<Message>
         builder.Property(x => x.AttachmentId).HasColumnName("attachment_id");
         builder.Property(x => x.QuotationVersionId).HasColumnName("quotation_version_id");
         builder.Property(x => x.BookingId).HasColumnName("booking_id");
+        builder.Property(x => x.ExtraWorkId).HasColumnName("extra_work_id");
         builder.Property(x => x.SentAt).HasColumnName("sent_at");
         builder.Property(x => x.ReadAt).HasColumnName("read_at");
 
@@ -51,6 +52,9 @@ internal sealed class MessageConfiguration : IEntityTypeConfiguration<Message>
 
         // Declared so EF writes a new booking before the card of its price request.
         builder.HasOne<Booking>().WithMany().HasForeignKey(x => x.BookingId).OnDelete(DeleteBehavior.NoAction);
+
+        // Declared so EF writes new extra work before its card.
+        builder.HasOne<ExtraWork>().WithMany().HasForeignKey(x => x.ExtraWorkId).OnDelete(DeleteBehavior.NoAction);
     }
 }
 

@@ -24,6 +24,9 @@ public sealed record MessageView(Guid Id, Guid ConversationId, Guid SenderId, Me
 
     /// <summary>Set on the card of a price request.</summary>
     public RequestCard? Request { get; init; }
+
+    /// <summary>Set on the card of extra work, as it is now.</summary>
+    public Bookings.ExtraWorkView? Extra { get; init; }
 }
 
 /// <summary>A price request as it is now. The address is never here: only the district, and how far it is.</summary>

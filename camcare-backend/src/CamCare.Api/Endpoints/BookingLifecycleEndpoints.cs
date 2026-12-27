@@ -9,6 +9,10 @@ namespace CamCare.Api.Endpoints;
 
 public sealed record ReasonBody(string Reason);
 
+/// <param name="Labor">The provider's work.</param>
+/// <param name="Parts">What they have to buy; CamCare takes no commission on it.</param>
+public sealed record ExtraWorkBody(string? Description, decimal Labor, decimal Parts);
+
 public sealed record QuotationBody(List<QuotationLineInput> Lines, DateTimeOffset ValidUntil, string? Note, DateTimeOffset ProposedStart, DateTimeOffset ProposedEnd);
 
 public sealed record DecisionOnQuotationBody(QuotationDecision Decision);
@@ -70,6 +74,21 @@ public static class BookingLifecycleEndpoints
         bookings.MapPost("/{id:guid}/quotation", async (Guid id, QuotationBody body, BookingLifecycleHandler handler, CancellationToken ct) =>
             (await handler.SendQuotationAsync(id, new SendQuotationCommand(body.Lines ?? [], body.ValidUntil, body.Note, body.ProposedStart, body.ProposedEnd), ct)).ToOk())
             .RequireAuthorization(Policies.Provider).WithName("SendQuotation");
+
+        // ---------- Extra work found during the job ----------
+        bookings.MapGet("/{id:guid}/extra-work", async (Guid id, ExtraWorkHandler handler, CancellationToken ct) =>
+            (await handler.ListAsync(id, ct)).ToOk()).RequireAuthorization().WithName("ListExtraWork");
+
+        bookings.MapPost("/{id:guid}/extra-work", async (Guid id, ExtraWorkBody body, ExtraWorkHandler handler, CancellationToken ct) =>
+            (await handler.AskAsync(id, body.Description, body.Labor, body.Parts, ct)).ToOk()).RequireAuthorization(Policies.Provider).WithName("AskExtraWork");
+
+        var extra = v1.MapGroup("/extra-work").WithTags("Bookings");
+
+        extra.MapPost("/{id:guid}/withdraw", async (Guid id, ExtraWorkHandler handler, CancellationToken ct) =>
+            (await handler.WithdrawAsync(id, ct)).ToOk()).RequireAuthorization(Policies.Provider).WithName("WithdrawExtraWork");
+
+        extra.MapPost("/{id:guid}/decline", async (Guid id, ExtraWorkHandler handler, CancellationToken ct) =>
+            (await handler.DeclineAsync(id, ct)).ToOk()).RequireAuthorization(Policies.Customer).WithName("DeclineExtraWork");
 
         bookings.MapPost("/{id:guid}/start", async (Guid id, BookingLifecycleHandler handler, CancellationToken ct) =>
             (await handler.StartAsync(id, ct)).ToOk()).RequireAuthorization(Policies.Provider).WithName("StartJob");

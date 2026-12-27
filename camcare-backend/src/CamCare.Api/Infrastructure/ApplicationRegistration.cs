@@ -36,6 +36,7 @@ public static class ApplicationRegistration
         services.AddScoped<TelegramDeliveryHandler>();
         services.AddScoped<BookingAlternativesHandler>();
         services.AddScoped<AskSeveralHandler>();
+        services.AddScoped<ExtraWorkHandler>();
         services.AddScoped<DiscoveryHandler>();
         services.AddScoped<ReviewHandler>();
         services.AddScoped<PaymentHandler>();

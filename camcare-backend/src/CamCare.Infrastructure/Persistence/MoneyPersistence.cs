@@ -13,15 +13,18 @@ internal sealed class MoneyStore(AppDbContext db, IDataProtectionProvider protec
     private readonly IDataProtector _accounts = protection.CreateProtector("CamCare.PayoutAccounts.v1");
     private readonly IDataProtector _refundAccounts = protection.CreateProtector("CamCare.RefundAccounts.v1");
 
-    public async Task<Guid?> FindPaidPaymentIdAsync(Guid bookingId, CancellationToken cancellationToken)
-    {
-        var ids = await db.Database.SqlQuery<Guid>($"""
-            SELECT id AS "Value" FROM payments
-            WHERE booking_id = {bookingId} AND status IN ('succeeded', 'partially_refunded', 'refunded')
-            ORDER BY paid_at LIMIT 1
-            """).ToListAsync(cancellationToken);
-        return ids.Count == 0 ? null : ids[0];
-    }
+    /// <summary>
+    /// A payment that arrived after its booking or extra had closed is refunded by hand (see PaymentConfirmer), so it is
+    /// left out: only the job's own payment and extras that were added to the job count.
+    /// </summary>
+    public async Task<IReadOnlyList<PaidPayment>> ListPaidPaymentsAsync(Guid bookingId, CancellationToken cancellationToken) =>
+        (await db.Database.SqlQuery<PaidPaymentRow>($"""
+            SELECT p.id AS "Id", p.amount AS "Amount"
+            FROM payments p LEFT JOIN extra_works e ON e.id = p.extra_work_id
+            WHERE p.booking_id = {bookingId} AND p.status IN ('succeeded', 'partially_refunded', 'refunded')
+              AND (p.extra_work_id IS NULL OR e.status = 'paid')
+            ORDER BY (p.extra_work_id IS NOT NULL), p.paid_at
+            """).ToListAsync(cancellationToken)).Select(p => new PaidPayment(p.Id, p.Amount)).ToList();
 
     public Task AddRefundAsync(Guid bookingId, Guid paymentId, decimal amount, string currency, string reason, Guid? decidedBy, DateTimeOffset now, CancellationToken cancellationToken)
     {
@@ -278,6 +281,13 @@ internal sealed class MoneyStore(AppDbContext db, IDataProtectionProvider protec
         return new DisputeRecord(r.Id, r.BookingId, r.OpenedBy, r.Reason, r.Status == "open", decision, r.RefundAmount,
             r.ProviderResponse, r.ProviderRespondedAt, r.AdminNote, r.CreatedAt, r.DecidedAt);
     }
+}
+
+internal sealed class PaidPaymentRow
+{
+    public Guid Id { get; set; }
+
+    public decimal Amount { get; set; }
 }
 
 internal sealed class RefundRow

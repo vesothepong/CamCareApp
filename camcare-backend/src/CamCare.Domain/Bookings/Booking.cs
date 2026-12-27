@@ -214,6 +214,31 @@ public sealed class Booking : Entity
         MoveTo(BookingStatus.Paid, now);
     }
 
+    /// <summary>
+    /// The customer paid for extra work during the job: it joins the job's total, so the earnings, a refund and the payout
+    /// all follow. Returns CamCare's commission on it, taken on the labour only, at the rate of the job.
+    /// </summary>
+    public decimal AddPaidExtra(Money amount, Money labor)
+    {
+        if (Status != BookingStatus.InProgress || Total is not { } total || CommissionRate is not { } rate || CommissionAmount is not { } commission)
+        {
+            throw new DomainException("extra.not_in_progress", "Extra work can be added only while the job is being done.");
+        }
+
+        if (amount.Currency != Currency || labor.Currency != Currency || labor.Amount > amount.Amount)
+        {
+            throw new DomainException("booking.currency", "The extra work must use the booking currency.");
+        }
+
+        // Rounding twice can come out a cent above the rate on the whole, which the database refuses.
+        var whole = new Money(total + amount.Amount, Currency);
+        var newCommission = Math.Min(commission + labor.Percent(rate).Amount, whole.Percent(rate).Amount);
+        Total = whole.Amount;
+        Subtotal = whole.Amount;
+        CommissionAmount = newCommission;
+        return newCommission - commission;
+    }
+
     public void Start(DateTimeOffset now)
     {
         if (ScheduledStart is { } start && now < start - TimeSpan.FromHours(1))

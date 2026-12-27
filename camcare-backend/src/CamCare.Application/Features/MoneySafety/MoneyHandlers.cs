@@ -45,6 +45,7 @@ public sealed class BookingMoneyHandler(
     IBookingRepository bookings,
     IPaymentRepository payments,
     IMoneyStore money,
+    IExtraWorkRepository extras,
     BookingLifecycleHandler lifecycle,
     BookingChatPoster chat,
     IAuditLog audit,
@@ -63,7 +64,7 @@ public sealed class BookingMoneyHandler(
         }
 
         var now = clock.UtcNow;
-        var paymentId = await money.FindPaidPaymentIdAsync(bookingId, cancellationToken);
+        Guid? paymentId = (await money.ListPaidPaymentsAsync(bookingId, cancellationToken)).Select(p => (Guid?)p.Id).FirstOrDefault();
         var refunds = paymentId is null ? [] : await money.ListRefundsAsync(bookingId, cancellationToken);
         var dispute = await money.FindDisputeForBookingAsync(bookingId, cancellationToken);
         var byProvider = booking!.ProviderId == userId;
@@ -131,8 +132,8 @@ public sealed class BookingMoneyHandler(
             return await lifecycle.CancelAsync(bookingId, reason, cancellationToken);
         }
 
-        var paymentId = await money.FindPaidPaymentIdAsync(bookingId, cancellationToken);
-        if (paymentId is null || booking.Total is not { } total)
+        var paid = await money.ListPaidPaymentsAsync(bookingId, cancellationToken);
+        if (paid.Count == 0 || booking.Total is not { } total)
         {
             return Result.Fail<BookingView>(ErrorKind.Conflict, "booking.payment_missing", "This booking has no payment on record. Contact CamCare support.");
         }
@@ -143,13 +144,14 @@ public sealed class BookingMoneyHandler(
         var commission = booking.CommissionAmount ?? 0m;
 
         booking.CancelAfterPayment(reason, byProvider, now);
+        await CloseExtraAsync(bookingId, now, cancellationToken);
 
         // The status change is written first, in the transaction the refund and the ledger then join.
         await unitOfWork.CheckpointAsync(cancellationToken);
-        await money.AddRefundAsync(bookingId, paymentId.Value, split.Refund, booking.Currency,
+        await money.AddRefundsAsync(bookingId, paid, split.Refund, booking.Currency,
             byProvider ? "Cancelled by the provider" : "Cancelled by the customer", null, now, cancellationToken);
         await payments.AddLedgerEntriesAsync(
-            LedgerEntry.ForCancellation(bookingId, paymentId.Value, booking.CustomerId, booking.ProviderId, total - commission, commission, split, now),
+            LedgerEntry.ForCancellation(bookingId, paid[0].Id, booking.CustomerId, booking.ProviderId, total - commission, commission, split, now),
             cancellationToken);
 
         var note = split.ProviderKeeps > 0
@@ -190,6 +192,7 @@ public sealed class BookingMoneyHandler(
 
         var now = clock.UtcNow;
         booking.OpenDispute(now);
+        await CloseExtraAsync(bookingId, now, cancellationToken);
         await unitOfWork.CheckpointAsync(cancellationToken);
         if (await money.OpenDisputeAsync(bookingId, userId, text, now, cancellationToken) is null)
         {
@@ -240,6 +243,10 @@ public sealed class BookingMoneyHandler(
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return await GetAsync(bookingId, cancellationToken);
     }
+
+    /// <summary>The job stops here, so extra work that still waits for an answer is taken back.</summary>
+    private async Task CloseExtraAsync(Guid bookingId, DateTimeOffset now, CancellationToken cancellationToken) =>
+        (await extras.FindOpenAsync(bookingId, cancellationToken))?.Withdraw(now);
 
     public static bool CanReport(Booking booking, DateTimeOffset now) => booking.Status switch
     {
@@ -586,8 +593,8 @@ public sealed class AdminMoneyHandler(
         }
 
         var booking = await bookings.FindAsync(dispute.BookingId, cancellationToken);
-        var paymentId = await money.FindPaidPaymentIdAsync(dispute.BookingId, cancellationToken);
-        if (booking?.Total is not { } total || paymentId is null)
+        var paid = await money.ListPaidPaymentsAsync(dispute.BookingId, cancellationToken);
+        if (booking?.Total is not { } total || paid.Count == 0)
         {
             return Guard.NotFound<AdminMoneyView>("payment");
         }
@@ -616,9 +623,9 @@ public sealed class AdminMoneyHandler(
         if (refund is { } amount)
         {
             var (fromProvider, fromPlatform) = CancellationTerms.ShareOfRefund(amount, total, booking.CommissionAmount ?? 0m, booking.Currency);
-            await money.AddRefundAsync(booking.Id, paymentId.Value, amount, booking.Currency, "Problem report decided by CamCare", adminId, now, cancellationToken);
+            await money.AddRefundsAsync(booking.Id, paid, amount, booking.Currency, "Problem report decided by CamCare", adminId, now, cancellationToken);
             await payments.AddLedgerEntriesAsync(
-                LedgerEntry.ForDisputeRefund(booking.Id, paymentId.Value, booking.CustomerId, booking.ProviderId, fromProvider, fromPlatform, booking.Currency, now),
+                LedgerEntry.ForDisputeRefund(booking.Id, paid[0].Id, booking.CustomerId, booking.ProviderId, fromProvider, fromPlatform, booking.Currency, now),
                 cancellationToken);
         }
 

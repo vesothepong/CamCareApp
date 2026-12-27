@@ -42,6 +42,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 
     public DbSet<Quotation> Quotations => Set<Quotation>();
 
+    public DbSet<ExtraWork> ExtraWorks => Set<ExtraWork>();
+
     public DbSet<Payment> Payments => Set<Payment>();
 
     public DbSet<Conversation> Conversations => Set<Conversation>();

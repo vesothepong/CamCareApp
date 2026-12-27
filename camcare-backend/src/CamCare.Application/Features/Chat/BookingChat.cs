@@ -1,4 +1,5 @@
 using CamCare.Application.Abstractions;
+using CamCare.Application.Features.Bookings;
 using CamCare.Application.Features.Marketplace;
 using CamCare.Domain;
 using CamCare.Domain.Bookings;
@@ -18,7 +19,8 @@ public sealed class MessageViewBuilder(
     IQuotationRepository quotations,
     IBookingRepository bookings,
     ICatalogRepository catalog,
-    IScheduleRepository schedule)
+    IScheduleRepository schedule,
+    IExtraWorkRepository extras)
 {
     public static readonly TimeSpan PhotoLinkLifetime = TimeSpan.FromMinutes(15);
 
@@ -39,7 +41,11 @@ public sealed class MessageViewBuilder(
             : await quotations.FindVersionBookingsAsync(versionIds, cancellationToken);
 
         var requestIds = messages.Where(IsRequestCard).Select(m => m.BookingId!.Value).ToList();
-        var bookingIds = requestIds.Concat(bookingOfVersion.Values).Distinct().ToList();
+        var extraIds = messages.Where(m => m.ExtraWorkId is not null).Select(m => m.ExtraWorkId!.Value).Distinct().ToList();
+        var extraWork = extraIds.Count == 0
+            ? new Dictionary<Guid, ExtraWork>()
+            : (await extras.FindManyAsync(extraIds, cancellationToken)).ToDictionary(e => e.Id);
+        var bookingIds = requestIds.Concat(bookingOfVersion.Values).Concat(extraWork.Values.Select(e => e.BookingId)).Distinct().ToList();
         var found = bookingIds.Count == 0
             ? new Dictionary<Guid, Booking>()
             : (await bookings.FindManyAsync(bookingIds, cancellationToken)).ToDictionary(b => b.Id);
@@ -60,6 +66,7 @@ public sealed class MessageViewBuilder(
         {
             BookingId = m.BookingId,
             Request = IsRequestCard(m) ? requests.GetValueOrDefault(m.BookingId!.Value) : null,
+            Extra = m.ExtraWorkId is { } e && extraWork.TryGetValue(e, out var extra) ? ExtraWorkView.From(extra, found.GetValueOrDefault(extra.BookingId)) : null,
         }).ToList();
     }
 
@@ -84,7 +91,7 @@ public sealed class MessageViewBuilder(
             booking.ScheduledStart, booking.ScheduledEnd, booking.RespondBy)
         {
             AskedProviders = booking.RequestGroupId is { } groupId ? (await bookings.ListGroupAsync(groupId, cancellationToken)).Count : 1,
-            ChoseAnother = Bookings.ChosenProviders.ClosedBy(booking),
+            ChoseAnother = ChosenProviders.ClosedBy(booking),
         };
     }
 }
@@ -143,6 +150,13 @@ public sealed class BookingChatPoster(IChatRepository chats, IChatNotifier notif
     {
         var conversation = await ConversationAsync(booking, now, cancellationToken);
         Stage(conversation, conversation.WriteQuotationCard(booking.ProviderId, version.Id, version.VersionNo, version.TotalAmount, version.Currency, now));
+        await chats.AddMessageAsync(_staged[^1].Message, cancellationToken);
+    }
+
+    public async Task ExtraCardAsync(Booking booking, ExtraWork extra, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var conversation = await ConversationAsync(booking, now, cancellationToken);
+        Stage(conversation, conversation.WriteExtraCard(booking.ProviderId, extra.Id, extra.Description, extra.Amount, extra.Currency, now));
         await chats.AddMessageAsync(_staged[^1].Message, cancellationToken);
     }
 

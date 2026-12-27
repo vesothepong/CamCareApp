@@ -18,6 +18,10 @@ public static class PaymentEndpoints
             (await handler.StartKhqrAsync(id, ct)).ToOk())
             .RequireAuthorization(Policies.Customer).WithTags("Payments").WithName("StartKhqrPayment");
 
+        v1.MapPost("/extra-work/{id:guid}/payments/khqr", async (Guid id, PaymentHandler handler, CancellationToken ct) =>
+            (await handler.StartExtraKhqrAsync(id, ct)).ToOk())
+            .RequireAuthorization(Policies.Customer).WithTags("Payments").WithName("StartExtraWorkPayment");
+
         v1.MapGet("/payments/{id:guid}", async (Guid id, PaymentHandler handler, CancellationToken ct) =>
             (await handler.GetAsync(id, ct)).ToOk())
             .WithTags("Payments").WithName("GetPayment");

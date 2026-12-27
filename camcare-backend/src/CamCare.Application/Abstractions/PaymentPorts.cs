@@ -8,8 +8,11 @@ public interface IPaymentRepository
 
     Task<Payment?> FindAsync(Guid id, CancellationToken cancellationToken);
 
-    /// <summary>The newest pending payment of a booking, if any.</summary>
+    /// <summary>The newest pending payment of the job itself, if any.</summary>
     Task<Payment?> FindPendingForBookingAsync(Guid bookingId, CancellationToken cancellationToken);
+
+    /// <summary>The newest pending payment of an extra, if any.</summary>
+    Task<Payment?> FindPendingForExtraAsync(Guid extraWorkId, CancellationToken cancellationToken);
 
     /// <summary>Pending payments, oldest first, so the checker can ask the gateway about them.</summary>
     Task<IReadOnlyList<Payment>> ListPendingAsync(int limit, CancellationToken cancellationToken);
