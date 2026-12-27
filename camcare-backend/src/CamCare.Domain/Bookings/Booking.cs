@@ -45,10 +45,8 @@ public sealed class Booking : Entity
     /// <summary>Shared by the bookings of one price request that went to several providers; null when only one was asked.</summary>
     public Guid? RequestGroupId { get; private set; }
 
-    /// <summary>
-    /// A visit time the provider asked for and the customer has not answered. Until the customer accepts it, it changes
-    /// nothing: <see cref="ScheduledStart"/> is the only time that counts.
-    /// </summary>    public int RowVersion { get; private set; } = 1;
+    /// <summary>The database raises this on every update, so two people changing one booking at once are detected.</summary>
+    public int RowVersion { get; private set; } = 1;
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
     public DateTimeOffset StatusChangedAt { get; private set; }
