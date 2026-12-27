@@ -73,6 +73,9 @@ struct BookingMoney: Codable, Hashable, Sendable {
     let refundAccount: RefundAccount?
     /// After the job: ask whether anything was paid outside CamCare.
     var askOutsidePayment: Bool?
+    /// Parts the customer paid for, and the provider's photos of the receipt (asked above $20).
+    var partsTotal: Decimal?
+    var receiptUrls: [URL]?
 
     /// The provider's report has its own card, with the question; the customer's own report shows with the money.
     var ownReport: ProblemReport? { dispute?.kind == nil ? dispute : nil }
@@ -88,6 +91,40 @@ struct BookingMoney: Codable, Hashable, Sendable {
         case .paid, .inProgress, .awaitingConfirmation, .completed, .cancelled, .disputed, .refunded: true
         default: false
         }
+    }
+}
+
+/// The provider's photos of the receipt for the parts, or of the new parts, so the customer sees what they paid for.
+struct PartsReceiptCard: View {
+    let photos: [URL]
+    let parts: String
+
+    @State private var viewing: URL?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("Receipt for the parts", systemImage: "doc.text.image")
+                .font(Fonts.headline).foregroundStyle(Palette.ink)
+                .accessibilityAddTraits(.isHeader)
+            Text("The provider added this for the \(parts) of parts you paid for.")
+                .font(Fonts.caption).foregroundStyle(Palette.muted)
+            HStack(spacing: 8) {
+                ForEach(photos, id: \.self) { url in
+                    Button { viewing = url } label: {
+                        AsyncImage(url: url) { $0.resizable().scaledToFill() } placeholder: { ProgressView() }
+                            .frame(width: 84, height: 84)
+                            .background(Palette.neutralTint)
+                            .clipShape(.rect(cornerRadius: 12))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text("Photo of the receipt"))
+                }
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card()
+        .fullScreenCover(item: $viewing) { PhotoViewer(url: $0) }
     }
 }
 

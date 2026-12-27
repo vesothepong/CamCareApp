@@ -397,6 +397,17 @@ struct ChatTests {
         #expect(theirs.dispute?.refundIfAgreed == 12 && theirs.dispute?.providerKeepsIfAgreed == 3 && theirs.dispute?.providerPhotoUrl != nil)
     }
 
+    @Test func theReceiptPhotosAreReadAndOlderServersStillWork() throws {
+        func money(_ extra: String) throws -> BookingMoney {
+            try JSONCoding.decoder.decode(BookingMoney.self, from: Data("""
+            {"paidAmount":48,"currency":"USD","heldByCamCare":true,"cancellation":null,"canReport":false,"refunds":[],"refundAccount":null,"dispute":null\(extra)}
+            """.utf8))
+        }
+        let shown = try money(#","partsTotal":25,"receiptNeeded":false,"receiptUrls":["https://files.test/r1.jpg","https://files.test/r2.jpg"]"#)
+        #expect(shown.partsTotal == 25 && shown.receiptUrls?.count == 2)
+        #expect(try money("").receiptUrls == nil)
+    }
+
     @Test func anAmountIsReadTheWayPeopleTypeIt() {
         #expect(TypedAmount.read("5") == 5)
         #expect(TypedAmount.read(" 5.50 ") == Decimal(string: "5.5"))

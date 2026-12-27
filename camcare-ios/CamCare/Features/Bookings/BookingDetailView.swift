@@ -123,6 +123,9 @@ struct BookingDetailView: View {
                 if let money, money.hasNews {
                     BookingMoneyCard(money: money) { choosingAccount = true }
                 }
+                if let money, let receipts = money.receiptUrls, !receipts.isEmpty {
+                    PartsReceiptCard(photos: receipts, parts: Format.money(money.partsTotal ?? 0, money.currency))
+                }
                 providerCard
                 if let latest = quotation?.versions.last {
                     QuotationCardView(version: latest, isLatest: true)

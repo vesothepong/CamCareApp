@@ -217,6 +217,16 @@
         }
       }
     },
+    "Photo of the receipt" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "រូបថតបង្កាន់ដៃ"
+          }
+        }
+      }
+    },
     "Poor work" : {
       "localizations" : {
         "km" : {
@@ -233,6 +243,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "បញ្ហាតម្លៃ"
+          }
+        }
+      }
+    },
+    "Receipt for the parts" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បង្កាន់ដៃគ្រឿងបន្លាស់"
           }
         }
       }
@@ -283,6 +303,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ប្រាប់យើងថាមានអ្វីកើតឡើង"
+          }
+        }
+      }
+    },
+    "The provider added this for the %@ of parts you paid for." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកផ្តល់សេវាបានបន្ថែមវាសម្រាប់គ្រឿងបន្លាស់ %@ ដែលអ្នកបានបង់។"
           }
         }
       }
