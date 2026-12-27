@@ -94,6 +94,7 @@ public sealed class PaymentConfirmer(
         try
         {
             await TakenTimes.CloseAsync(bookings, unitOfWork, alerts, chat, now, cancellationToken);
+            await ChosenProviders.CloseOthersAsync(bookings, unitOfWork, alerts, chat, now, cancellationToken);
         }
         catch (DataConflictException)
         {

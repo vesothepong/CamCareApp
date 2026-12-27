@@ -38,7 +38,14 @@ public sealed record RequestCard(
     int? DistanceKm,
     DateTimeOffset? Start,
     DateTimeOffset? End,
-    DateTimeOffset? RespondBy);
+    DateTimeOffset? RespondBy)
+{
+    /// <summary>How many providers got the same request. Who the others are, and their prices, stay private.</summary>
+    public int AskedProviders { get; init; } = 1;
+
+    /// <summary>Closed by itself, because the customer paid another provider they had asked.</summary>
+    public bool ChoseAnother { get; init; }
+}
 
 public sealed record QuotationCard(Guid VersionId, Guid? BookingId, int VersionNo, decimal Total, string Currency, QuotationStatus Status, DateTimeOffset ValidUntil)
 {
@@ -207,10 +214,25 @@ public sealed class ChatHandler(
             return Result.Fail<MessageView>(ErrorKind.Validation, "booking.photo_limit", $"You can add up to {MaxRequestPhotos} photos. Send more in the chat.");
         }
 
+        var posted = await PostRequestPhotoAsync(booking, content, cancellationToken);
+        if (posted.IsSuccess && booking.RequestGroupId is { } groupId)
+        {
+            // The customer adds a photo once; every provider they asked gets it in their own chat.
+            foreach (var other in (await bookings.ListGroupAsync(groupId, cancellationToken)).Where(b => b.Id != bookingId && b.Status is (BookingStatus.Requested or BookingStatus.Quoted)))
+            {
+                await PostRequestPhotoAsync(other, content, cancellationToken);
+            }
+        }
+
+        return posted;
+    }
+
+    private async Task<Result<MessageView>> PostRequestPhotoAsync(Booking booking, byte[] content, CancellationToken cancellationToken)
+    {
         var conversation = await chats.FindBetweenAsync(booking.CustomerId, booking.ProviderId, cancellationToken);
         return conversation is null
             ? Guard.NotFound<MessageView>("conversation")
-            : await PostPhotoAsync(conversation.Id, content, null, bookingId, cancellationToken);
+            : await PostPhotoAsync(conversation.Id, content, null, booking.Id, cancellationToken);
     }
 
     private async Task<Result<MessageView>> PostPhotoAsync(Guid conversationId, byte[] content, string? caption, Guid? bookingId, CancellationToken cancellationToken)

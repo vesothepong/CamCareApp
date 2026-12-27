@@ -16,6 +16,9 @@ public sealed record BookingLabel(string ServiceTitle, string OtherPartyName, Qu
 
     /// <summary>A waiting fixed-price request whose time is held for another customer, who was accepted and is paying.</summary>
     public bool TimeHeld { get; init; }
+
+    /// <summary>How many providers got the same price request; 1 for any other booking.</summary>
+    public int AskedProviders { get; init; } = 1;
 }
 
 public interface IBookingLabelSource
@@ -35,6 +38,6 @@ public sealed class BookingLabeler(IBookingLabelSource source, ICurrentUser user
         }
 
         var labels = await source.GetAsync(views.Select(v => v.Id).ToList(), viewerId, language == "km" ? "km" : "en", cancellationToken);
-        return views.Select(v => labels.TryGetValue(v.Id, out var l) ? v with { ServiceTitle = l.ServiceTitle, OtherPartyName = l.OtherPartyName, QuotationStatus = l.QuotationStatus, OthersWaiting = l.OthersWaiting, TimeHeld = l.TimeHeld } : v).ToList();
+        return views.Select(v => labels.TryGetValue(v.Id, out var l) ? v with { ServiceTitle = l.ServiceTitle, OtherPartyName = l.OtherPartyName, QuotationStatus = l.QuotationStatus, OthersWaiting = l.OthersWaiting, TimeHeld = l.TimeHeld, AskedProviders = l.AskedProviders } : v).ToList();
     }
 }

@@ -138,6 +138,7 @@ internal sealed class BookingLabelSource(AppDbContext db) : IBookingLabelSource
                 Held = b.Status == BookingStatus.Requested && b.BookingType == BookingType.FixedPrice
                     && db.Bookings.Any(o => o.ProviderId == b.ProviderId && o.Id != b.Id && o.Status == BookingStatus.PaymentPending
                         && o.ScheduledStart < b.ScheduledEnd && o.ScheduledEnd > b.ScheduledStart),
+                Asked = b.RequestGroupId == null ? 1 : db.Bookings.Count(o => o.RequestGroupId == b.RequestGroupId),
             })
             .ToListAsync(cancellationToken);
 
@@ -150,6 +151,7 @@ internal sealed class BookingLabelSource(AppDbContext db) : IBookingLabelSource
             {
                 OthersWaiting = r.Others,
                 TimeHeld = r.Held,
+                AskedProviders = r.Asked,
             });
     }
 }
@@ -232,6 +234,20 @@ internal sealed class BookingRepository(AppDbContext db) : IBookingRepository
                     && ((b.Status == BookingStatus.Requested && p.ScheduledStart < b.ScheduledEnd && p.ScheduledEnd > b.ScheduledStart)
                         || (b.Status == BookingStatus.Quoted && db.Quotations.Any(q => q.BookingId == b.Id && q.Versions.Any(v =>
                             v.Status == QuotationStatus.Pending && p.ScheduledStart < v.ProposedEnd && p.ScheduledEnd > v.ProposedStart))))))
+            .OrderBy(b => b.CreatedAt)
+            .Take(limit)
+            .ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<Booking>> ListGroupAsync(Guid groupId, CancellationToken cancellationToken) =>
+        await db.Bookings.AsNoTracking().Where(b => b.RequestGroupId == groupId).OrderBy(b => b.CreatedAt).ThenBy(b => b.Id).ToListAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<Booking>> ListOpenBesideChosenAsync(int limit, CancellationToken cancellationToken) =>
+        await db.Bookings
+            .Where(b => b.RequestGroupId != null
+                && (b.Status == BookingStatus.Requested || b.Status == BookingStatus.Accepted || b.Status == BookingStatus.InspectionScheduled
+                    || b.Status == BookingStatus.Quoted || b.Status == BookingStatus.PaymentPending)
+                && db.Bookings.Any(p => p.RequestGroupId == b.RequestGroupId
+                    && (p.Status == BookingStatus.Paid || p.Status == BookingStatus.InProgress || p.Status == BookingStatus.AwaitingConfirmation || p.Status == BookingStatus.Completed)))
             .OrderBy(b => b.CreatedAt)
             .Take(limit)
             .ToListAsync(cancellationToken);

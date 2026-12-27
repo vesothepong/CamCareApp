@@ -13,8 +13,19 @@ public static class RequestLimits
     /// <summary>How many requests one customer may have waiting for an answer, over all providers.</summary>
     public const int MaxWaiting = 5;
 
-    /// <summary>Why a new request is refused, or null when it is fine.</summary>
-    public static (string Code, string Message)? Check(IReadOnlyCollection<Booking> open, Guid providerId, Guid serviceId, TimeRange? slot)
+    /// <summary>How many providers one price request can go to.</summary>
+    public const int MaxProviders = 3;
+
+    /// <summary>Why a new request is refused, or null when it is fine. A price request to several providers counts as one.</summary>
+    public static (string Code, string Message)? Check(IReadOnlyCollection<Booking> open, Guid providerId, Guid serviceId, TimeRange? slot) =>
+        AlreadyAsked(open, providerId, serviceId, slot) is { } asked
+            ? asked
+            : open.Where(b => b.Status == BookingStatus.Requested).Select(b => b.RequestGroupId ?? b.Id).Distinct().Count() >= MaxWaiting
+                ? ("booking.too_many_waiting", $"You have {MaxWaiting} requests waiting for an answer. Wait for one, or cancel one, before you send another.")
+                : null;
+
+    /// <summary>The customer already has a booking or request with this provider that would clash with a new one.</summary>
+    public static (string Code, string Message)? AlreadyAsked(IReadOnlyCollection<Booking> open, Guid providerId, Guid serviceId, TimeRange? slot)
     {
         var withProvider = open.Where(b => b.ProviderId == providerId).ToList();
 
@@ -30,9 +41,7 @@ public static class RequestLimits
             return ("booking.already_requested", $"You already asked this provider for this service: booking {waiting.Code}. Open it to follow the answer.");
         }
 
-        return open.Count(b => b.Status == BookingStatus.Requested) >= MaxWaiting
-            ? ("booking.too_many_waiting", $"You have {MaxWaiting} requests waiting for an answer. Wait for one, or cancel one, before you send another.")
-            : null;
+        return null;
     }
 }
 

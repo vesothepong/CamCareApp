@@ -1,6 +1,7 @@
 using CamCare.Api.Infrastructure;
 using CamCare.Application.Features.Bookings;
 using CamCare.Domain.Auth;
+using CamCare.Domain.Bookings;
 
 namespace CamCare.Api.Endpoints;
 
@@ -13,7 +14,8 @@ public sealed record RequestBookingBody(
     DateTimeOffset? PreferredStart,
     DateTimeOffset? PreferredEnd,
     decimal? Latitude = null,
-    decimal? Longitude = null);
+    decimal? Longitude = null,
+    List<Guid>? AlsoServiceIds = null);
 
 public static class BookingEndpoints
 {
@@ -31,7 +33,7 @@ public static class BookingEndpoints
                 }
 
                 var result = await handler.HandleAsync(
-                    new RequestBookingCommand(body.ServiceId, body.AddressId, body.AddressLine, body.AddressDistrict, body.ProblemDescription, body.PreferredStart, body.PreferredEnd, body.Latitude, body.Longitude),
+                    new RequestBookingCommand(body.ServiceId, body.AddressId, body.AddressLine, body.AddressDistrict, body.ProblemDescription, body.PreferredStart, body.PreferredEnd, body.Latitude, body.Longitude) { AlsoServiceIds = body.AlsoServiceIds ?? [] },
                     cancellationToken);
 
                 return result.IsSuccess
@@ -40,6 +42,20 @@ public static class BookingEndpoints
             })
             .RequireAuthorization(Policies.Customer)
             .WithName("RequestBooking")
+            .WithTags("Bookings");
+
+        // Before asking for a price: who else can do this job, at this place and time.
+        group.MapGet("/services/{id:guid}/providers-to-ask", async (Guid id, DateTimeOffset? start, decimal? lat, decimal? lng, string? district, AskSeveralHandler handler, CancellationToken cancellationToken) =>
+                (await handler.ListAsync(id, start?.ToUniversalTime(), MapPin.From(lat, lng), string.IsNullOrWhiteSpace(district) ? null : district.Trim(), cancellationToken)).ToOk())
+            .RequireAuthorization(Policies.Customer)
+            .WithName("ListProvidersToAsk")
+            .WithTags("Bookings");
+
+        // Afterwards: the answers of all the providers who were asked.
+        group.MapGet("/price-requests/{id:guid}", async (Guid id, string? lang, AskSeveralHandler handler, CancellationToken cancellationToken) =>
+                (await handler.GetAsync(id, lang, cancellationToken)).ToOk())
+            .RequireAuthorization(Policies.Customer)
+            .WithName("GetPriceRequest")
             .WithTags("Bookings");
 
         return group;

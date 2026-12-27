@@ -34,17 +34,21 @@ public sealed class BookingAlternativesHandler(ICurrentUser user, IBookingReposi
             return Result.Ok(new AlternativesView(Guid.Empty, booking.AddressDistrict, []));
         }
 
-        var nearby = await SearchAsync(service.CategoryId, booking, anywhere: false, cancellationToken);
-        var providers = nearby.Count > 0 ? nearby : await SearchAsync(service.CategoryId, booking, anywhere: true, cancellationToken);
+        // Providers who already got the same price request are not a new choice.
+        var asked = booking.RequestGroupId is { } groupId
+            ? (await bookings.ListGroupAsync(groupId, cancellationToken)).Select(b => b.ProviderId).ToList()
+            : [booking.ProviderId];
+        var nearby = await SearchAsync(service.CategoryId, booking, asked, anywhere: false, cancellationToken);
+        var providers = nearby.Count > 0 ? nearby : await SearchAsync(service.CategoryId, booking, asked, anywhere: true, cancellationToken);
         return Result.Ok(new AlternativesView(service.CategoryId, booking.AddressDistrict, providers));
     }
 
-    private async Task<IReadOnlyList<ProviderSearchItem>> SearchAsync(Guid categoryId, Booking booking, bool anywhere, CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<ProviderSearchItem>> SearchAsync(Guid categoryId, Booking booking, List<Guid> asked, bool anywhere, CancellationToken cancellationToken)
     {
         var near = MapPin.From(booking.Latitude, booking.Longitude);
         var sort = near is null ? ProviderSort.Rating : ProviderSort.Distance;
-        var query = new ProviderSearchQuery(categoryId, booking.AddressDistrict, null, null, sort, 1, MaxProviders + 1) { Near = near, Anywhere = anywhere };
+        var query = new ProviderSearchQuery(categoryId, booking.AddressDistrict, null, null, sort, 1, MaxProviders + asked.Count) { Near = near, Anywhere = anywhere };
         var page = await search.SearchAsync(query, cancellationToken);
-        return page.Items.Where(p => p.ProviderId != booking.ProviderId).Take(MaxProviders).ToList();
+        return page.Items.Where(p => !asked.Contains(p.ProviderId)).Take(MaxProviders).ToList();
     }
 }

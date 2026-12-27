@@ -86,6 +86,12 @@ public interface IBookingRepository
     /// become a job any more.
     /// </summary>
     Task<IReadOnlyList<Booking>> ListRequestsForTakenTimesAsync(int limit, CancellationToken cancellationToken);
+
+    /// <summary>The bookings of one price request that went to several providers, to read only, oldest first.</summary>
+    Task<IReadOnlyList<Booking>> ListGroupAsync(Guid groupId, CancellationToken cancellationToken);
+
+    /// <summary>Requests and prices that are still open although the customer already paid another provider of the same price request.</summary>
+    Task<IReadOnlyList<Booking>> ListOpenBesideChosenAsync(int limit, CancellationToken cancellationToken);
 }
 
 public interface IQuotationRepository

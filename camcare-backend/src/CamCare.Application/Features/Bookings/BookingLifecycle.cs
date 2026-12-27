@@ -253,6 +253,23 @@ public sealed class BookingLifecycleHandler(
             return Guard.NotFound<BookingView>("quotation");
         }
 
+        if (decision == QuotationDecision.Accept && booking.RequestGroupId is { } groupId)
+        {
+            // Several providers were asked: the customer takes one price at a time, even with two quick taps.
+            await unitOfWork.CheckpointAsync(cancellationToken);
+            await bookings.LockRequestsOfAsync(customerId, cancellationToken);
+            var others = (await bookings.ListGroupAsync(groupId, cancellationToken)).Where(b => b.Id != booking.Id).ToList();
+            if (others.FirstOrDefault(b => b.Status == BookingStatus.PaymentPending) is { } unpaid)
+            {
+                return Result.Fail<BookingView>(ErrorKind.Conflict, "booking.pay_first", $"Booking {unpaid.Code} is waiting for your payment. Pay it or cancel it first.");
+            }
+
+            if (others.Any(b => BookingStateMachine.IsPaidJob(b.Status)))
+            {
+                return Result.Fail<BookingView>(ErrorKind.Conflict, "booking.already_chosen", "You already paid another provider for this job.");
+            }
+        }
+
         var now = clock.UtcNow;
         var decided = quotation.Versions.FirstOrDefault(v => v.Id == versionId);
         string action;
@@ -433,6 +450,7 @@ public sealed class ProcessTimeoutsHandler(IBookingRepository bookings, IUnitOfW
 
         // Normally closed the moment the other booking is paid; this catches any that were missed.
         var closed = await TakenTimes.CloseAsync(bookings, unitOfWork, alerts, chat, now, cancellationToken);
+        closed += await ChosenProviders.CloseOthersAsync(bookings, unitOfWork, alerts, chat, now, cancellationToken);
         return changed.Count + closed;
     }
 }

@@ -19,6 +19,10 @@ public enum BookingAlert
     Paid,
     Confirmed,
     CancelledByCustomer,
+
+    /// <summary>The customer asked several providers for a price and paid another one.</summary>
+    ChoseAnother,
+
     ProblemReported,
 
     // To the customer
@@ -189,7 +193,7 @@ public sealed class AlertService(INotificationStore store, IUserRepository users
         BookingAlert.QuotationDeclined => "quotation_declined",
         BookingAlert.Paid => "booking_paid",
         BookingAlert.Confirmed => "job_confirmed",
-        BookingAlert.CancelledByCustomer or BookingAlert.CancelledByProvider => "booking_cancelled",
+        BookingAlert.CancelledByCustomer or BookingAlert.ChoseAnother or BookingAlert.CancelledByProvider => "booking_cancelled",
         BookingAlert.ProblemReported => "problem_reported",
         BookingAlert.Accepted => "booking_accepted",
         BookingAlert.Declined => "booking_declined",
@@ -206,7 +210,7 @@ public sealed class AlertService(INotificationStore store, IUserRepository users
     {
         BookingAlert.Requested or BookingAlert.Reminder or BookingAlert.QuotationAccepted or BookingAlert.RevisionRequested
             or BookingAlert.QuotationDeclined or BookingAlert.Paid or BookingAlert.Confirmed
-            or BookingAlert.CancelledByCustomer or BookingAlert.ProblemReported => [booking.ProviderId],
+            or BookingAlert.CancelledByCustomer or BookingAlert.ChoseAnother or BookingAlert.ProblemReported => [booking.ProviderId],
         BookingAlert.DisputeDecided => [booking.CustomerId, booking.ProviderId],
         _ => [booking.CustomerId],
     };
@@ -262,6 +266,9 @@ public static class AlertTexts
             BookingAlert.CancelledByCustomer => km
                 ? ($"ការកក់ត្រូវបានលុបចោល៖ {c.Service}", $"{c.Other} បានលុបចោលការងារ {when}។")
                 : ($"Booking cancelled: {c.Service}", $"{c.Other} cancelled the job ({when})."),
+            BookingAlert.ChoseAnother => km
+                ? ($"អតិថិជនបានជ្រើសរើសអ្នកផ្សេង៖ {c.Service}", $"{c.Other} បានជ្រើសរើសអ្នកផ្តល់សេវាផ្សេង។ អ្នកមិនចាំបាច់ធ្វើអ្វីទេ។")
+                : ($"Customer chose someone else: {c.Service}", $"{c.Other} chose another provider for this job. You don't need to do anything."),
             BookingAlert.ProblemReported => km
                 ? ($"មានការរាយការណ៍បញ្ហា៖ {c.Service}", $"{c.Other} បានរាយការណ៍បញ្ហា។ សូមពន្យល់ពីភាគីអ្នកនៅលើទំព័រការកក់។")
                 : ($"Problem reported: {c.Service}", $"{c.Other} reported a problem. Give your side on the booking page."),

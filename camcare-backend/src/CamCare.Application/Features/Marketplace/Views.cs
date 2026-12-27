@@ -74,6 +74,15 @@ public sealed record BookingView(
     /// <summary>The time is held for another customer who is paying; if they don't pay, this request can still be accepted. Set with the labels.</summary>
     public bool TimeHeld { get; init; }
 
+    /// <summary>How many providers got the same price request; 1 for any other booking. Set with the labels.</summary>
+    public int AskedProviders { get; init; } = 1;
+
+    /// <summary>The price request this booking belongs to, when several providers were asked. Only the customer sees it.</summary>
+    public Guid? RequestGroupId { get; init; }
+
+    /// <summary>Closed by itself, because the customer paid another provider they had asked for a price.</summary>
+    public bool ChoseAnother { get; init; }
+
     /// <summary>For a cancelled booking: true when the provider cancelled it, false when the customer did. Null when nobody did.</summary>
     public bool? CancelledByProvider { get; init; }
 
@@ -123,6 +132,8 @@ public sealed record BookingView(
         {
             CancelledByProvider = b.CancelledById is { } canceller ? canceller == b.ProviderId : null,
             RespondBy = b.RespondBy,
+            RequestGroupId = isProvider ? null : b.RequestGroupId,
+            ChoseAnother = Bookings.ChosenProviders.ClosedBy(b),
             Latitude = hideAddress ? null : b.Latitude,
             Longitude = hideAddress ? null : b.Longitude,
         };

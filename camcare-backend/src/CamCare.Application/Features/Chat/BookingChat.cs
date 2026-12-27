@@ -81,7 +81,11 @@ public sealed class MessageViewBuilder(
         return new RequestCard(
             booking.Id, booking.Code, booking.Status, service?.TitleEn, service?.TitleKm, booking.ProblemDescription, booking.AddressDistrict,
             JobDistance.Km(await schedule.FindWorkAreaAsync(booking.ProviderId, cancellationToken), booking),
-            booking.ScheduledStart, booking.ScheduledEnd, booking.RespondBy);
+            booking.ScheduledStart, booking.ScheduledEnd, booking.RespondBy)
+        {
+            AskedProviders = booking.RequestGroupId is { } groupId ? (await bookings.ListGroupAsync(groupId, cancellationToken)).Count : 1,
+            ChoseAnother = Bookings.ChosenProviders.ClosedBy(booking),
+        };
     }
 }
 

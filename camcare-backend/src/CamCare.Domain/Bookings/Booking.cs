@@ -42,6 +42,9 @@ public sealed class Booking : Entity
     /// <summary>Who cancelled: the customer or the provider. Null when it was not cancelled.</summary>
     public Guid? CancelledById { get; private set; }
 
+    /// <summary>Shared by the bookings of one price request that went to several providers; null when only one was asked.</summary>
+    public Guid? RequestGroupId { get; private set; }
+
     /// <summary>
     /// A visit time the provider asked for and the customer has not answered. Until the customer accepts it, it changes
     /// nothing: <see cref="ScheduledStart"/> is the only time that counts.
@@ -69,7 +72,8 @@ public sealed class Booking : Entity
         string? problemDescription,
         TimeRange? preferredSlot,
         DateTimeOffset now,
-        MapPin? pin = null)
+        MapPin? pin = null,
+        Guid? requestGroupId = null)
     {
         if (customerId == providerId)
         {
@@ -106,6 +110,7 @@ public sealed class Booking : Entity
             BookingType = bookingType,
             Currency = currency,
             ProblemDescription = problemDescription?.Trim(),
+            RequestGroupId = requestGroupId,
             ScheduledStart = preferredSlot?.Start,
             ScheduledEnd = preferredSlot?.End,
             Status = BookingStatus.Requested,
