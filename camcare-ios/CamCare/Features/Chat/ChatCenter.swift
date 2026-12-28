@@ -15,7 +15,7 @@ final class ChatCenter {
 
     var unreadTotal: Int { summaries.reduce(0) { $0 + $1.unread } }
 
-    @ObservationIgnored private let socket = ChatSocket(tokenProvider: { await APIClient.shared.accessToken() })
+    @ObservationIgnored private let socket = ChatSocket(tokenProvider: { try? await APIClient.shared.accessToken() })
     @ObservationIgnored private var listeners: [UUID: (ChatEvent) -> Void] = [:]
 
     init() {

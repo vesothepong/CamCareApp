@@ -47,7 +47,7 @@ final class SessionStore {
 
     private let api: APIClient
     private var tokens: SessionTokens?
-    private var refreshing: Task<SessionTokens?, Never>?
+    private var refreshing: Task<Result<SessionTokens?, APIError>, Never>?
     private static let keychainKey = "tokens"
     /// The signed-in person, kept so the app still knows who you are when it opens without a connection.
     private static let meKey = "me"
@@ -63,7 +63,7 @@ final class SessionStore {
     init(api: APIClient? = nil) {
         // `.shared` is resolved here, not as a default value: default values are not on the main actor.
         self.api = api ?? .shared
-        self.api.accessToken = { [weak self] in await self?.validAccessToken() }
+        self.api.accessToken = { [weak self] () async throws(APIError) -> String? in try await self?.validAccessToken() }
         self.api.onSessionExpired = { [weak self] code in
             self?.endLocally(reason: code == "auth.account_suspended" ? .suspended : code == "auth.account_deleted" ? .deleted : nil)
         }
@@ -112,8 +112,8 @@ final class SessionStore {
             // Signed out in the meantime (a 401 while checking): don't sign back in.
             guard tokens != nil else { return }
             signIn(me)
-        } catch where error.code == APIError.offline.code || error.isCancelled {
-            // No connection right now: keep the session. The screens show their own "can't reach" message,
+        } catch where error.isTemporary {
+            // No connection right now, or CamCare is busy: keep the session. The screens show their own "can't reach" message,
             // and reloadProfileIfNeeded() catches up when the app comes back to the front.
             if state == .checking { openWithSavedProfile() }
         } catch {
@@ -281,7 +281,7 @@ final class SessionStore {
 
     /// An access token that is good for at least another minute, refreshing it if needed.
     /// Only one refresh runs at a time: the backend treats a refresh token used twice as stolen and ends every session.
-    private func validAccessToken() async -> String? {
+    private func validAccessToken() async throws(APIError) -> String? {
         guard let current = tokens else { return nil }
         if current.accessTokenExpiresAt.timeIntervalSinceNow > 60 {
             return current.accessToken
@@ -293,20 +293,25 @@ final class SessionStore {
 
         let renewed = await refreshing?.value
         refreshing = nil
-        return renewed?.accessToken
+        switch renewed {
+        case .success(let tokens): return tokens?.accessToken
+        case .failure(let error): throw error
+        case nil: return nil
+        }
     }
 
-    private func refresh(using refreshToken: String) async -> SessionTokens? {
+    /// Nil when the sign-in has ended; a failure when that is not known, so the person stays signed in.
+    private func refresh(using refreshToken: String) async -> Result<SessionTokens?, APIError> {
         struct Body: Encodable { let refreshToken: String }
         do throws(APIError) {
             let answer: TokenAnswer = try await api.post("api/v1/auth/refresh", body: Body(refreshToken: refreshToken), signedIn: false)
             store(answer.tokens)
-            return answer.tokens
-        } catch where error.code == APIError.offline.code || error.isCancelled {
-            return nil
+            return .success(answer.tokens)
+        } catch where error.isTemporary {
+            return .failure(error)
         } catch {
             endLocally()
-            return nil
+            return .success(nil)
         }
     }
 

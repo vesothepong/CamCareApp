@@ -12,6 +12,9 @@ struct APIError: Error, LocalizedError, Equatable {
     static let unreadable = APIError(status: 0, code: "network.unreadable", message: String(localized: "CamCare sent an answer the app could not read. Please update the app."))
     static let cancelled = APIError(status: 0, code: "request.cancelled", message: String(localized: "The request was stopped. Try again."))
 
+    /// Says nothing about the sign-in: no connection, too many requests, or CamCare is restarting. It must never sign anyone out.
+    var isTemporary: Bool { status == 0 || status == 429 || status >= 500 }
+
     /// The request was stopped by the app (a screen closed, or a pull-to-refresh replaced it), not by the network.
     /// Screens ignore it instead of showing "Can't reach CamCare".
     var isCancelled: Bool { code == Self.cancelled.code }
@@ -27,7 +30,9 @@ final class APIClient {
     private let session: URLSession
 
     /// Supplies a valid access token (refreshing it first if it is about to expire). Nil means "not signed in".
-    var accessToken: () async -> String? = { nil }
+    /// It throws when the token can't be renewed right now (no connection, or CamCare is busy): the call then fails with
+    /// that reason, and nobody is signed out.
+    var accessToken: () async throws(APIError) -> String? = { () async throws(APIError) -> String? in nil }
 
     /// Called when the backend says the session is no longer valid (401 on a signed-in call), with its code:
     /// "auth.account_suspended" and "auth.account_deleted" say why; anything else means the sign-in ran out.
@@ -102,12 +107,13 @@ final class APIClient {
         request.httpMethod = method
         request.timeoutInterval = 20
         request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue(AppLanguage.current.code, forHTTPHeaderField: "Accept-Language") // errors come back in this language
         return request
     }
 
     private func send<Response: Decodable>(_ unsigned: URLRequest, signedIn: Bool) async throws(APIError) -> Response {
         var request = unsigned
-        if signedIn, let token = await accessToken() {
+        if signedIn, let token = try await accessToken() {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
 
