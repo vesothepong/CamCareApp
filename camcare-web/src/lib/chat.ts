@@ -18,6 +18,10 @@ export type PriceCard = {
   jobStart: string | null
   jobEnd: string | null
   bookingStatus: BookingStatus | null
+  /** Set when the price waits for an answer and is for another time: the time the customer knows. */
+  previousStart?: string | null
+  /** With previousStart: only the time changed. */
+  samePrice?: boolean
 }
 
 /** A price request in the chat, as it is now. It never holds the address. */

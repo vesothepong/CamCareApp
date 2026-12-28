@@ -141,6 +141,36 @@ describe('sending a price', () => {
     expect(new Date(body.proposedEnd).toISOString()).toBe('2030-01-15T11:30:00.000Z')
   })
 
+  it('changes only the time, and keeps the price and its lines', async () => {
+    const start = '2030-01-15T07:00:00Z' // 2:00 PM in Phnom Penh
+    const waiting: Quotation = { ...sent, status: 'pending', versions: [{ ...sent.versions[0], status: 'pending', proposedStart: start, proposedEnd: '2030-01-15T09:00:00Z' }] }
+    const { calls } = provider(asked({ status: 'quoted', quotationStatus: 'pending' }), waiting, {
+      'POST /api/v1/bookings/b1/quotation': () => ({ status: 200, body: waiting }),
+    })
+    await renderApp('/provider/bookings/b1')
+    await userEvent.click(await screen.findByRole('button', { name: 'Change time' }))
+    const form = await screen.findByRole('dialog', { name: 'Change the time' })
+    expect(await within(form).findByText('The price stays $85.00.')).toBeInTheDocument()
+    await userEvent.click(within(form).getByRole('button', { name: 'Send the new time to Dara Sok' }))
+    expect(await within(form).findByText('This is the time it has now. Choose another start time.')).toBeInTheDocument()
+    expect(calls.some((c) => c.key === 'POST /api/v1/bookings/b1/quotation')).toBe(false)
+    await userEvent.click(within(form).getByLabelText('Start time'))
+    await userEvent.keyboard('230p{Enter}')
+    await userEvent.click(within(form).getByRole('button', { name: 'Send the new time to Dara Sok' }))
+    expect(await screen.findByText('New time sent. Dara Sok has been told.')).toBeInTheDocument()
+    const body = JSON.parse(String(calls.find((c) => c.key === 'POST /api/v1/bookings/b1/quotation')!.init.body))
+    expect(body.proposedStart).toBe('2030-01-15T14:30:00+07:00')
+    expect(body.note).toBe('Includes gas refill')
+    expect(body.lines).toEqual(waiting.versions[0].lines.map(({ kind, description, quantity, unitPrice }) => ({ kind, description, quantity, unitPrice })))
+  })
+
+  it('has no Change time while the customer waits for a first or a new price', async () => {
+    provider(asked({ status: 'quoted', quotationStatus: 'revision_requested' }), sent)
+    await renderApp('/provider/bookings/b1')
+    expect(await screen.findByRole('button', { name: 'Send a new price' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Change time' })).not.toBeInTheDocument()
+  })
+
   it('fills in the last price when the provider sends a new one', async () => {
     provider(asked({ status: 'quoted', quotationStatus: 'revision_requested' }), sent)
     await renderApp('/provider/bookings/b1')

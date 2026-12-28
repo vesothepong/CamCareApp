@@ -20,6 +20,7 @@ import { ExtraWorkPanel, useExtraWork } from './ExtraWork'
 import { AskedNote, SameTimeNote, countdownText } from './BookingCard'
 import { useNow } from './hooks'
 import { QuotationSummary } from '../quotations/QuotationCard'
+import { ChangeTimeDialog } from '../quotations/ChangeTimeDialog'
 import { SendPriceDialog } from '../quotations/SendPriceDialog'
 import { MoneyPanel, useBookingMoney } from './MoneyPanel'
 import { PartsReceipt } from './PartsReceipt'
@@ -62,7 +63,7 @@ function Detail({ booking }: { booking: Booking }) {
   const { t, i18n } = useTranslation()
   const language = (i18n.language === 'km' ? 'km' : 'en') as Language
   const now = useNow()
-  const [dialog, setDialog] = useState<ActionName | 'price' | 'problem' | null>(null)
+  const [dialog, setDialog] = useState<ActionName | 'price' | 'time' | 'problem' | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const quoteBased = booking.bookingType === 'quote_based'
   const customer = booking.otherPartyName ?? t('bookings.theCustomer')
@@ -127,6 +128,7 @@ function Detail({ booking }: { booking: Booking }) {
           needsReceipt={!!moneyQuery.data?.receiptNeeded}
           onAccept={() => run('accept')}
           onPrice={() => { setNotice(null); setDialog('price') }}
+          onTime={() => { setNotice(null); setDialog('time') }}
           onStart={() => run('start')}
           onOpen={(name) => { action.reset(); setDialog(name) }}
           onProblem={moneyQuery.data?.problemOptions ? () => { setNotice(null); setDialog('problem') } : undefined}
@@ -203,6 +205,10 @@ function Detail({ booking }: { booking: Booking }) {
         <SendPriceDialog booking={booking} open={dialog === 'price'} onOpenChange={(o) => setDialog(o ? 'price' : null)}
           onSent={() => { setDialog(null); setNotice(t('quotation.sent', { name: customer })) }} />
       )}
+      {quoteBased && (
+        <ChangeTimeDialog booking={booking} open={dialog === 'time'} onOpenChange={(o) => setDialog(o ? 'time' : null)}
+          onSent={() => { setDialog(null); setNotice(t('newTime.sent', { name: customer })) }} />
+      )}
       <Dialog
         open={dialog === 'done'}
         onOpenChange={(o) => setDialog(o ? 'done' : null)}
@@ -221,7 +227,7 @@ function Detail({ booking }: { booking: Booking }) {
   )
 }
 
-function Actions({ booking, now, quoteBased, pending, extraWaits, needsReceipt, onAccept, onPrice, onStart, onOpen, onProblem, language }: {
+function Actions({ booking, now, quoteBased, pending, extraWaits, needsReceipt, onAccept, onPrice, onTime, onStart, onOpen, onProblem, language }: {
   booking: Booking
   now: Date
   quoteBased: boolean
@@ -232,6 +238,8 @@ function Actions({ booking, now, quoteBased, pending, extraWaits, needsReceipt, 
   needsReceipt: boolean
   onAccept: () => void
   onPrice: () => void
+  /** Another time for the price that waits for the customer. */
+  onTime: () => void
   onStart: () => void
   onOpen: (name: ActionName) => void
   /** For a paid job: it can't be cancelled by the provider, only reported. */
@@ -249,6 +257,7 @@ function Actions({ booking, now, quoteBased, pending, extraWaits, needsReceipt, 
         {booking.status === 'quoted' ? t('bookings.actions.sendNewPrice') : t('bookings.actions.sendPrice')}
       </Button>,
     )
+    if (waiting) buttons.push(<Button key="time" variant="secondary" onClick={onTime}><CalendarClock aria-hidden />{t('newTime.button')}</Button>)
   }
   if (booking.status === 'requested') {
     if (!quoteBased) {

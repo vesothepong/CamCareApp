@@ -390,6 +390,20 @@
     "send": "Send {{amount}} to {{name}}",
     "sendEmpty": "Send price"
   },
+  "newTime": {
+    "button": "Change time",
+    "title": "New time",
+    "formTitle": "Change the time",
+    "formBody": "{{name}} sees the new time and has to accept it.",
+    "now": "Now: {{time}}",
+    "priceStays": "The price stays {{amount}}.",
+    "send": "Send the new time to {{name}}",
+    "same": "This is the time it has now. Choose another start time.",
+    "sent": "New time sent. {{name}} has been told.",
+    "old": "Before",
+    "waiting": "You changed the time. {{name}} has to accept it.",
+    "noPrice": "Send a price first."
+  },
   "setup": {
     "title": "Services & hours",
     "tabs": {

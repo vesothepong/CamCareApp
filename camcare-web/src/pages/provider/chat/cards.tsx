@@ -105,12 +105,20 @@ export function PriceMessage({ price, name, sentAt }: { price: PriceCard; name: 
   const language = (i18n.language === 'km' ? 'km' : 'en') as Language
   const state = priceState(price)
   const over = state === 'replaced'
+  const oldStart = state === 'waiting' && price.jobStart ? price.previousStart : null
   return (
     <section aria-label={t('chat.price.title')} className={cn('my-1.5 w-full max-w-sm self-end rounded-[var(--radius-control)] border border-border/70 bg-surface p-4', over && 'opacity-70')}>
       <div className="flex items-center justify-between gap-2">
-        <h3 className="text-[15px] font-semibold text-ink">{t('chat.price.title')}</h3>
+        <h3 className="text-[15px] font-semibold text-ink">{t(oldStart && price.samePrice ? 'newTime.title' : 'chat.price.title')}</h3>
         <StatusPill kind={pills[state]}>{t(`chat.price.states.${state}`, { name })}</StatusPill>
       </div>
+      {oldStart && price.jobStart && (
+        <div className="mt-3 rounded-[var(--radius-field)] bg-warning-tint px-3.5 py-2.5 text-warning">
+          <p className="text-[13px]"><span className="sr-only">{t('newTime.old')}: </span><s>{day(oldStart, language)}, {time(oldStart, language)}</s></p>
+          <p className="flex items-start gap-1.5 text-[15px] font-semibold"><CalendarClock aria-hidden className="mt-0.5 size-4 shrink-0" /><span>{day(price.jobStart, language)}, {time(price.jobStart, language)}</span></p>
+          <p className="mt-0.5 text-[13px]">{t('newTime.waiting', { name })}</p>
+        </div>
+      )}
       {!over && price.lines.length > 0 && (
         <ul className="mt-3 flex flex-col gap-1.5 text-[14px] text-ink">
           {price.lines.map((line, i) => (
@@ -125,7 +133,7 @@ export function PriceMessage({ price, name, sentAt }: { price: PriceCard; name: 
         <span className="text-[15px]">{t('quotation.total')}</span>
         <span className="text-[20px] tabular-nums">{money(price.total, price.currency, language)}</span>
       </p>
-      {!over && price.jobStart && (
+      {!over && !oldStart && price.jobStart && (
         <p className="mt-1 text-[14px] text-muted">{t('chat.price.jobTime')}: {day(price.jobStart, language)}, {time(price.jobStart, language)}</p>
       )}
       {state === 'paid' && price.bookingId && (

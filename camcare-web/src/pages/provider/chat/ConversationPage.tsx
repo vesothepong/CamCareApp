@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, ArrowUp, FileText, ImagePlus, WifiOff } from 'lucide-react'
+import { ArrowLeft, ArrowUp, CalendarClock, FileText, ImagePlus, WifiOff } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router'
@@ -14,6 +14,7 @@ import { day, time, type Language } from '@/lib/format'
 import { useSession } from '@/lib/session'
 import { cn } from '@/lib/utils'
 import { ReasonDialog, useBookingAction } from '../bookings/actions'
+import { ChangeTimeDialog } from '../quotations/ChangeTimeDialog'
 import { SendPriceDialog } from '../quotations/SendPriceDialog'
 import { ExtraMessage, PriceMessage, RequestMessage } from './cards'
 import { relativeDay } from './ChatPage'
@@ -284,18 +285,22 @@ function RequestBar({ bookingId, onChanged }: { bookingId: string; onChanged: ()
 
 function RequestActions({ booking, onChanged }: { booking: Booking; onChanged: () => void }) {
   const { t } = useTranslation()
-  const [open, setOpen] = useState<'price' | 'cantDo' | null>(null)
+  const [open, setOpen] = useState<'price' | 'time' | 'cantDo' | null>(null)
   const action = useBookingAction(booking, () => { setOpen(null); onChanged() })
   const waiting = booking.status === 'quoted' && !revisionAsked(booking)
   return (
-    <div className="flex gap-2 border-t border-border/70 bg-surface px-2.5 pt-2.5 sm:justify-end">
+    <div className="flex gap-2 border-t border-border/70 bg-surface p-2.5 sm:justify-end">
       {booking.status === 'requested' && (
         <Button variant="secondary" className="flex-1 px-2 sm:flex-none sm:px-5" onClick={() => { action.reset(); setOpen('cantDo') }}>{t('bookings.actions.cantDo')}</Button>
+      )}
+      {waiting && (
+        <Button variant="secondary" className="flex-1 px-2 sm:flex-none sm:px-5" onClick={() => setOpen('time')}><CalendarClock aria-hidden />{t('newTime.button')}</Button>
       )}
       <Button variant={waiting ? 'secondary' : 'primary'} className="flex-1 px-2 sm:flex-none sm:px-5" onClick={() => setOpen('price')}>
         {booking.status === 'quoted' ? t('bookings.actions.sendNewPrice') : t('bookings.actions.sendPrice')}
       </Button>
       <SendPriceDialog booking={booking} open={open === 'price'} onOpenChange={(o) => setOpen(o ? 'price' : null)} onSent={() => { setOpen(null); onChanged() }} />
+      <ChangeTimeDialog booking={booking} open={open === 'time'} onOpenChange={(o) => setOpen(o ? 'time' : null)} onSent={() => { setOpen(null); onChanged() }} />
       <ReasonDialog kind="cantDo" open={open === 'cantDo'} onOpenChange={(o) => setOpen(o ? 'cantDo' : null)}
         onConfirm={(reason) => action.mutate({ action: 'decline', reason })} pending={action.isPending} error={action.error} />
     </div>

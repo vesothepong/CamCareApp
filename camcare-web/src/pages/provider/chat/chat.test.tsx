@@ -1,13 +1,13 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { createMemoryRouter, RouterProvider } from 'react-router'
+import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@/i18n'
-import { mergeMessages, noteText, previewOf, type ChatMessage, type ConversationSummary } from '@/lib/chat'
+import { mergeMessages, noteText, previewOf, type ChatEvent, type ChatMessage, type ConversationSummary } from '@/lib/chat'
 import { fakeApi, sampleMe, tokens } from '@/test/fakeApi'
 import { booking } from '@/test/bookingData'
-import { priceState } from './cards'
+import { PriceMessage, priceState } from './cards'
 import { relativeDay } from './ChatPage'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -164,6 +164,41 @@ describe('provider chat', () => {
     ['accepted', 'expired', 'notPaid'], ['accepted', 'cancelled', 'ended'], ['rejected', 'rejected', 'no'], ['superseded', 'quoted', 'replaced'], ['pending', 'cancelled', 'ended'],
   ] as const)('a price that is %s on a %s booking is "%s"', (status, bookingStatus, state) => {
     expect(priceState({ versionId: 'v', bookingId: 'b', versionNo: 1, total: 1, currency: 'USD', status, validUntil: '', lines: [], jobStart: null, jobEnd: null, bookingStatus })).toBe(state)
+  })
+
+  it('opens the new booking from the top of the chat as soon as a new request arrives, not the old one', async () => {
+    let current = summary()
+    provider({
+      'GET /api/v1/conversations': () => ({ status: 200, body: { items: [current], total: 1, page: 1, pageSize: 50 } }),
+      'POST /api/v1/bookings/b1/conversation': () => ({ status: 200, body: { id: 'conv-1', bookingId: 'b1', customerId, providerId: me.id, canWrite: true, createdAt: '' } }),
+      'POST /api/v1/bookings/b2/conversation': () => ({ status: 200, body: { id: 'conv-1', bookingId: 'b2', customerId, providerId: me.id, canWrite: true, createdAt: '' } }),
+      'GET /api/v1/bookings/b2': () => ({ status: 200, body: booking({ id: 'b2', bookingType: 'quote_based', total: null }) }),
+      'POST /api/v1/conversations/conv-1/read': () => ({ status: 200, body: { conversationId: 'conv-1', readerId: me.id, messageIds: [], readAt: '' } }),
+      'GET /api/v1/conversations/conv-1/messages': () => ({ status: 200, body: [message('m1')] }),
+    })
+    await renderApp('/provider/chat/conv-1')
+    const top = (await screen.findByRole('heading', { level: 1, name: 'Dara' })).closest('header')!
+    expect(within(top).getByRole('link', { name: 'Open the booking' })).toHaveAttribute('href', '/provider/bookings/b1')
+    const { liveChat } = await import('@/lib/chat')
+    current = summary({ bookingId: 'b2', bookingCode: 'CC-1002' })
+    act(() => (liveChat as unknown as { emit: (e: ChatEvent) => void }).emit({ type: 'message', message: message('m2', { kind: 'system', body: 'Asked for a price: Leak', bookingId: 'b2', request: {
+      bookingId: 'b2', bookingCode: 'CC-1002', status: 'requested', serviceTitle: 'AC inspection', serviceTitleKm: null, problem: 'Leak', askedProviders: 1,
+      district: 'Toul Kork', distanceKm: 1, start: null, end: null, respondBy: null } }) }))
+    expect(await within(top).findByText('Booking CC-1002')).toBeInTheDocument()
+    expect(within(top).getByRole('link', { name: 'Open the booking' })).toHaveAttribute('href', '/provider/bookings/b2')
+  })
+
+  it('shows a new time large, with the old one crossed out', () => {
+    const price = { versionId: 'v2', bookingId: 'b1', versionNo: 2, total: 11, currency: 'USD', status: 'pending' as const, validUntil: '', lines: [],
+      jobStart: '2030-01-15T01:30:00Z', jobEnd: null, bookingStatus: 'quoted' as const, previousStart: '2030-01-15T01:00:00Z', samePrice: true }
+    const { rerender } = render(<MemoryRouter><PriceMessage price={price} name="Dara" sentAt="2026-12-28T15:18:00Z" /></MemoryRouter>)
+    expect(screen.getByRole('heading', { name: 'New time' })).toBeInTheDocument()
+    expect(screen.getByText(/8:00.AM/).tagName).toBe('S')
+    expect(screen.getByText(/8:30.AM/)).toBeInTheDocument()
+    expect(screen.getByText('You changed the time. Dara has to accept it.')).toBeInTheDocument()
+    rerender(<MemoryRouter><PriceMessage price={{ ...price, samePrice: false }} name="Dara" sentAt="2026-12-28T15:18:00Z" /></MemoryRouter>)
+    expect(screen.getByRole('heading', { name: 'Price' })).toBeInTheDocument()
+    expect(screen.getByText(/8:00.AM/)).toBeInTheDocument()
   })
 
   it('keeps a failed message with a way to try again', async () => {
