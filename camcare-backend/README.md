@@ -173,6 +173,8 @@ The web platform's application form uses three routes besides `POST /provider/ap
 
 An application may only list files under its own applicant's folder (`provider.document_unknown` otherwise), so nobody can attach another person's ID. `tests/ApiHarness/e2e_provider_application.py` checks the whole path over HTTP (28 checks), including reject, fix and send again.
 
+**A price for another time.** While a price waits for the customer and its job time is not the one they expect, the price (`previousStart`, `samePrice` on the chat card and on `GET /bookings/{id}/quotation`) also names the time they know: the last price's, or else the one they asked for. The apps then show the new time large, and the alert names it ("New time: Wed 30 Dec, 8:30 AM"). To change only the time, send the same lines again with another `proposedStart`. Nothing is agreed until the customer accepts and pays.
+
 **Quotation status on booking lists (Phase 10.5).** Booking list and detail answers also carry `quotationStatus` for quote-based bookings (`pending`, `revision_requested`, `accepted`, …). When a customer asks for a new price the booking stays `quoted`, so this field is how the provider's list knows the next step is theirs.
 
 **Changing a waiting application.** `PUT /api/v1/provider/application` takes the same body as sending one, but `documents` lists only new files: the others stay, and a replaced file is deleted. It works only while the application is `pending` (409 `provider.already_decided` afterwards) and keeps its place in the queue. The review answer carries `version` and `changedAt`; the decision sends `version` back, and 409 `provider.changed` means the applicant changed it in the meantime.

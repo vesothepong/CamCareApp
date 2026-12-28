@@ -43,6 +43,9 @@ public enum BookingAlert
 
     QuotationSent,
 
+    /// <summary>The provider wants another time for the same price.</summary>
+    NewTime,
+
     /// <summary>The provider found another problem during the job and asks a price for it.</summary>
     ExtraAsked,
     Started,
@@ -82,7 +85,7 @@ public enum ReportAlert
 
 public interface IAlerts
 {
-    Task BookingAsync(Booking booking, BookingAlert alert, CancellationToken cancellationToken, decimal? amount = null);
+    Task BookingAsync(Booking booking, BookingAlert alert, CancellationToken cancellationToken, decimal? amount = null, DateTimeOffset? newStart = null);
 
     Task MessageAsync(Guid recipientId, Guid senderId, Guid conversationId, Guid? bookingId, CancellationToken cancellationToken);
 
@@ -97,7 +100,7 @@ public interface IAlerts
 /// <summary>For tests and tools that do not send alerts.</summary>
 public sealed class NoAlerts : IAlerts
 {
-    public Task BookingAsync(Booking booking, BookingAlert alert, CancellationToken cancellationToken, decimal? amount = null) => Task.CompletedTask;
+    public Task BookingAsync(Booking booking, BookingAlert alert, CancellationToken cancellationToken, decimal? amount = null, DateTimeOffset? newStart = null) => Task.CompletedTask;
 
     public Task MessageAsync(Guid recipientId, Guid senderId, Guid conversationId, Guid? bookingId, CancellationToken cancellationToken) => Task.CompletedTask;
 
@@ -113,7 +116,7 @@ public sealed class AlertService(INotificationStore store, IUserRepository users
     /// <summary>A chat sends one alert at a time: no new one while the last is unread and younger than this.</summary>
     public static readonly TimeSpan MessageQuietTime = TimeSpan.FromMinutes(15);
 
-    public async Task BookingAsync(Booking booking, BookingAlert alert, CancellationToken cancellationToken, decimal? amount = null)
+    public async Task BookingAsync(Booking booking, BookingAlert alert, CancellationToken cancellationToken, decimal? amount = null, DateTimeOffset? newStart = null)
     {
         try
         {
@@ -137,6 +140,7 @@ public sealed class AlertService(INotificationStore store, IUserRepository users
                     booking.BookingType == BookingType.FixedPrice)
                 {
                     Kept = alert == BookingAlert.ReportAgreed && amount is { } kept ? Money(kept, booking.Currency) : null,
+                    NewStart = newStart,
                 };
                 var (title, body) = AlertTexts.ForBooking(alert, language, context);
                 await store.AddAsync(new NewNotification(recipient, kind, title, body, booking.Id, null, clock.UtcNow), cancellationToken);
@@ -235,7 +239,7 @@ public sealed class AlertService(INotificationStore store, IUserRepository users
         BookingAlert.Declined => "booking_declined",
         BookingAlert.Expired => "booking_expired",
         BookingAlert.TimeTaken => "booking_declined",
-        BookingAlert.QuotationSent => "quotation_received",
+        BookingAlert.QuotationSent or BookingAlert.NewTime => "quotation_received",
         BookingAlert.ExtraAsked => "extra_asked",
         BookingAlert.ExtraPaid => "extra_paid",
         BookingAlert.ExtraDeclined => "extra_declined",
@@ -268,6 +272,9 @@ public sealed record AlertContext(string Service, string Other, string District,
 {
     /// <summary>For a settled report: what the provider keeps, when they keep something.</summary>
     public string? Kept { get; init; }
+
+    /// <summary>For a price: the time it is for, when that is not the one the customer knows.</summary>
+    public DateTimeOffset? NewStart { get; init; }
 }
 
 /// <summary>The words of every alert, in English and Khmer.</summary>
@@ -279,6 +286,7 @@ public static class AlertTexts
         var when = Time(c.When, km) ?? (km ? "ពេលវេលានឹងព្រមព្រៀងគ្នា" : "time to be agreed");
         var by = Time(c.RespondBy, km) ?? "";
         var amount = c.Amount ?? "";
+        var newTime = Time(c.NewStart, km) ?? "";
         return alert switch
         {
             BookingAlert.Requested when !c.FixedPrice => km
@@ -341,6 +349,12 @@ public static class AlertTexts
             BookingAlert.TimeTaken => km
                 ? ($"ពេលវេលានេះមានគេយកហើយ៖ {c.Service}", $"{c.Other} បានទទួលការកក់ផ្សេងនៅពេលនោះ។ មិនមានការគិតប្រាក់ទេ។ សូមបើកការកក់ ដើម្បីជ្រើសរើសពេលផ្សេង ឬអ្នកផ្តល់សេវាផ្សេង។")
                 : ($"Time taken: {c.Service}", $"{c.Other} took another booking at that time. Nothing was charged. Open the booking to choose another time or another provider."),
+            BookingAlert.NewTime => km
+                ? ($"ពេលវេលាថ្មី៖ {newTime}", $"{c.Other} ចង់ប្តូរពេលវេលាសម្រាប់ {c.Service}។ តម្លៃនៅដដែល៖ {amount}។ សូមបើកការជជែក ដើម្បីទទួលយក និងបង់ប្រាក់ ឬបដិសេធ។")
+                : ($"New time: {newTime}", $"{c.Other} wants another time for {c.Service}. The price is the same: {amount}. Open the chat to accept and pay, or say no."),
+            BookingAlert.QuotationSent when c.NewStart is not null => km
+                ? ($"តម្លៃសម្រាប់អ្នក៖ {amount}", $"ពេលវេលាថ្មី៖ {newTime}។ {c.Other} បានផ្ញើតម្លៃសម្រាប់ {c.Service}។ សូមបើកការជជែក ដើម្បីទទួលយក និងបង់ប្រាក់ ឬបដិសេធ។")
+                : ($"Price for you: {amount}", $"New time: {newTime}. {c.Other} sent a price for {c.Service}. Open the chat to accept and pay, or say no."),
             BookingAlert.QuotationSent => km
                 ? ($"តម្លៃសម្រាប់អ្នក៖ {amount}", $"{c.Other} បានផ្ញើតម្លៃសម្រាប់ {c.Service}។ សូមបើកការជជែក ដើម្បីទទួលយក និងបង់ប្រាក់ ឬបដិសេធ។")
                 : ($"Price for you: {amount}", $"{c.Other} sent a price for {c.Service}. Open the chat to accept and pay, or say no."),

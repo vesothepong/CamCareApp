@@ -36,6 +36,16 @@ public sealed class MessageViewBuilder(
             ? new Dictionary<Guid, QuotationVersion>()
             : (await quotations.FindVersionsAsync(versionIds, cancellationToken)).ToDictionary(v => v.Id);
 
+        // A price that waits for an answer is compared with the one it replaced, which may be on an earlier page.
+        var replacedIds = versions.Values.Where(v => v is { Status: QuotationStatus.Pending, SupersedesId: { } old } && !versions.ContainsKey(old)).Select(v => v.SupersedesId!.Value).ToList();
+        if (replacedIds.Count > 0)
+        {
+            foreach (var replaced in await quotations.FindVersionsAsync(replacedIds, cancellationToken))
+            {
+                versions[replaced.Id] = replaced;
+            }
+        }
+
         var bookingOfVersion = versionIds.Count == 0
             ? new Dictionary<Guid, Guid>()
             : await quotations.FindVersionBookingsAsync(versionIds, cancellationToken);
@@ -60,7 +70,7 @@ public sealed class MessageViewBuilder(
             m.Id, m.ConversationId, m.SenderId, m.Kind, m.Body,
             m.AttachmentId is { } a && keys.TryGetValue(a, out var key) ? storage.GetReadUrl(key, PhotoLinkLifetime).ToString() : null,
             m.QuotationVersionId is { } v && versions.TryGetValue(v, out var version)
-                ? Price(version, bookingOfVersion.TryGetValue(version.Id, out var bookingId) ? found.GetValueOrDefault(bookingId) : null)
+                ? Price(version, version.SupersedesId is { } old ? versions.GetValueOrDefault(old) : null, bookingOfVersion.TryGetValue(version.Id, out var bookingId) ? found.GetValueOrDefault(bookingId) : null)
                 : null,
             m.SentAt, m.ReadAt)
         {
@@ -72,15 +82,20 @@ public sealed class MessageViewBuilder(
 
     private static bool IsRequestCard(Message m) => m is { Kind: MessageKind.System, BookingId: not null };
 
-    private static QuotationCard Price(QuotationVersion version, Booking? booking) =>
-        new(version.Id, booking?.Id, version.VersionNo, version.TotalAmount, version.Currency, version.Status, version.ValidUntil)
+    private static QuotationCard Price(QuotationVersion version, QuotationVersion? previous, Booking? booking)
+    {
+        var change = TimeChange.For(version, previous, booking?.ScheduledStart);
+        return new QuotationCard(version.Id, booking?.Id, version.VersionNo, version.TotalAmount, version.Currency, version.Status, version.ValidUntil)
         {
-            Lines = version.Lines.Select(l => new QuotationLineView(l.Kind, l.Description, l.Quantity, l.UnitPriceAmount, l.AmountValue)).ToList(),
+            Lines = QuotationLineView.ListFor(version),
             Note = version.Note,
             JobStart = version.ProposedStart,
             JobEnd = version.ProposedEnd,
             BookingStatus = booking?.Status,
+            PreviousStart = change?.From,
+            SamePrice = change?.SamePrice ?? false,
         };
+    }
 
     private async Task<RequestCard> RequestAsync(Booking booking, CancellationToken cancellationToken)
     {

@@ -63,6 +63,12 @@ public sealed record QuotationCard(Guid VersionId, Guid? BookingId, int VersionN
 
     /// <summary>Where the booking stands: an accepted price still has to be paid.</summary>
     public BookingStatus? BookingStatus { get; init; }
+
+    /// <summary>Set when this price waits for an answer and is for another time: the time the customer knows.</summary>
+    public DateTimeOffset? PreviousStart { get; init; }
+
+    /// <summary>With <see cref="PreviousStart"/>: only the time changed, the total is the same as before.</summary>
+    public bool SamePrice { get; init; }
 }
 
 public sealed record ReadReceipt(Guid ConversationId, Guid ReaderId, IReadOnlyList<Guid> MessageIds, DateTimeOffset ReadAt);

@@ -410,6 +410,30 @@ internal static class MarketplaceChecks
             throws(() => _ = Life(Customer(customer)).DecideQuotationAsync(quoteReq.Id, v2.Versions[0].Id, QuotationDecision.Accept, ct).GetAwaiter().GetResult(), "quotation.not_pending"));
         var agreed = Life(Customer(customer)).DecideQuotationAsync(quoteReq.Id, v2.Versions[1].Id, QuotationDecision.Accept, ct).Result.Value!;
 
+        // ---- A price for another time than the customer expects ----
+        {
+            DateTimeOffset eight = jobSlot.Start.AddHours(-1), half = eight.AddMinutes(30);
+            QuotationLine Work(decimal price) => new(LineKind.Labor, "Work", 1m, new Money(price, "USD"));
+            var q = new Quotation(Guid.NewGuid(), start);
+            QuotationVersion Send(decimal price, DateTimeOffset at) => q.AddVersion([new QuotationLine(LineKind.Material, "Pipe", 1m, new Money(2m, "USD")), Work(price)], start.AddDays(1), null, start, new TimeRange(at, at.AddHours(2)));
+            QuotationVersionView Latest() => QuotationView.From(q, eight).Versions[^1];
+            Send(10m, eight);
+            check("a price for the time the customer asked for says nothing about the time", () => Latest().PreviousStart is null && !Latest().SamePrice);
+            check("the work is listed before the parts, whatever order they came in", () => Latest().Lines.Select(l => l.Description).SequenceEqual(["Work", "Pipe"]));
+            Send(10m, half);
+            check("the same price for 8:30 names the old time, 8:00", () => Latest().PreviousStart == eight && Latest().SamePrice);
+            check("a replaced price says nothing about the time any more", () => QuotationView.From(q, eight).Versions[0].PreviousStart is null);
+            Send(9m, half);
+            check("a lower price for the same new time still says that the time is not the one they asked for", () => Latest().PreviousStart == eight && !Latest().SamePrice);
+            Send(9m, eight);
+            check("going back to the first time is a change from the last price", () => Latest().PreviousStart == half && Latest().SamePrice);
+            var first = new Quotation(Guid.NewGuid(), start);
+            first.AddVersion([Work(10m)], start.AddDays(1), null, start, new TimeRange(half, half.AddHours(2)));
+            check("a first price for another time than asked says so, and never that the price is the same", () =>
+                QuotationView.From(first, eight).Versions.Single() is { SamePrice: false } v && v.PreviousStart == eight);
+            check("with no time asked for there is nothing to compare", () => QuotationView.From(first, null).Versions.Single().PreviousStart is null);
+        }
+
         // ---- Quotation cards in the booking chat (Phase 8.6) ----
         var quoteChat = chats.Conversations.Single(c => c.CustomerId == customer && c.ProviderId == provider);
         var chatViews = views.BuildAsync(chats.Messages.Where(x => x.ConversationId == quoteChat.Id).OrderBy(x => x.SentAt).ThenBy(x => x.Kind).ToList(), ct).Result;

@@ -67,14 +67,14 @@ public sealed class BookingLifecycleHandler(
 
     public async Task<Result<QuotationView>> GetQuotationAsync(Guid bookingId, CancellationToken cancellationToken)
     {
-        var (failure, _, _) = await LoadForParticipantAsync(bookingId, cancellationToken);
+        var (failure, booking, _) = await LoadForParticipantAsync(bookingId, cancellationToken);
         if (failure is not null)
         {
             return Guard.Fail<QuotationView>(failure);
         }
 
         var quotation = await quotations.FindByBookingAsync(bookingId, cancellationToken);
-        return quotation is null ? Guard.NotFound<QuotationView>("quotation") : Result.Ok(QuotationView.From(quotation));
+        return quotation is null ? Guard.NotFound<QuotationView>("quotation") : Result.Ok(QuotationView.From(quotation, booking!.ScheduledStart));
     }
 
     // ---------- Provider steps ----------
@@ -211,8 +211,11 @@ public sealed class BookingLifecycleHandler(
         }
 
         await chat.PublishAsync(cancellationToken);
-        await alerts.BookingAsync(quoted!, BookingAlert.QuotationSent, cancellationToken, sentTotal);
-        return Result.Ok(QuotationView.From(result!));
+        // Another time is news of its own: the alert names it, or the customer sees only a price.
+        var latest = result!.Latest!;
+        var change = TimeChange.For(latest, result.Versions.FirstOrDefault(v => v.Id == latest.SupersedesId), quoted!.ScheduledStart);
+        await alerts.BookingAsync(quoted, change is { SamePrice: true } ? BookingAlert.NewTime : BookingAlert.QuotationSent, cancellationToken, sentTotal, change is null ? null : latest.ProposedStart);
+        return Result.Ok(QuotationView.From(result, quoted.ScheduledStart));
     }
 
     public Task<Result<BookingView>> StartAsync(Guid bookingId, CancellationToken cancellationToken) =>

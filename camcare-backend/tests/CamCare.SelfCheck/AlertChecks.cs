@@ -54,6 +54,10 @@ internal static class AlertChecks
 
         // ---- Alert texts ----
         var context = new AlertContext("AC cleaning", "Sokha Cool Service", "Daun Penh", At(8, 9), At(7, 11), "$25.00", true);
+        check("a new time for the same price is named in the title", () => AlertTexts.ForBooking(BookingAlert.NewTime, "en", context with { NewStart = At(8, 10) }) is var (title, body)
+            && title.StartsWith("New time: Tue 8 Dec, 10:00", StringComparison.Ordinal) && body!.Contains("The price is the same: $25.00", StringComparison.Ordinal));
+        check("a price for another time names the time too", () => AlertTexts.ForBooking(BookingAlert.QuotationSent, "en", context with { NewStart = At(8, 10) }).Body!.StartsWith("New time: Tue 8 Dec, 10:00", StringComparison.Ordinal)
+            && !AlertTexts.ForBooking(BookingAlert.QuotationSent, "en", context).Body!.Contains("New time", StringComparison.Ordinal));
         var all = Enum.GetValues<BookingAlert>();
         check("every alert has a short title and a body in English and Khmer", () => all.All(a =>
         {
@@ -246,11 +250,13 @@ internal sealed class ListAlertProblems : IAlertProblems
 internal sealed class RecordingAlerts : IAlerts
 {
     public List<(Guid BookingId, BookingAlert Alert)> Booked { get; } = [];
+    public List<DateTimeOffset?> NewStarts { get; } = [];
     public List<Guid> Messaged { get; } = [];
 
-    public Task BookingAsync(Booking booking, BookingAlert alert, CancellationToken cancellationToken, decimal? amount = null)
+    public Task BookingAsync(Booking booking, BookingAlert alert, CancellationToken cancellationToken, decimal? amount = null, DateTimeOffset? newStart = null)
     {
         Booked.Add((booking.Id, alert));
+        NewStarts.Add(newStart);
         return Task.CompletedTask;
     }
 

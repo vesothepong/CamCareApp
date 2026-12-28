@@ -140,17 +140,41 @@ public sealed record BookingView(
     }
 }
 
-public sealed record QuotationLineView(LineKind Kind, string Description, decimal Quantity, decimal UnitPrice, decimal Amount);
+public sealed record QuotationLineView(LineKind Kind, string Description, decimal Quantity, decimal UnitPrice, decimal Amount)
+{
+    /// <summary>The lines as every screen shows them: the work first, then the parts.</summary>
+    public static IReadOnlyList<QuotationLineView> ListFor(QuotationVersion version) => version.Lines
+        .OrderBy(l => l.Kind == LineKind.Material)
+        .Select(l => new QuotationLineView(l.Kind, l.Description, l.Quantity, l.UnitPriceAmount, l.AmountValue))
+        .ToList();
+}
 
-public sealed record QuotationVersionView(Guid Id, int VersionNo, QuotationStatus Status, decimal Total, string Currency, DateTimeOffset ValidUntil, string? Note, DateTimeOffset? ProposedStart, DateTimeOffset? ProposedEnd, DateTimeOffset CreatedAt, IReadOnlyList<QuotationLineView> Lines);
+public sealed record QuotationVersionView(Guid Id, int VersionNo, QuotationStatus Status, decimal Total, string Currency, DateTimeOffset ValidUntil, string? Note, DateTimeOffset? ProposedStart, DateTimeOffset? ProposedEnd, DateTimeOffset CreatedAt, IReadOnlyList<QuotationLineView> Lines)
+{
+    /// <summary>Set when this price waits for an answer and is for another time: the time the customer knows.</summary>
+    public DateTimeOffset? PreviousStart { get; init; }
+
+    /// <summary>With <see cref="PreviousStart"/>: only the time changed, the total is the same as before.</summary>
+    public bool SamePrice { get; init; }
+}
 
 public sealed record QuotationView(Guid Id, Guid BookingId, QuotationStatus Status, IReadOnlyList<QuotationVersionView> Versions)
 {
-    public static QuotationView From(Quotation q) => new(
+    /// <param name="asked">The time the customer asked for (the booking's time until they accept a price).</param>
+    public static QuotationView From(Quotation q, DateTimeOffset? asked) => new(
         q.Id,
         q.BookingId,
         q.Status,
-        q.Versions.OrderBy(v => v.VersionNo).Select(v => new QuotationVersionView(
-            v.Id, v.VersionNo, v.Status, v.TotalAmount, v.Currency, v.ValidUntil, v.Note, v.ProposedStart, v.ProposedEnd, v.CreatedAt,
-            v.Lines.Select(l => new QuotationLineView(l.Kind, l.Description, l.Quantity, l.UnitPriceAmount, l.AmountValue)).ToList())).ToList());
+        q.Versions.OrderBy(v => v.VersionNo).Select(v => Version(q, v, asked)).ToList());
+
+    private static QuotationVersionView Version(Quotation q, QuotationVersion v, DateTimeOffset? asked)
+    {
+        var change = TimeChange.For(v, q.Versions.FirstOrDefault(p => p.Id == v.SupersedesId), asked);
+        return new QuotationVersionView(
+            v.Id, v.VersionNo, v.Status, v.TotalAmount, v.Currency, v.ValidUntil, v.Note, v.ProposedStart, v.ProposedEnd, v.CreatedAt, QuotationLineView.ListFor(v))
+        {
+            PreviousStart = change?.From,
+            SamePrice = change?.SamePrice ?? false,
+        };
+    }
 }
