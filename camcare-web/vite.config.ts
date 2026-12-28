@@ -35,6 +35,8 @@ export default defineConfig({
         // Only the app itself is cached. Bookings, chats and payments always come fresh from the API.
         navigateFallbackDenylist: [/^\/api\//, /^\/hubs\//],
         runtimeCaching: [],
+        // Providers don't keep the admin pages on their phone; an admin's browser loads them when they are opened.
+        globIgnores: ['**/adminArea-*.js'],
       },
     }),
   ],

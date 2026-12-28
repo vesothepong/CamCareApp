@@ -1,6 +1,6 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import { LogOut, Menu, X } from 'lucide-react'
-import { useState } from 'react'
+import { Suspense, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { NavLink, Outlet, useNavigate } from 'react-router'
 import { AlertBell } from './AlertBell'
@@ -13,6 +13,7 @@ import { useMyApplication } from '@/pages/provider/application/useMyApplication'
 import { useQuery } from '@tanstack/react-query'
 import { adminApi, pendingKey } from '@/lib/admin'
 import { useChatLiveBridge, useUnreadChats } from '@/pages/provider/chat/live'
+import { Skeleton } from '@/components/ui/states'
 import { cn } from '@/lib/utils'
 
 /**
@@ -67,7 +68,7 @@ export function AppShell({ area }: { area: Area }) {
 
       <main id="main" tabIndex={-1} className="pb-24 lg:pb-0 lg:pl-64 focus:outline-none">
         <div className="mx-auto w-full max-w-6xl px-4 py-5 sm:px-6 lg:px-8 lg:py-8">
-          <Outlet />
+          <Suspense fallback={<Skeleton className="h-72 rounded-[var(--radius-card)]" />}><Outlet /></Suspense>
         </div>
       </main>
 

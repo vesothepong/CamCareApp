@@ -7,10 +7,14 @@ import './index.css'
 import { UpdatePrompt } from '@/components/UpdatePrompt'
 import { ApiError } from '@/lib/api'
 import { session } from '@/lib/session'
-import { router } from '@/router'
+import { preloadArea, router } from '@/router'
 
 // Is there still a session cookie from an earlier visit? The guards show a spinner until this answers.
 void session.restore()
+preloadArea(window.location.pathname)
+
+// A tab left open over an update asks for files that are gone: load the new version instead of showing an error.
+window.addEventListener('vite:preloadError', () => window.location.reload())
 
 const queryClient = new QueryClient({
   defaultOptions: {

@@ -1,0 +1,12 @@
+/** Every page of the provider area, in one file so the browser loads them together: moving between them never waits. */
+export { ProviderGate } from './application/ProviderGate'
+export { ApplyPage } from './application/ApplyPage'
+export { OverviewPage } from './OverviewPage'
+export { BookingsPage } from './bookings/BookingsPage'
+export { BookingDetailPage } from './bookings/BookingDetailPage'
+export { ChatPage } from './chat/ChatPage'
+export { ConversationPage } from './chat/ConversationPage'
+export { SetupPage } from './setup/SetupPage'
+export { EarningsPage } from './earnings/EarningsPage'
+export { ProviderReviewsPage } from './reviews/ReviewsPage'
+export { SettingsPage } from './settings/SettingsPage'
