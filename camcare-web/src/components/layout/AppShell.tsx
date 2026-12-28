@@ -12,6 +12,7 @@ import { session, useSession, type Me } from '@/lib/session'
 import { useMyApplication } from '@/pages/provider/application/useMyApplication'
 import { useQuery } from '@tanstack/react-query'
 import { adminApi, pendingKey } from '@/lib/admin'
+import { RefusedNotices } from '@/pages/provider/chat/RefusedNotices'
 import { useChatLiveBridge, useUnreadChats } from '@/pages/provider/chat/live'
 import { Skeleton } from '@/components/ui/states'
 import { cn } from '@/lib/utils'
@@ -31,7 +32,7 @@ export function AppShell({ area }: { area: Area }) {
 
   return (
     <div className="min-h-dvh bg-page">
-      {area === 'provider' && <ChatBridge />}
+      {area === 'provider' && <><ChatBridge /><RefusedNotices /></>}
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-4 focus:py-2">
         {t('app.skipToContent')}
       </a>
