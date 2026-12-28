@@ -407,6 +407,12 @@ struct QuotationVersion: Codable, Identifiable, Hashable, Sendable {
     let proposedEnd: Date?
     let createdAt: Date
     let lines: [QuotationLine]
+    /// Set while the price waits for an answer and is for another time: the time the customer knows.
+    var previousStart: Date? = nil
+    /// With `previousStart`: only the time changed.
+    var samePrice: Bool? = nil
+
+    var newTime: NewTime? { NewTime(old: previousStart, new: proposedStart, samePrice: samePrice) }
 }
 
 /// GET /api/v1/bookings/{id}/quotation: every version, oldest first.

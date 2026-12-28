@@ -395,8 +395,14 @@ struct BookingDetailView: View {
             Button("Confirm the job is done") { Task { await run("confirm") } }
                 .buttonStyle(.primary)
         } else if let version = pendingQuotation {
-            Button("Accept and pay \(Format.money(version.total, version.currency))") {
+            Button {
                 Task { if await decide(.accept) { paying = true } }
+            } label: {
+                if let newTime = version.newTime {
+                    Text("Accept \(newTime.short) and pay \(Format.money(version.total, version.currency))")
+                } else {
+                    Text("Accept and pay \(Format.money(version.total, version.currency))")
+                }
             }
             .buttonStyle(.primary)
             PayInAppNote()
@@ -645,11 +651,12 @@ struct QuotationCardView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Price")
+                Text(version.newTime?.samePrice == true ? "New time" : "Price")
                     .font(Fonts.headline).foregroundStyle(Palette.ink)
                 Spacer()
                 StatusPill(text: statusText, kind: statusKind)
             }
+            if let newTime = version.newTime { NewTimeNote(change: newTime) }
             ForEach(Array(version.lines.enumerated()), id: \.offset) { _, line in
                 HStack(alignment: .firstTextBaseline) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -670,7 +677,10 @@ struct QuotationCardView: View {
                 Text(Format.money(version.total, version.currency)).font(Fonts.app(18, .semibold, relativeTo: .headline))
             }
             .foregroundStyle(Palette.ink)
-            if let start = version.proposedStart {
+            if version.newTime?.samePrice == true {
+                Text("The price is the same.").font(Fonts.caption).foregroundStyle(Palette.muted)
+            }
+            if version.newTime == nil, let start = version.proposedStart {
                 Label("Job: \(CambodiaTime.day(start)) at \(CambodiaTime.time(start))", systemImage: "calendar")
                     .font(Fonts.caption).foregroundStyle(Palette.muted)
             }

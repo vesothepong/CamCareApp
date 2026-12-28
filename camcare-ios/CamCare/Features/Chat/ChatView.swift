@@ -398,7 +398,7 @@ private struct RequestBubble: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("You asked for a price").font(Fonts.headline).foregroundStyle(Palette.ink)
                 Spacer(minLength: 8)
-                StatusPill(text: request.choseAnother == true ? String(localized: "Closed") : request.status.label, kind: request.status.pillKind)
+                StatusPill(text: request.choseAnother == true ? String(localized: "Closed") : request.status == .requested ? String(localized: "Waiting") : request.status.label, kind: request.status.pillKind)
             }
             if let service { Text(service).font(Fonts.caption).foregroundStyle(Palette.muted) }
             if !photos.isEmpty {
@@ -450,12 +450,14 @@ private struct PriceBubble: View {
     var body: some View {
         let step = price.step()
         let open = step == .answer || step == .pay
+        let newTime = step == .answer ? price.newTime : nil
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Price").font(Fonts.headline).foregroundStyle(Palette.ink)
+                Text(newTime?.samePrice == true ? "New time" : "Price").font(Fonts.headline).foregroundStyle(Palette.ink)
                 Spacer(minLength: 8)
                 StatusPill(text: Self.label(step), kind: open ? .active : (step == .paid ? .done : .ended))
             }
+            if let newTime { NewTimeNote(change: newTime) }
             if step != .replaced, let lines = price.lines {
                 ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                     HStack(alignment: .firstTextBaseline) {
@@ -473,7 +475,10 @@ private struct PriceBubble: View {
                 Text(Format.money(price.total, price.currency)).font(Fonts.app(20, .semibold, relativeTo: .title3))
             }
             .foregroundStyle(step == .replaced ? Palette.muted : Palette.ink)
-            if step != .replaced, let start = price.jobStart {
+            if newTime?.samePrice == true {
+                Text("The price is the same.").font(Fonts.caption).foregroundStyle(Palette.muted)
+            }
+            if step != .replaced, newTime == nil, let start = price.jobStart {
                 Label("Job time: \(CambodiaTime.when(start))", systemImage: "calendar").font(Fonts.caption).foregroundStyle(Palette.muted)
             }
             if let note = price.note, !note.isEmpty {
@@ -486,7 +491,11 @@ private struct PriceBubble: View {
                     if busy {
                         ProgressView().tint(Palette.onPrimary)
                     } else {
-                        Text(step == .pay ? "Pay \(Format.money(price.total, price.currency))" : "Accept and pay \(Format.money(price.total, price.currency))")
+                        if let newTime {
+                            Text("Accept \(newTime.short) and pay \(Format.money(price.total, price.currency))")
+                        } else {
+                            Text(step == .pay ? "Pay \(Format.money(price.total, price.currency))" : "Accept and pay \(Format.money(price.total, price.currency))")
+                        }
                     }
                 }
                 .buttonStyle(.primary)
@@ -519,6 +528,26 @@ private struct PriceBubble: View {
         case .tooLate: String(localized: "Expired")
         case .ended: String(localized: "Ended")
         }
+    }
+}
+
+/// The provider changed the time: the old one crossed out, the new one large. A small grey line is easy to miss.
+struct NewTimeNote: View {
+    let change: NewTime
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(CambodiaTime.dayAndTime(change.old)).font(Fonts.caption).strikethrough()
+            Label(CambodiaTime.dayAndTime(change.new), systemImage: "clock.fill").font(Fonts.app(17, .semibold, relativeTo: .headline))
+            Text("The provider changed the time. Is this OK for you?").font(Fonts.caption)
+        }
+        .foregroundStyle(Palette.warning)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.warningTint, in: .rect(cornerRadius: Metrics.fieldRadius))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text("The provider changed the time from \(CambodiaTime.dayAndTime(change.old)) to \(CambodiaTime.dayAndTime(change.new)). Is this OK for you?"))
     }
 }
 

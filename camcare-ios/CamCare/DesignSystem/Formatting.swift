@@ -46,6 +46,12 @@ enum CambodiaTime {
         date.formatted(Date.FormatStyle(locale: AppLanguage.current.locale, timeZone: zone).weekday(.wide).day().month(.wide))
     }
 
+    /// "Wed 30 Dec, 8:30 AM": the weekday helps when somebody has to say yes to another time.
+    static func dayAndTime(_ date: Date) -> String {
+        let day = date.formatted(Date.FormatStyle(locale: AppLanguage.current.locale, timeZone: zone).weekday(.abbreviated).day().month(.abbreviated))
+        return "\(day), \(time(date))"
+    }
+
     /// "Today, 10:30", "Yesterday, 18:05" or "21 Dec, 10:30": when an alert came, in a tight row.
     static func when(_ date: Date, now: Date = .now) -> String {
         let cal = calendar

@@ -27,6 +27,16 @@
         }
       }
     },
+    "Accept %@ and pay %@" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ទទួលយក %1$@ និងបង់ %2$@"
+          }
+        }
+      }
+    },
     "Add a photo (optional)" : {
       "localizations" : {
         "km" : {
@@ -2270,6 +2280,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "មានអ្នកផ្តល់សេវាថ្មីចូលរួមរៀងរាល់សប្តាហ៍។ ទាញចុះក្រោម ដើម្បីពិនិត្យម្តងទៀត។"
+          }
+        }
+      }
+    },
+    "New time" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ពេលវេលាថ្មី"
           }
         }
       }
@@ -6679,6 +6699,16 @@
         }
       }
     },
+    "The price is the same." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "តម្លៃនៅដដែល។"
+          }
+        }
+      }
+    },
     "We told them you chose someone else. You don't need to write to them." : {
       "localizations" : {
         "km" : {
@@ -6955,6 +6985,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "អ្នកផ្តល់សេវាអាចចាប់ផ្តើមការងារបន្ថែមឥឡូវនេះ។"
+          }
+        }
+      }
+    },
+    "The provider changed the time from %@ to %@. Is this OK for you?" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកផ្តល់សេវាបានប្តូរពេលវេលាពី %1$@ ទៅ %2$@។ តើអ្នកយល់ព្រមទេ?"
+          }
+        }
+      }
+    },
+    "The provider changed the time. Is this OK for you?" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកផ្តល់សេវាបានប្តូរពេលវេលា។ តើអ្នកយល់ព្រមទេ?"
           }
         }
       }

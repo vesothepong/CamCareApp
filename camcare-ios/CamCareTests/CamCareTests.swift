@@ -289,6 +289,17 @@ struct ChatTests {
         #expect(try card("pending", "quoted").lines?.first?.description == "Fix the leak")
     }
 
+    @Test func anotherTimeThanExpectedIsNamed() throws {
+        let eight = try #require(JSONCoding.parseDate("2030-01-15T01:00:00Z")) // 8:00 AM in Phnom Penh
+        let half = try #require(JSONCoding.parseDate("2030-01-15T01:30:00Z"))
+        let nextDay = try #require(JSONCoding.parseDate("2030-01-16T01:30:00Z"))
+        let same = try #require(NewTime(old: eight, new: half, samePrice: true))
+        #expect(same.samePrice && same.short == CambodiaTime.time(half))
+        #expect(NewTime(old: eight, new: nextDay, samePrice: false)?.short == CambodiaTime.when(nextDay))
+        #expect(NewTime(old: nil, new: half, samePrice: nil) == nil)
+        #expect(NewTime(old: half, new: half, samePrice: true) == nil)
+    }
+
     @Test func aRequestsPhotosGoOnItsCard() throws {
         func message(_ id: Int, _ rest: String) throws -> ChatMessage {
             let json = """

@@ -25,8 +25,15 @@ struct QuotationCardInfo: Codable, Hashable, Identifiable, Sendable {
     var jobEnd: Date? = nil
     /// Where the booking stands: an accepted price still has to be paid.
     var bookingStatus: BookingStatus? = nil
+    /// Set while the price waits for an answer and is for another time: the time the customer knows.
+    var previousStart: Date? = nil
+    /// With `previousStart`: only the time changed.
+    var samePrice: Bool? = nil
 
     var id: UUID { versionId }
+
+    /// The provider wants another time than the customer expects.
+    var newTime: NewTime? { NewTime(old: previousStart, new: jobStart, samePrice: samePrice) }
 
     /// What the customer can still do with this price.
     enum Step: Equatable { case answer, pay, paid, replaced, declined, tooLate, ended }
@@ -48,6 +55,26 @@ struct QuotationCardInfo: Codable, Hashable, Identifiable, Sendable {
             return validUntil > now ? .answer : .tooLate
         case .revisionRequested, .unknown: return .ended
         }
+    }
+}
+
+/// A price for another time than the customer expects: the old time and the new one.
+struct NewTime: Hashable, Sendable {
+    let old: Date
+    let new: Date
+    /// Only the time changed, the total is the same as before.
+    let samePrice: Bool
+
+    init?(old: Date?, new: Date?, samePrice: Bool?) {
+        guard let old, let new, old != new else { return nil }
+        self.old = old
+        self.new = new
+        self.samePrice = samePrice == true
+    }
+
+    /// For the pay button: the time alone when the day stays the same, "30 Dec, 8:30 AM" when the day changes too.
+    var short: String {
+        CambodiaTime.apiDate(old) == CambodiaTime.apiDate(new) ? CambodiaTime.time(new) : CambodiaTime.when(new)
     }
 }
 
