@@ -1,3 +1,5 @@
+import i18n from '@/i18n'
+
 /**
  * Talks to the CamCare backend. Every page goes through here, so errors look the same everywhere.
  *
@@ -21,7 +23,7 @@ export class ApiError extends Error {
   }
 }
 
-export const offlineError = () => new ApiError(0, 'network.offline', "Can't reach CamCare. Check your internet connection and try again.")
+export const offlineError = () => new ApiError(0, 'network.offline', i18n.t('common.offline'))
 
 type Options = {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
@@ -65,7 +67,7 @@ export function buildUrl(path: string, query?: Options['query']): string {
 export async function api<T>(path: string, options: Options = {}): Promise<T> {
   const { method = 'GET', body, query, signal, auth = true } = options
   // Tells the backend this is the web app, so sign-in keeps the refresh token in an HttpOnly cookie (step 10.2).
-  const headers: Record<string, string> = { Accept: 'application/json', 'X-CamCare-Client': 'web' }
+  const headers: Record<string, string> = { Accept: 'application/json', 'X-CamCare-Client': 'web', 'Accept-Language': i18n.language === 'km' ? 'km' : 'en' }
   let payload: BodyInit | undefined
 
   if (body instanceof FormData) {
@@ -113,6 +115,6 @@ export async function problem(response: Response): Promise<ApiError> {
     Object.entries(body.errors ?? {}).map(([key, value]) => [key.charAt(0).toLowerCase() + key.slice(1), value]),
   )
   const firstField = Object.values(fields)[0]?.[0]
-  const message = body.detail ?? firstField ?? body.title ?? `Something went wrong (${response.status}). Please try again.`
+  const message = body.detail ?? firstField ?? body.title ?? i18n.t('common.failed', { status: response.status })
   return new ApiError(response.status, body.code ?? `http.${response.status}`, message, fields)
 }

@@ -17,6 +17,31 @@ describe('session', () => {
     expect(session.snapshot()).toEqual({ status: 'signedOut' })
   })
 
+  it.each([['offline', null], ['too many requests', 429], ['the server is restarting', 503]])('never signs anyone out for: %s', async (_, status) => {
+    vi.useFakeTimers()
+    let down = false
+    const answer = (good: { status: number; body?: unknown }) => () => {
+      if (!down) return good
+      if (status === null) throw new TypeError('Failed to fetch')
+      return { status, body: { title: 'Busy' } }
+    }
+    fakeApi({ 'POST /api/v1/auth/refresh': answer({ status: 200, body: { ...tokens, expiresInSeconds: 1 } }), 'GET /api/v1/me': answer({ status: 200, body: sampleMe(['provider']) }) })
+    const session = await freshSession()
+
+    down = true
+    await session.restore()
+    expect(session.snapshot()).toMatchObject({ status: 'checking', failed: { status: status ?? 0 } })
+    down = false
+    await vi.advanceTimersByTimeAsync(5_100) // it looks again by itself
+    expect(session.snapshot().status).toBe('signedIn')
+
+    down = true
+    const { api } = await import('./api')
+    await expect(api('me')).rejects.toMatchObject({ status: status ?? 0 }) // the page shows this error; the person stays signed in
+    expect(session.snapshot().status).toBe('signedIn')
+    vi.useRealTimers()
+  })
+
   it('restores a session from the cookie and loads who is signed in', async () => {
     const { calls } = fakeApi({
       'POST /api/v1/auth/refresh': () => ({ status: 200, body: tokens }),

@@ -16,7 +16,8 @@ export type Me = {
 /** Why a signed-in person was signed out: the session ran out, an admin suspended the account, or it was deleted. */
 export type EndReason = 'expired' | 'suspended' | 'deleted'
 
-export type SessionState = { status: 'checking' } | { status: 'signedOut'; reason?: EndReason } | { status: 'signedIn'; me: Me }
+/** `failed`: CamCare could not be reached (or was too busy), so nobody knows yet who is signed in. The page offers to try again. */
+export type SessionState = { status: 'checking'; failed?: ApiError } | { status: 'signedOut'; reason?: EndReason } | { status: 'signedIn'; me: Me }
 
 type Tokens = { accessToken: string; expiresInSeconds: number; isNewUser?: boolean | null }
 
@@ -31,6 +32,7 @@ class Session {
   private accessToken: string | null = null
   private expiresAt = 0
   private refreshing: Promise<boolean> | null = null
+  private retry: ReturnType<typeof setTimeout> | undefined
 
   constructor() {
     configureApi({
@@ -48,11 +50,19 @@ class Session {
 
   /** On page load: is there still a session cookie? */
   async restore() {
-    if (await this.refresh()) {
-      await this.loadMe()
-    } else {
-      this.set({ status: 'signedOut' })
+    clearTimeout(this.retry)
+    try {
+      if (await this.refresh()) await this.loadMe()
+      else this.set({ status: 'signedOut' })
+    } catch (error) {
+      this.waitForServer(error as ApiError)
     }
+  }
+
+  /** The person may well be signed in: say what is wrong and look again in a few seconds, instead of asking for the password. */
+  private waitForServer(error: ApiError) {
+    this.set({ status: 'checking', failed: error })
+    this.retry = setTimeout(() => void this.restore(), 5_000)
   }
 
   // Providers (and customers who want to become one) sign in with email and password, as in the iOS app.
@@ -118,9 +128,8 @@ class Session {
       if (!hasSavedLanguage() && (me.language === 'en' || me.language === 'km') && i18n.language !== me.language) setLanguage(me.language)
       this.set({ status: 'signedIn', me })
     } catch (error) {
-      if (error instanceof ApiError && error.status === 0) {
-        // Offline right after the cookie worked: keep trying quietly instead of signing out.
-        this.set({ status: 'signedOut' })
+      if (isTemporary(error)) {
+        this.waitForServer(error)
         return
       }
       this.end()
@@ -140,12 +149,14 @@ class Session {
     return (await this.refresh()) ? this.accessToken : null
   }
 
+  /** False when the session has ended. Throws when that is not known: offline, too many requests, or the server is restarting. */
   private refresh(): Promise<boolean> {
     this.refreshing ??= (async () => {
       try {
         this.keep(await api<Tokens>('auth/refresh', { method: 'POST', body: {}, auth: false }))
         return true
-      } catch {
+      } catch (error) {
+        if (isTemporary(error)) throw error
         this.accessToken = null
         return false
       } finally {
@@ -166,6 +177,11 @@ class Session {
     this.state = next
     this.listeners.forEach((listener) => listener())
   }
+}
+
+/** An error that says nothing about the session: it must never sign anyone out. */
+function isTemporary(error: unknown): error is ApiError {
+  return error instanceof ApiError && (error.status === 0 || error.status === 429 || error.status >= 500)
 }
 
 export const session = new Session()

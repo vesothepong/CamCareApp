@@ -3,6 +3,7 @@ import { ArrowLeft } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { AuthLayout } from '@/components/auth/AuthLayout'
+import { SessionCheck } from '@/components/auth/SessionCheck'
 import { Button } from '@/components/ui/button'
 import { ErrorState } from '@/components/ui/states'
 import { FullPageSpinner } from '@/components/ui/spinner'
@@ -23,7 +24,7 @@ export function ApplyPage() {
   const application = useMyApplication()
   const [params] = useSearchParams()
 
-  if (state.status === 'checking') return <FullPageSpinner label={t('auth.checking')} />
+  if (state.status === 'checking') return <SessionCheck failed={state.failed} />
   if (state.status === 'signedOut') return <Navigate to="/sign-in" replace />
   if (application.isPending) return <FullPageSpinner label={t('common.loading')} />
   if (application.isError) {
