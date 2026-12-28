@@ -14,6 +14,10 @@ public sealed class ApiOptions
     [Range(1, 1000)]
     public int AuthRequestsPerMinute { get; set; } = 10;
 
+    /// <summary>Session renewals per minute and address. They happen by themselves, for everybody behind one address.</summary>
+    [Range(1, 10_000)]
+    public int RefreshRequestsPerMinute { get; set; } = 100;
+
     /// <summary>Origins of the provider and admin web platform that may call the API from a browser.</summary>
     public string[] AllowedOrigins { get; set; } = [];
 

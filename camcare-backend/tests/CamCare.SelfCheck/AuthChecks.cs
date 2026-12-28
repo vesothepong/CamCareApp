@@ -136,9 +136,27 @@ internal static class AuthChecks
             var w = new World();
             var first = w.SignIn(PhoneText).Value!.Tokens;
             var second = w.Refresh(first.RefreshToken).Value!;
+            w.Clock.Advance(TimeSpan.FromSeconds(31));
             var replay = w.Refresh(first.RefreshToken);
             return replay.Failure?.Code == "session.reuse_detected" && w.Refresh(second.RefreshToken).Failure is not null
                 && w.Audit.Entries.Contains("auth.refresh_reuse_detected");
+        });
+        check("session: two tabs that renew at the same moment both stay signed in", () =>
+        {
+            var w = new World();
+            var first = w.SignIn(PhoneText).Value!.Tokens;
+            var tabA = w.Refresh(first.RefreshToken).Value!;
+            w.Clock.Advance(TimeSpan.FromSeconds(20));
+            var tabB = w.Refresh(first.RefreshToken);
+            return tabB.IsSuccess && w.Refresh(tabA.RefreshToken).IsSuccess && w.Refresh(tabB.Value!.RefreshToken).IsSuccess;
+        });
+        check("session: after signing out, the token used just before does not bring the session back", () =>
+        {
+            var w = new World();
+            var first = w.SignIn(PhoneText).Value!.Tokens;
+            var second = w.Refresh(first.RefreshToken).Value!;
+            w.Tokens.RevokeFamilyAsync(w.Tokens.All[0].FamilyId, w.Clock.UtcNow, CancellationToken.None).Wait();
+            return w.Refresh(first.RefreshToken).Failure is not null && w.Refresh(second.RefreshToken).Failure is not null;
         });
         check("session: an expired refresh token is refused", () =>
         {
@@ -563,6 +581,7 @@ internal sealed class MemTokens : IRefreshTokenRepository
     public List<RefreshToken> All { get; } = [];
     public Task AddAsync(RefreshToken t, CancellationToken ct) { All.Add(t); return Task.CompletedTask; }
     public Task<RefreshToken?> FindByHashAsync(string hash, CancellationToken ct) => Task.FromResult(All.FirstOrDefault(t => t.TokenHash == hash));
+    public Task<bool> HasLiveTokenAsync(Guid family, DateTimeOffset now, CancellationToken ct) => Task.FromResult(All.Any(t => t.FamilyId == family && !t.IsRevoked && !t.IsExpired(now)));
     public Task RevokeFamilyAsync(Guid family, DateTimeOffset now, CancellationToken ct)
     {
         foreach (var t in All.Where(t => t.FamilyId == family && !t.IsRevoked)) { t.Revoke(now); }

@@ -53,10 +53,15 @@ s, b, _ = call("POST", "/api/v1/auth/refresh", {}, cookie=c2)
 check("without the web header the cookie is ignored (forged cross-site requests cannot use it)", s == 401 and b.get("code") == "auth.refresh_missing")
 
 s, b, set_cookie = call("POST", "/api/v1/auth/refresh", {}, web=True, cookie=c1)
+c3 = cookie_value(set_cookie)
+check("a second tab that renews at the same moment stays signed in too", s == 200 and c3 and c3 not in (c1, c2))
+call("POST", "/test/advance/1")
+s, b, set_cookie = call("POST", "/api/v1/auth/refresh", {}, web=True, cookie=c1)
 check("replaying the old cookie is caught as reuse, and the cookie is cleared", s == 401 and any(h.startswith("camcare_refresh=;") for h in set_cookie))
 
 s, b, _ = call("POST", "/api/v1/auth/refresh", {}, web=True, cookie=c2)
-check("reuse detection ended the whole family, so the newer cookie stops working too", s == 401)
+s = s if s != 401 else call("POST", "/api/v1/auth/refresh", {}, web=True, cookie=c3)[0]
+check("reuse detection ended the whole family, so the newer cookies stop working too", s == 401)
 
 # Sign-in routes allow 10 calls a minute from one address; wait for a fresh minute.
 time.sleep(61)

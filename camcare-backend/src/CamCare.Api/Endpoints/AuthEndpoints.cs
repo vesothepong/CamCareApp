@@ -97,7 +97,7 @@ public static class AuthEndpoints
             }
 
             return WebSession.TokenAnswer(http, TokenResponse.From(result.Value!, clock.UtcNow));
-        }).WithName("RefreshSession");
+        }).RequireRateLimiting("refresh").WithName("RefreshSession"); // instead of the group's limit for signing in
 
         auth.MapPost("/logout", async (RefreshBody? body, LogoutHandler handler, HttpContext http, CancellationToken ct) =>
         {

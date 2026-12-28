@@ -85,6 +85,9 @@ public interface IRefreshTokenRepository
 
     Task<RefreshToken?> FindByHashAsync(string tokenHash, CancellationToken cancellationToken);
 
+    /// <summary>The session goes on: one of its tokens still works.</summary>
+    Task<bool> HasLiveTokenAsync(Guid familyId, DateTimeOffset now, CancellationToken cancellationToken);
+
     Task RevokeFamilyAsync(Guid familyId, DateTimeOffset now, CancellationToken cancellationToken);
 
     Task RevokeAllForUserAsync(Guid userId, DateTimeOffset now, CancellationToken cancellationToken);

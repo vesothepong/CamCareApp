@@ -23,6 +23,14 @@ public sealed class RefreshToken : Entity
 
     public bool IsRevoked => RevokedAt is not null;
 
+    /// <summary>
+    /// Two tabs can renew at the same moment, and an answer can get lost on a bad connection: the token used up seconds ago
+    /// then comes back, and that is not a copied one.
+    /// </summary>
+    public static readonly TimeSpan ReuseGrace = TimeSpan.FromSeconds(30);
+
+    public bool WasJustReplaced(DateTimeOffset now) => ReplacedBy is not null && RevokedAt is { } used && now - used <= ReuseGrace;
+
     public bool IsExpired(DateTimeOffset now) => now >= ExpiresAt;
 
     public IReadOnlyList<string> AuthMethods => Amr.Split(' ', StringSplitOptions.RemoveEmptyEntries);

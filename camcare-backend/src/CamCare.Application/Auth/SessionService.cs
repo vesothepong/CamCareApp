@@ -20,6 +20,10 @@ public sealed class SessionService(
     public Task<SessionTokens> RotateAsync(RefreshToken previous, User user, CancellationToken cancellationToken) =>
         IssueAsync(user, previous.FamilyId, previous.AuthMethods, previous, cancellationToken);
 
+    /// <summary>Another token for the same session, next to the one that already replaced <paramref name="used"/>.</summary>
+    public Task<SessionTokens> ContinueAsync(RefreshToken used, User user, CancellationToken cancellationToken) =>
+        IssueAsync(user, used.FamilyId, used.AuthMethods, previous: null, cancellationToken);
+
     private async Task<SessionTokens> IssueAsync(User user, Guid familyId, IReadOnlyCollection<string> authMethods, RefreshToken? previous, CancellationToken cancellationToken)
     {
         var now = clock.UtcNow;

@@ -113,7 +113,9 @@ public sealed class RefreshHandler(
             return Invalid();
         }
 
-        if (existing.IsRevoked)
+        // Only while the session goes on: after signing out, its newest token is revoked too.
+        var again = existing.WasJustReplaced(now) && await tokens.HasLiveTokenAsync(existing.FamilyId, now, cancellationToken);
+        if (existing.IsRevoked && !again)
         {
             // A used token came back: the token was copied. End every session that descends from it.
             await tokens.RevokeFamilyAsync(existing.FamilyId, now, cancellationToken);
@@ -130,7 +132,7 @@ public sealed class RefreshHandler(
             return Invalid();
         }
 
-        var next = await sessions.RotateAsync(existing, user, cancellationToken);
+        var next = again ? await sessions.ContinueAsync(existing, user, cancellationToken) : await sessions.RotateAsync(existing, user, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         return Result.Ok(next);
     }
