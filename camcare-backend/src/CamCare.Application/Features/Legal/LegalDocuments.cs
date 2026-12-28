@@ -47,7 +47,7 @@ public static class LegalDocuments
             We do not sell your information, and we do not use it for advertising.
             """),
         new("Who sees what", """
-            • A provider sees your name, phone number and the job address only for bookings with them, and the exact address and map place only after accepting.
+            • A provider sees your name, phone number and the job address only for bookings with them, and the exact address and map place only after you have paid.
             • Customers see a provider's business name, photos, services and reviews, and about how far away they are, never the base itself.
             • Reviews show a short name, such as "Srey P.".
             • CamCare staff see what they need for support, safety and payments. Every sensitive action they take is recorded.
@@ -89,7 +89,7 @@ public static class LegalDocuments
             យើងមិនលក់ព័ត៌មានរបស់អ្នក ហើយមិនប្រើវាសម្រាប់ការផ្សាយពាណិជ្ជកម្មទេ។
             """),
         new("អ្នកណាឃើញអ្វី", """
-            • អ្នកផ្តល់សេវាឃើញឈ្មោះ លេខទូរស័ព្ទ និងអាសយដ្ឋានការងាររបស់អ្នក តែសម្រាប់ការកក់ជាមួយពួកគេប៉ុណ្ណោះ ហើយអាសយដ្ឋានពិតប្រាកដ និងទីតាំងលើផែនទី បង្ហាញតែក្រោយពេលពួកគេទទួលយក។
+            • អ្នកផ្តល់សេវាឃើញឈ្មោះ លេខទូរស័ព្ទ និងអាសយដ្ឋានការងាររបស់អ្នក តែសម្រាប់ការកក់ជាមួយពួកគេប៉ុណ្ណោះ ហើយអាសយដ្ឋានពិតប្រាកដ និងទីតាំងលើផែនទី បង្ហាញតែក្រោយពេលអ្នកបានបង់ប្រាក់។
             • អតិថិជនឃើញឈ្មោះអាជីវកម្ម រូបថត សេវា និងការវាយតម្លៃរបស់អ្នកផ្តល់សេវា និងចម្ងាយប្រហែល ប៉ុន្តែមិនឃើញទីតាំងមូលដ្ឋានទេ។
             • ការវាយតម្លៃបង្ហាញឈ្មោះខ្លី ដូចជា "Srey P."។
             • បុគ្គលិក CamCare ឃើញអ្វីដែលពួកគេត្រូវការសម្រាប់ជំនួយ សុវត្ថិភាព និងការបង់ប្រាក់។ សកម្មភាពសំខាន់ៗរបស់ពួកគេត្រូវបានកត់ត្រាទុក។
