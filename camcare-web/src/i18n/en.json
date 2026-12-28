@@ -594,6 +594,13 @@
       "jobTime": "Job time",
       "goNow": "You can see the address on the booking page now."
     },
+    "refused": {
+      "tag": "Said no",
+      "title": "{{name}} said no to {{price}}",
+      "body": "This request is closed. {{name}} must ask again to get a new price.",
+      "open": "Open chat",
+      "customer": "The customer"
+    },
     "notes": {
       "newPrice": "Asked for a new price.",
       "accepted": "Accepted the price: {{value}}.",

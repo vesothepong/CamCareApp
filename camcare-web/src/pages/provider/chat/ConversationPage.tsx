@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, ArrowUp, CalendarClock, FileText, ImagePlus, WifiOff } from 'lucide-react'
+import { ArrowLeft, ArrowUp, CalendarClock, CircleX, FileText, ImagePlus, WifiOff } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router'
@@ -10,7 +10,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { ApiError } from '@/lib/api'
 import { chatApi, liveChat, mergeMessages, noteText, pageSize, preparePhoto, withRequestPhotos, type ChatMessage, type ConversationSummary } from '@/lib/chat'
 import { bookingsApi, canQuote, revisionAsked, type Booking } from '@/lib/bookings'
-import { day, time, type Language } from '@/lib/format'
+import { day, money, time, type Language } from '@/lib/format'
 import { useSession } from '@/lib/session'
 import { cn } from '@/lib/utils'
 import { ReasonDialog, useBookingAction } from '../bookings/actions'
@@ -168,6 +168,11 @@ function Conversation({ summary }: { summary: ConversationSummary }) {
   const { shown, photos } = withRequestPhotos(messages)
   // The request the buttons are for: the newest one in this chat that still needs a price, or their newest booking.
   const openRequest = [...messages].reverse().find((m) => m.request && ['requested', 'quoted'].includes(m.request.status))?.bookingId ?? summary.bookingId
+  // Their newest request ended with a no, and nothing newer is open.
+  const lastRequest = [...messages].reverse().find((m) => m.request)?.request
+  const refused = lastRequest?.status === 'rejected'
+    ? [...messages].reverse().find((m) => m.quotation?.bookingId === lastRequest.bookingId && m.quotation.status === 'rejected')?.quotation
+    : undefined
   const lastSeenMine = [...messages].reverse().find((m) => m.senderId === myId && m.readAt)?.id
 
   return (
@@ -246,6 +251,15 @@ function Conversation({ summary }: { summary: ConversationSummary }) {
         </p>
       )}
 
+      {refused && (
+        <div role="status" className="flex items-start gap-3 border-t border-border/70 bg-danger-tint px-4 py-3 text-danger">
+          <CircleX aria-hidden className="mt-0.5 size-5 shrink-0" />
+          <div className="min-w-0">
+            <p className="break-words text-[15px] font-semibold">{t('chat.refused.title', { name: summary.otherPartyName, price: money(refused.total, refused.currency, language) })}</p>
+            <p className="text-[14px]">{t('chat.refused.body', { name: summary.otherPartyName })}</p>
+          </div>
+        </div>
+      )}
       {canWrite && openRequest && <RequestBar bookingId={openRequest} onChanged={refreshCards} />}
       {canWrite ? (
         <form className="flex items-end gap-2 border-t border-border/70 bg-surface p-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))]"

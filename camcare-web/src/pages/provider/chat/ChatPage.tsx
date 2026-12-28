@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next'
 import { NavLink, Outlet, useParams } from 'react-router'
 import { Card } from '@/components/ui/card'
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/states'
-import { previewText, type ConversationSummary } from '@/lib/chat'
+import { StatusPill } from '@/components/ui/status-pill'
+import { previewText, refusedPrice, type ConversationSummary } from '@/lib/chat'
 import { day, time, type Language } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { useConversations } from './live'
@@ -73,6 +74,7 @@ function ConversationRow({ summary }: { summary: ConversationSummary }) {
             </span>
           )}
         </span>
+        {refusedPrice(summary.lastMessage) && <StatusPill kind="problem" className="my-1">{t('chat.refused.tag')}</StatusPill>}
         <span className="block truncate text-[12px] text-muted">{summary.bookingCode ? t('chat.booking', { code: summary.bookingCode }) : t('chat.enquiry')}</span>
       </span>
     </NavLink>

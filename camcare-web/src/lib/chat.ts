@@ -147,6 +147,11 @@ export function noteText(body: string, t: (key: string, values: { value: string 
   return translated(notes, body, t)
 }
 
+/** The price a customer said no to, when that is what this note says. */
+export function refusedPrice(body: string | null) {
+  return /^Said no to the price: (.+)\.$/.exec(body ?? '')?.[1] ?? null
+}
+
 /** The last message in the chat list: the same notes, and what a request or a price card says. */
 export function previewText(body: string, t: (key: string, values: { value: string }) => string) {
   return translated([...notes, ...cards], body, t)
