@@ -177,10 +177,13 @@ function Detail({ booking }: { booking: Booking }) {
               </span>
             </Item>
           )}
-          <Item icon={Wallet} label={t('bookings.youReceive')}
-            value={booking.providerEarnings !== null && booking.total !== null
-              ? `${money(booking.providerEarnings, booking.currency, language)} (${t('bookings.total')} ${money(booking.total, booking.currency, language)}, ${t('bookings.afterFee', { fee: money(booking.commissionAmount ?? 0, booking.currency, language) })})`
-              : booking.total !== null ? money(booking.total, booking.currency, language) : t('bookings.afterQuote')} />
+          {/* A booking that closed without a price has nothing to receive. */}
+          {(booking.total !== null || canCancel(booking)) && (
+            <Item icon={Wallet} label={t('bookings.youReceive')}
+              value={booking.providerEarnings !== null && booking.total !== null
+                ? `${money(booking.providerEarnings, booking.currency, language)} (${t('bookings.total')} ${money(booking.total, booking.currency, language)}, ${t('bookings.afterFee', { fee: money(booking.commissionAmount ?? 0, booking.currency, language) })})`
+                : booking.total !== null ? money(booking.total, booking.currency, language) : t('bookings.afterQuote')} />
+          )}
           <Item icon={Hash} label={t('bookings.code')} value={booking.code} />
         </dl>
       </Card>

@@ -67,6 +67,20 @@ describe('provider bookings', () => {
     expect(await screen.findByText('Daun Penh. You see the exact address after Dara Sok pays.')).toBeInTheDocument()
   })
 
+  it('shows what a fixed-price job pays before the provider accepts', async () => {
+    provider([booking({ total: 25, commissionAmount: 3, providerEarnings: 22 })])
+    await renderApp('/provider/bookings/b1')
+    expect(await screen.findByText(/^\$22\.00 \(.*\$25\.00.*\$3\.00/)).toBeInTheDocument()
+    expect(screen.queryByText('Set by your price')).not.toBeInTheDocument()
+  })
+
+  it('says nothing about money on a request that expired without a price', async () => {
+    provider([booking({ status: 'expired', total: null })])
+    await renderApp('/provider/bookings/b1')
+    expect(await screen.findByText('CC-1001')).toBeInTheDocument()
+    expect(screen.queryByText('You receive')).not.toBeInTheDocument()
+  })
+
   it('links to the place on the map once the address is shown', async () => {
     provider([booking({ status: 'paid', addressLine: 'House 13', latitude: 11.57, longitude: 104.9 })])
     await renderApp('/provider/bookings/b1')
