@@ -85,6 +85,9 @@ public sealed record AdminDisputeRow(
 
     public Guid ProviderId { get; init; }
 
+    /// <summary>Nobody reported it: the app did, because nobody said if the job was done.</summary>
+    public bool Automatic => Bookings.LateJobsHandler.IsAutomatic(Reason);
+
     /// <summary>Set when the provider reported it: then <c>Reason</c> is their side, and <c>CustomerResponse</c> the customer's.</summary>
     public ProblemKind? Kind { get; init; }
 
@@ -103,6 +106,9 @@ public sealed record AdminDisputeRow(
 }
 
 public sealed record Payee(Guid ProviderId, string BusinessName, string? Phone, DateTimeOffset? LastPaidAt);
+
+/// <summary>All that was paid out to a provider in one currency.</summary>
+public sealed record PaidOut(Guid ProviderId, string Currency, decimal Amount);
 
 public sealed record PaidPayment(Guid Id, decimal Amount);
 
@@ -213,4 +219,10 @@ public interface IMoneyStore
 
     /// <summary>Providers who have earned anything, for the weekly payouts list.</summary>
     Task<IReadOnlyList<Payee>> ListPayeesAsync(CancellationToken cancellationToken);
+
+    /// <summary>The payouts of every provider, added up.</summary>
+    Task<IReadOnlyList<PaidOut>> SumPayoutsAsync(CancellationToken cancellationToken);
+
+    /// <summary>The accounts of these providers; one without an account is left out.</summary>
+    Task<IReadOnlyDictionary<Guid, PayoutAccountRecord>> FindPayoutAccountsAsync(IReadOnlyCollection<Guid> providerIds, CancellationToken cancellationToken);
 }

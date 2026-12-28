@@ -38,6 +38,9 @@ public sealed record DisputeView(Guid Id, string Reason, bool IsOpen, DisputeDec
 
     public string? CustomerPhotoUrl { get; init; }
 
+    /// <summary>Nobody reported it: the app did, because nobody said if the job was done.</summary>
+    public bool Automatic => Bookings.LateJobsHandler.IsAutomatic(Reason);
+
     /// <summary>What happens with the money if the customer says the provider's report is right.</summary>
     public decimal? RefundIfAgreed { get; init; }
 
@@ -527,16 +530,23 @@ public static class PayoutMath
     public static async Task<IReadOnlyList<PayoutBalance>> BalancesAsync(Guid providerId, IEarningsSource earnings, IReadOnlyList<PayoutRecord> payouts, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var lines = await earnings.ListAsync(providerId, cancellationToken);
-        var finished = lines.Where(l => EarningsHandler.StateOf(l) == EarningState.Earned).ToLookup(l => l.Currency, StringComparer.Ordinal);
-        var earned = finished.ToDictionary(g => g.Key, g => g.Sum(l => l.Earnings), StringComparer.Ordinal);
-        var released = finished.ToDictionary(g => g.Key, g => g.Where(l => IsReleased(l, now)).Sum(l => l.Earnings), StringComparer.Ordinal);
-        var paid = payouts.GroupBy(p => p.Currency, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Sum(p => p.Amount), StringComparer.Ordinal);
-        return earned.Keys.Union(paid.Keys).OrderBy(c => c, StringComparer.Ordinal)
+        var finished = lines.Where(l => EarningsHandler.StateOf(l) == EarningState.Earned)
+            .GroupBy(l => l.Currency, StringComparer.Ordinal)
+            .Select(g => new EarnedSum(providerId, g.Key, g.Sum(l => l.Earnings), g.Where(l => IsReleased(l, now)).Sum(l => l.Earnings)));
+        return Balances(finished, payouts.Select(p => new PaidOut(providerId, p.Currency, p.Amount)));
+    }
+
+    /// <summary>The same from sums, for the list of every provider.</summary>
+    public static IReadOnlyList<PayoutBalance> Balances(IEnumerable<EarnedSum> earned, IEnumerable<PaidOut> paid)
+    {
+        var sums = earned.ToDictionary(s => s.Currency, StringComparer.Ordinal);
+        var outgoing = paid.GroupBy(p => p.Currency, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Sum(p => p.Amount), StringComparer.Ordinal);
+        return sums.Keys.Union(outgoing.Keys).OrderBy(c => c, StringComparer.Ordinal)
             .Select(c =>
             {
-                var e = earned.GetValueOrDefault(c);
-                var p = paid.GetValueOrDefault(c);
-                var available = Math.Max(0, released.GetValueOrDefault(c) - p);
+                var e = sums.TryGetValue(c, out var s) ? s.Earned : 0m;
+                var p = outgoing.GetValueOrDefault(c);
+                var available = Math.Max(0, (s?.Released ?? 0m) - p);
                 return new PayoutBalance(c, e, p, available) { Clearing = Math.Max(0, e - p) - available };
             })
             .ToList();
@@ -582,23 +592,30 @@ public sealed class AdminMoneyHandler(
             .Select(r => r.Account is { } to ? r with { PayKhqr = KhqrTransfer.For(to.Khqr, to.AccountName, to.AccountNumber, r.Amount, r.Currency, now) } : r)
             .ToList();
         var disputes = await DisputesAsync(now, cancellationToken);
-        var payees = new List<PayeeView>();
-        foreach (var payee in await money.ListPayeesAsync(cancellationToken))
-        {
-            var history = await money.ListPayoutsAsync(payee.ProviderId, cancellationToken);
-            var balances = await PayoutMath.BalancesAsync(payee.ProviderId, earnings, history, now, cancellationToken);
-            if (balances.Any(b => b.Available > 0))
-            {
-                var account = await money.FindPayoutAccountAsync(payee.ProviderId, cancellationToken);
-                var due = balances.First(b => b.Available > 0);
-                payees.Add(new PayeeView(payee.ProviderId, payee.BusinessName, payee.Phone, account, balances, payee.LastPaidAt)
-                {
-                    PayKhqr = account is null ? null : KhqrTransfer.For(account.Khqr, account.AccountName, account.AccountNumber, due.Available, due.Currency, now),
-                });
-            }
-        }
+        return Result.Ok(new AdminMoneyView(refunds, disputes, await PayeesAsync(now, cancellationToken)));
+    }
 
-        return Result.Ok(new AdminMoneyView(refunds, disputes, payees.OrderByDescending(p => p.Balances.Sum(b => b.Available)).ToList()));
+    /// <summary>Who has money ready to be paid. Sums for all providers at once: asking for each one took a second with 400 of them.</summary>
+    private async Task<IReadOnlyList<PayeeView>> PayeesAsync(DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var earned = (await earnings.SumAsync(now - Booking.ReportWindow, cancellationToken)).ToLookup(s => s.ProviderId);
+        var paid = (await money.SumPayoutsAsync(cancellationToken)).ToLookup(p => p.ProviderId);
+        var due = (await money.ListPayeesAsync(cancellationToken))
+            .Select(p => (Payee: p, Balances: PayoutMath.Balances(earned[p.ProviderId], paid[p.ProviderId])))
+            .Where(p => p.Balances.Any(b => b.Available > 0))
+            .ToList();
+        var accounts = await money.FindPayoutAccountsAsync(due.Select(p => p.Payee.ProviderId).ToList(), cancellationToken);
+        return due.Select(p =>
+            {
+                var account = accounts.GetValueOrDefault(p.Payee.ProviderId);
+                var first = p.Balances.First(b => b.Available > 0);
+                return new PayeeView(p.Payee.ProviderId, p.Payee.BusinessName, p.Payee.Phone, account, p.Balances, p.Payee.LastPaidAt)
+                {
+                    PayKhqr = account is null ? null : KhqrTransfer.For(account.Khqr, account.AccountName, account.AccountNumber, first.Available, first.Currency, now),
+                };
+            })
+            .OrderByDescending(p => p.Balances.Sum(b => b.Available))
+            .ToList();
     }
 
     /// <summary>Staff sent a refund back to the customer: record the transfer reference.</summary>

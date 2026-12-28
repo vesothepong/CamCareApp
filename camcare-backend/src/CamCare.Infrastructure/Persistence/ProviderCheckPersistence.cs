@@ -59,14 +59,23 @@ internal sealed class ProviderCheckStore(AppDbContext db) : IProviderCheckStore
               SELECT p.user_id AS id, p.business_name, greatest({from}::timestamptz, coalesce(max(c.created_at), '-infinity')) AS since
               FROM provider_profiles p LEFT JOIN provider_checks c ON c.provider_id = p.user_id
               WHERE p.status = 'verified' GROUP BY p.user_id, p.business_name
-            ), jobs AS (
-              SELECT b.provider_id, b.status::text AS status, b.total, b.currency,
-                     coalesce((SELECT sum(l.amount) FROM quotation_line_items l WHERE l.version_id = b.accepted_version_id AND l.kind = 'material'), 0)
-                       + coalesce((SELECT sum(x.parts_amount) FROM extra_works x WHERE x.booking_id = b.id AND x.status = 'paid'), 0) AS parts,
-                     EXISTS (SELECT 1 FROM payments y WHERE y.booking_id = b.id AND y.status IN ('succeeded', 'refunded', 'partially_refunded')) AS paid,
-                     b.accepted_version_id IS NOT NULL AS agreed
+            ), recent AS MATERIALIZED (
+              SELECT b.id, b.provider_id, b.status::text AS status, b.total, b.currency, b.accepted_version_id
               FROM bookings b JOIN counted n ON n.id = b.provider_id
               WHERE b.status_changed_at > n.since
+            ), pays AS (
+              SELECT DISTINCT y.booking_id FROM payments y JOIN recent b ON b.id = y.booking_id
+              WHERE y.status IN ('succeeded', 'refunded', 'partially_refunded')
+            ), quoted AS (
+              SELECT b.id, sum(l.amount) AS parts FROM recent b JOIN quotation_line_items l ON l.version_id = b.accepted_version_id
+              WHERE l.kind = 'material' GROUP BY b.id
+            ), extra AS (
+              SELECT b.id, sum(x.parts_amount) AS parts FROM recent b JOIN extra_works x ON x.booking_id = b.id
+              WHERE x.status = 'paid' GROUP BY b.id
+            ), jobs AS (
+              SELECT b.provider_id, b.status, b.total, b.currency, coalesce(q.parts, 0) + coalesce(e.parts, 0) AS parts,
+                     y.booking_id IS NOT NULL AS paid, b.accepted_version_id IS NOT NULL AS agreed
+              FROM recent b LEFT JOIN pays y ON y.booking_id = b.id LEFT JOIN quoted q ON q.id = b.id LEFT JOIN extra e ON e.id = b.id
             ), sums AS (
               SELECT provider_id,
                      count(*) FILTER (WHERE status = 'completed') AS finished,
@@ -90,21 +99,24 @@ internal sealed class ProviderCheckStore(AppDbContext db) : IProviderCheckStore
         var from = since.ToUniversalTime();
         var others = othersSince.ToUniversalTime();
         var rows = await db.Database.SqlQuery<PriceRow>($"""
-            WITH jobs AS (
-              SELECT b.provider_id, s.category_id, b.booking_type, b.total, b.status_changed_at
-              FROM bookings b JOIN services s ON s.id = b.service_id
+            WITH checked AS (
+              SELECT c.provider_id, max(c.created_at) AS at FROM provider_checks c GROUP BY c.provider_id
+            ), own AS (
+              -- One row per provider and kind of work: what the others did is the whole kind less this row.
+              SELECT b.provider_id, s.category_id, b.booking_type, count(*) AS all_jobs, sum(b.total) AS all_total,
+                     count(*) FILTER (WHERE b.status_changed_at > greatest({from}::timestamptz, coalesce(k.at, '-infinity'))) AS jobs,
+                     avg(b.total) FILTER (WHERE b.status_changed_at > greatest({from}::timestamptz, coalesce(k.at, '-infinity'))) AS average
+              FROM bookings b JOIN services s ON s.id = b.service_id LEFT JOIN checked k ON k.provider_id = b.provider_id
               WHERE b.status IN ('paid', 'in_progress', 'awaiting_confirmation', 'completed') AND b.currency = 'USD' AND b.total > 0 AND b.status_changed_at > {others}
-            ), mine AS (
-              SELECT j.provider_id, j.category_id, j.booking_type, count(*) AS jobs, avg(j.total) AS average
-              FROM jobs j
-              WHERE j.status_changed_at > greatest({from}::timestamptz, coalesce((SELECT max(c.created_at) FROM provider_checks c WHERE c.provider_id = j.provider_id), '-infinity'))
-              GROUP BY j.provider_id, j.category_id, j.booking_type
+              GROUP BY b.provider_id, s.category_id, b.booking_type
+            ), kinds AS (
+              SELECT category_id, booking_type, sum(all_jobs) AS jobs, sum(all_total) AS total, count(*) AS providers FROM own GROUP BY category_id, booking_type
             )
-            SELECT m.provider_id AS "ProviderId", c.name_en AS "Category", m.jobs::int AS "Jobs", m.average AS "Average",
-                   count(o.total)::int AS "OtherJobs", count(DISTINCT o.provider_id)::int AS "OtherProviders", coalesce(avg(o.total), 0) AS "OtherAverage"
-            FROM mine m JOIN categories c ON c.id = m.category_id
-            LEFT JOIN jobs o ON o.category_id = m.category_id AND o.booking_type = m.booking_type AND o.provider_id <> m.provider_id
-            GROUP BY m.provider_id, c.name_en, m.booking_type, m.jobs, m.average
+            SELECT o.provider_id AS "ProviderId", c.name_en AS "Category", o.jobs::int AS "Jobs", o.average AS "Average",
+                   (k.jobs - o.all_jobs)::int AS "OtherJobs", (k.providers - 1)::int AS "OtherProviders",
+                   coalesce((k.total - o.all_total) / nullif(k.jobs - o.all_jobs, 0), 0) AS "OtherAverage"
+            FROM own o JOIN kinds k ON k.category_id = o.category_id AND k.booking_type = o.booking_type JOIN categories c ON c.id = o.category_id
+            WHERE o.jobs > 0
             """).ToListAsync(cancellationToken);
         return rows.Select(r => new PriceFacts(r.ProviderId, r.Category, r.Jobs, r.Average, r.OtherJobs, r.OtherProviders, r.OtherAverage)).ToList();
     }

@@ -272,7 +272,7 @@ internal sealed class MoneyStore(AppDbContext db, IDataProtectionProvider protec
     public async Task<PayoutAccountRecord?> FindPayoutAccountAsync(Guid providerId, CancellationToken cancellationToken)
     {
         var rows = await db.Database.SqlQuery<PayoutAccountRow>($"""
-            SELECT id AS "Id", type::text AS "Type", bank_name AS "BankName", account_name AS "AccountName",
+            SELECT provider_id AS "ProviderId", id AS "Id", type::text AS "Type", bank_name AS "BankName", account_name AS "AccountName",
                    protected_ref AS "ProtectedRef", protected_khqr AS "ProtectedKhqr", updated_at AS "UpdatedAt"
             FROM payout_accounts WHERE provider_id = {providerId}
             """).ToListAsync(cancellationToken);
@@ -281,13 +281,26 @@ internal sealed class MoneyStore(AppDbContext db, IDataProtectionProvider protec
             return null;
         }
 
-        var r = rows[0];
-        return new PayoutAccountRecord(r.Id, r.Type == "wallet" ? PayoutAccountType.Wallet : PayoutAccountType.Bank, r.BankName, r.AccountName,
+        return Account(rows[0]);
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, PayoutAccountRecord>> FindPayoutAccountsAsync(IReadOnlyCollection<Guid> providerIds, CancellationToken cancellationToken)
+    {
+        var ids = providerIds.ToArray();
+        var rows = await db.Database.SqlQuery<PayoutAccountRow>($"""
+            SELECT provider_id AS "ProviderId", id AS "Id", type::text AS "Type", bank_name AS "BankName", account_name AS "AccountName",
+                   protected_ref AS "ProtectedRef", protected_khqr AS "ProtectedKhqr", updated_at AS "UpdatedAt"
+            FROM payout_accounts WHERE provider_id = ANY ({ids})
+            """).ToListAsync(cancellationToken);
+        return rows.ToDictionary(r => r.ProviderId, Account);
+    }
+
+    private PayoutAccountRecord Account(PayoutAccountRow r) =>
+        new(r.Id, r.Type == "wallet" ? PayoutAccountType.Wallet : PayoutAccountType.Bank, r.BankName, r.AccountName,
             _accounts.Unprotect(r.ProtectedRef), r.UpdatedAt)
         {
             Khqr = r.ProtectedKhqr is null ? null : _accounts.Unprotect(r.ProtectedKhqr),
         };
-    }
 
     public Task SavePayoutAccountAsync(Guid providerId, PayoutAccountType type, string bankName, string accountName, string accountNumber, string? khqr, DateTimeOffset now, CancellationToken cancellationToken)
     {
@@ -321,6 +334,15 @@ internal sealed class MoneyStore(AppDbContext db, IDataProtectionProvider protec
             ORDER BY paid_at DESC
             """).ToListAsync(cancellationToken);
         return rows.Select(r => new PayoutRecord(r.Id, r.Amount, r.Currency.Trim(), r.Reference, r.PaidAt)).ToList();
+    }
+
+    public async Task<IReadOnlyList<PaidOut>> SumPayoutsAsync(CancellationToken cancellationToken)
+    {
+        var rows = await db.Database.SqlQuery<PaidOutRow>($"""
+            SELECT provider_id AS "ProviderId", currency AS "Currency", sum(amount) AS "Amount"
+            FROM payouts WHERE status = 'paid' GROUP BY provider_id, currency
+            """).ToListAsync(cancellationToken);
+        return rows.Select(r => new PaidOut(r.ProviderId, r.Currency.Trim(), r.Amount)).ToList();
     }
 
     public async Task<IReadOnlyList<Payee>> ListPayeesAsync(CancellationToken cancellationToken)
@@ -536,6 +558,8 @@ internal sealed class AdminDisputeRowData
 
 internal sealed class PayoutAccountRow
 {
+    public Guid ProviderId { get; set; }
+
     public Guid Id { get; set; }
 
     public string Type { get; set; } = "bank";
@@ -562,6 +586,15 @@ internal sealed class PayoutRow
     public string Reference { get; set; } = string.Empty;
 
     public DateTimeOffset PaidAt { get; set; }
+}
+
+internal sealed class PaidOutRow
+{
+    public Guid ProviderId { get; set; }
+
+    public string Currency { get; set; } = "USD";
+
+    public decimal Amount { get; set; }
 }
 
 internal sealed class PayeeRow

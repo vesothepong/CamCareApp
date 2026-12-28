@@ -29,9 +29,15 @@ public sealed record EarningLine(
     public DateTimeOffset? ReportableSince { get; init; }
 }
 
+/// <summary>A provider's finished jobs in one currency, added up.</summary>
+public sealed record EarnedSum(Guid ProviderId, string Currency, decimal Earned, decimal Released);
+
 /// <summary>Reads a provider's earnings lines from the ledger (provider account, provider_earning credits).</summary>
 public interface IEarningsSource
 {
+    /// <summary>What every provider earned on finished jobs. "Released" leaves out jobs completed after <paramref name="reportableSince"/>, which can still be reported.</summary>
+    Task<IReadOnlyList<EarnedSum>> SumAsync(DateTimeOffset reportableSince, CancellationToken cancellationToken);
+
     Task<IReadOnlyList<EarningLine>> ListAsync(Guid providerId, CancellationToken cancellationToken);
 }
 

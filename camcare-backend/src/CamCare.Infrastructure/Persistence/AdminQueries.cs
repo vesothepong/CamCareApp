@@ -1,3 +1,4 @@
+using CamCare.Domain.Bookings;
 using Microsoft.EntityFrameworkCore;
 using CamCare.Application.Features.Admin;
 using CamCare.Domain;
@@ -19,9 +20,9 @@ internal sealed class AdminQueries(AppDbContext db) : IAdminQueries
         if (query.Search is { } search)
         {
             var (like, phone) = Patterns(search);
+            var (customers, providers) = await PeopleAsync(like, phone, cancellationToken);
             bookings = bookings.Where(b => EF.Functions.ILike(b.Code, like)
-                || db.Users.Any(u => u.Id == b.CustomerId && (EF.Functions.ILike(u.DisplayName, like) || (u.Phone != null && EF.Functions.ILike(u.Phone, phone))))
-                || db.ProviderApplications.Any(p => p.Id == b.ProviderId && EF.Functions.ILike(p.BusinessName, like)));
+                || customers.Contains(b.CustomerId) || providers.Contains(b.ProviderId));
         }
 
         var total = await bookings.CountAsync(cancellationToken);
@@ -58,10 +59,10 @@ internal sealed class AdminQueries(AppDbContext db) : IAdminQueries
         if (query.Search is { } search)
         {
             var (like, phone) = Patterns(search);
+            var (customers, providers) = await PeopleAsync(like, phone, cancellationToken);
             payments = payments.Where(x => EF.Functions.ILike(x.b.Code, like)
                 || (x.p.GatewayRef != null && EF.Functions.ILike(x.p.GatewayRef, like))
-                || db.Users.Any(u => u.Id == x.b.CustomerId && (EF.Functions.ILike(u.DisplayName, like) || (u.Phone != null && EF.Functions.ILike(u.Phone, phone))))
-                || db.ProviderApplications.Any(pa => pa.Id == x.b.ProviderId && EF.Functions.ILike(pa.BusinessName, like)));
+                || customers.Contains(x.b.CustomerId) || providers.Contains(x.b.ProviderId));
         }
 
         var total = await payments.CountAsync(cancellationToken);
@@ -158,10 +159,16 @@ internal sealed class AdminQueries(AppDbContext db) : IAdminQueries
             .ToDictionaryAsync(x => x.Key, x => x.Count, cancellationToken);
 
     public async Task<IReadOnlyList<BookingFact>> BookingsCreatedSinceAsync(DateTimeOffset since, CancellationToken cancellationToken) =>
-        await db.Bookings.AsNoTracking()
+        (await db.Bookings.AsNoTracking()
             .Where(b => b.CreatedAt >= since)
-            .Select(b => new BookingFact(b.Status, b.CreatedAt))
-            .ToListAsync(cancellationToken);
+            .Select(b => new { b.Status, b.CreatedAt, b.StatusChangedAt, b.ScheduledStart, b.BookingType })
+            .ToListAsync(cancellationToken))
+        .Select(b => new BookingFact(b.Status, b.CreatedAt)
+        {
+            RespondBy = b.Status != BookingStatus.Requested ? null
+                : ResponseDeadline.For(b.StatusChangedAt, b.ScheduledStart, b.BookingType == BookingType.QuoteBased ? ResponseDeadline.QuoteWindow : ResponseDeadline.Window),
+        })
+        .ToList();
 
     public async Task<IReadOnlyList<PaymentFact>> PaymentsPaidSinceAsync(DateTimeOffset since, CancellationToken cancellationToken)
     {
@@ -201,6 +208,11 @@ internal sealed class AdminQueries(AppDbContext db) : IAdminQueries
 
     /// <summary>"%search%" with the search's own % and _ taken literally.</summary>
     internal static string Like(string search) => Patterns(search).Like;
+
+    /// <summary>Whose bookings a search means. Looked up first: there are far fewer people than bookings to compare the text with.</summary>
+    private async Task<(Guid[] Customers, Guid[] Providers)> PeopleAsync(string like, string phone, CancellationToken cancellationToken) =>
+        (await db.Users.Where(u => EF.Functions.ILike(u.DisplayName, like) || (u.Phone != null && EF.Functions.ILike(u.Phone, phone))).Select(u => u.Id).ToArrayAsync(cancellationToken),
+            await db.ProviderApplications.Where(p => EF.Functions.ILike(p.BusinessName, like)).Select(p => p.Id).ToArrayAsync(cancellationToken));
 
     /// <summary>"%search%" for names and codes; a local number like 012 345 678 also matches its stored +85512345678.</summary>
     private static (string Like, string Phone) Patterns(string search)

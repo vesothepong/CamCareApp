@@ -28,7 +28,11 @@ public sealed record AdminPaymentQuery(string? Search, PaymentStatus? Status, in
 public sealed record AdminUserQuery(string? Search, UserRole? Role, UserStatus? Status, int Page, int PageSize);
 
 /// <summary>A booking reduced to what the overview counts.</summary>
-public sealed record BookingFact(BookingStatus Status, DateTimeOffset CreatedAt);
+public sealed record BookingFact(BookingStatus Status, DateTimeOffset CreatedAt)
+{
+    /// <summary>For a request that waits for the provider: when it expires.</summary>
+    public DateTimeOffset? RespondBy { get; init; }
+}
 
 /// <summary>A successful payment reduced to what the overview adds up.</summary>
 public sealed record PaymentFact(decimal Amount, string Currency, decimal Commission, DateTimeOffset PaidAt);
@@ -63,7 +67,7 @@ public sealed record MoneyTotals(string Currency, decimal PaidToday, decimal Pai
 
 public sealed record DayStat(string Day, string Currency, decimal Paid, decimal Commission, int Bookings);
 
-public sealed record AttentionCounts(int PendingApplications, int LateRequests, int Disputes, int AwaitingConfirmation, int PaymentPending, int OpenReports, int PayoutsDue, int ProviderChecks);
+public sealed record AttentionCounts(int PendingApplications, int LateRequests, int Disputes, int AwaitingConfirmation, int PaymentPending, int OpenReports, int PayoutsDue, int ProviderChecks, int RefundsToSend);
 
 public sealed record AdminOverview(
     AttentionCounts Attention,
@@ -92,8 +96,8 @@ public sealed class AdminOverviewHandler(ICurrentUser user, IAdminQueries querie
 {
     public static readonly TimeSpan Cambodia = TimeSpan.FromHours(7);
 
-    /// <summary>A request with no answer after this long is late (PRD: providers answer within 2 hours).</summary>
-    public static readonly TimeSpan ResponseTime = TimeSpan.FromHours(2);
+    /// <summary>A request that expires this soon needs attention: the provider was reminded and still has not answered.</summary>
+    public static readonly TimeSpan ExpiresSoon = TimeSpan.FromMinutes(30);
 
     public const int DaysShown = 14;
 
@@ -130,13 +134,14 @@ public sealed class AdminOverviewHandler(ICurrentUser user, IAdminQueries querie
         var waiting = (await moneyQueue.GetAsync(cancellationToken)).Value;
         var attention = new AttentionCounts(
             pending.Count,
-            created.Count(b => b.Status == BookingStatus.Requested && now - b.CreatedAt > ResponseTime),
+            created.Count(b => b.RespondBy is { } by && by - now <= ExpiresSoon),
             waiting?.Disputes.Count ?? 0,
             Count(BookingStatus.AwaitingConfirmation),
             Count(BookingStatus.PaymentPending),
             await trust.CountOpenReportsAsync(cancellationToken),
             waiting?.Payouts.Count ?? 0,
-            (await checks.ListAsync(cancellationToken)).Value?.Count ?? 0);
+            (await checks.ListAsync(cancellationToken)).Value?.Count ?? 0,
+            waiting?.Refunds.Count ?? 0);
 
         var currencies = paid.Select(p => p.Currency).Distinct(StringComparer.Ordinal).OrderBy(c => c, StringComparer.Ordinal).ToList();
         if (currencies.Count == 0)
