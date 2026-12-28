@@ -238,4 +238,51 @@ describe('provider chat', () => {
     expect(await screen.findByText(/This chat is closed/)).toBeInTheDocument()
     expect(screen.queryByLabelText('Write a message')).not.toBeInTheDocument()
   })
+
+  it('makes a refused price easy to see: a tag in the list and a closed box in the chat', async () => {
+    const request = { bookingId: 'b1', bookingCode: 'CC-1001', status: 'rejected' as const, serviceTitle: 'AC inspection', serviceTitleKm: null, problem: 'Leak',
+      district: 'Toul Kork', distanceKm: 1, start: null, end: null, respondBy: null }
+    provider({
+      'GET /api/v1/conversations': () => ({ status: 200, body: { items: [summary({ lastMessage: 'Said no to the price: $15.00.', unread: 0 })], total: 1, page: 1, pageSize: 50 } }),
+      'POST /api/v1/bookings/b1/conversation': () => ({ status: 200, body: { id: 'conv-1', bookingId: 'b1', customerId, providerId: me.id, canWrite: true, createdAt: '' } }),
+      'GET /api/v1/bookings/b1': () => ({ status: 200, body: booking({ bookingType: 'quote_based', status: 'rejected' }) }),
+      'POST /api/v1/conversations/conv-1/read': () => ({ status: 200, body: { conversationId: 'conv-1', readerId: me.id, messageIds: [], readAt: '' } }),
+      'GET /api/v1/conversations/conv-1/messages': () => ({ status: 200, body: [
+        message('m3', { kind: 'system', body: 'Said no to the price: $15.00.', sentAt: '2026-12-15T07:20:00Z' }),
+        message('m2', { kind: 'quotation', senderId: me.id, body: null, sentAt: '2026-12-15T07:10:00Z', quotation: { versionId: 'v1', bookingId: 'b1', versionNo: 1, total: 15, currency: 'USD', status: 'rejected', validUntil: '', lines: [], jobStart: null, jobEnd: null, bookingStatus: 'rejected' } }),
+        message('m1', { kind: 'system', body: 'Asked for a price: Leak', bookingId: 'b1', request }),
+      ] }),
+    })
+    await renderApp('/provider/chat/conv-1')
+    expect(await screen.findByText('Dara said no to $15.00')).toBeInTheDocument()
+    expect(screen.getByText('This request is closed. Dara must ask again to get a new price.')).toBeInTheDocument()
+    expect(screen.getByText('Said no')).toBeInTheDocument()
+    const { liveChat } = await import('@/lib/chat')
+    act(() => (liveChat as unknown as { emit: (e: ChatEvent) => void }).emit({ type: 'message', message: message('m4', { kind: 'system', body: 'Asked for a price: Again', bookingId: 'b2', sentAt: '2026-12-15T08:00:00Z',
+      request: { ...request, bookingId: 'b2', bookingCode: 'CC-1002', status: 'requested' } }) }))
+    await waitFor(() => expect(screen.queryByText('Dara said no to $15.00')).not.toBeInTheDocument())
+  })
+
+  it('tells the provider on another page at once, until they close it or open the chat', async () => {
+    provider({
+      'GET /api/v1/conversations': () => ({ status: 200, body: { items: [summary()], total: 1, page: 1, pageSize: 50 } }),
+      'POST /api/v1/bookings/b1/conversation': () => ({ status: 200, body: { id: 'conv-1', bookingId: 'b1', customerId, providerId: me.id, canWrite: true, createdAt: '' } }),
+      'POST /api/v1/conversations/conv-1/read': () => ({ status: 200, body: { conversationId: 'conv-1', readerId: me.id, messageIds: [], readAt: '' } }),
+      'GET /api/v1/conversations/conv-1/messages': () => ({ status: 200, body: [] }),
+    })
+    const memory = await renderApp('/provider/chat')
+    await screen.findByText('Is 3pm OK?')
+    const { liveChat } = await import('@/lib/chat')
+    const emit = (extra: Partial<ChatMessage>) => act(() => (liveChat as unknown as { emit: (e: ChatEvent) => void }).emit({ type: 'message', message: message('n1', { body: 'Said no to the price: $15.00.', ...extra }) }))
+    emit({ kind: 'text' }) // someone typed the same words
+    expect(screen.queryByText('Dara said no to $15.00')).not.toBeInTheDocument()
+    emit({ kind: 'system' })
+    expect(screen.getByText('Dara said no to $15.00')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(screen.queryByText('Dara said no to $15.00')).not.toBeInTheDocument()
+    emit({ kind: 'system' })
+    await userEvent.click(screen.getByRole('link', { name: 'Open chat' }))
+    expect(memory.state.location.pathname).toBe('/provider/chat/conv-1')
+    await waitFor(() => expect(screen.queryByText('Dara said no to $15.00')).not.toBeInTheDocument())
+  })
 })
