@@ -108,12 +108,17 @@ function Detail({ booking }: { booking: Booking }) {
           <StatusPill kind={pillFor(booking.status, booking.quotationStatus)}>{t(statusKey(booking))}</StatusPill>
         </div>
         <MessageCustomer bookingId={booking.id} />
-        <p className="mt-3 text-[15px] text-ink">{t(help)}</p>
+        {!booking.askDone && <p className="mt-3 text-[15px] text-ink">{t(help)}</p>}
         {left && <p className="mt-2 text-[14px] font-medium text-warning">{countdownText(booking, minutesLeft(left, now), t)}</p>}
         {booking.cancelReason && !reasonIsExplained(booking) && !ownReport && (
           <p className="mt-2 text-[14px] text-muted">{t('bookings.reason')}: {endReason(booking.cancelReason, t)}</p>
         )}
 
+        {booking.askDone && (
+          <p className="mt-4 rounded-[var(--radius-field)] bg-warning-tint px-3.5 py-2.5 text-[14px] text-ink">
+            {t(`bookings.lateJob.${booking.status === 'paid' ? 'start' : 'done'}`, { name: customer })}
+          </p>
+        )}
         <SameTimeNote booking={booking} className="mt-4" />
         <AskedNote count={booking.askedProviders} status={booking.status} name={customer} className="mt-4" />
         {notice && <p role="status" className="mt-4 rounded-[var(--radius-field)] bg-success-tint px-3.5 py-2.5 text-[14px] font-medium text-success">{notice}</p>}

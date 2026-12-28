@@ -46,6 +46,8 @@ export type Booking = {
   distanceKm?: number | null
   /** A cancelled booking: whether the provider or the customer cancelled it. */
   cancelledByProvider?: boolean | null
+  /** A day late, nobody started the job or marked it done: the customer is asked if it was done. */
+  askDone?: boolean
   /** How many providers got the same price request; 1 for any other booking. */
   askedProviders?: number
   /** Closed by itself, because the customer paid another provider they had asked for a price. */
@@ -116,7 +118,9 @@ export function priceValidUntil(jobStartMs: number, now = Date.now()) {
   return new Date(Math.min(jobStartMs, now + priceOpenMs)).toISOString()
 }
 
-type BookingPage = { items: Booking[]; total: number; page: number; pageSize: number }
+export const pastPageSize = 20
+
+export type BookingPage = { items: Booking[]; total: number; page: number; pageSize: number }
 
 // The backend's time limits (Booking.cs).
 export const responseTimeMs = 2 * 60 * 60 * 1000
@@ -125,9 +129,21 @@ export const confirmationWindowMs = 48 * 60 * 60 * 1000
 export const startEarlyMs = 60 * 60 * 1000
 
 export const bookingsApi = {
-  /** The newest 50 bookings this provider received: enough for the dashboard and lists at launch. */
-  listForProvider: (language: string) =>
-    api<BookingPage>('bookings', { query: { as: 'provider', pageSize: 50, lang: language } }).then((page) => page.items),
+  /** Every booking of this provider that is still going on, however long ago it was asked for. */
+  listOpen: async (language: string) => {
+    const found: Booking[] = []
+    for (let page = 1; ; page++) {
+      const next = await api<BookingPage>('bookings', { query: { as: 'provider', active: true, page, pageSize: 100, lang: language } })
+      found.push(...next.items)
+      if (next.items.length === 0 || found.length >= next.total) return found
+    }
+  },
+  /** What is over, the latest first, a page at a time. */
+  listPast: (language: string, page: number) =>
+    api<BookingPage>('bookings', { query: { as: 'provider', active: false, page, pageSize: pastPageSize, lang: language } }),
+  /** The last finished jobs, to count this month's. */
+  listFinished: (language: string) =>
+    api<BookingPage>('bookings', { query: { as: 'provider', active: false, status: 'completed', pageSize: 100, lang: language } }).then((page) => page.items),
   get: (id: string, language: string) => api<Booking>(`bookings/${id}`, { query: { lang: language } }),
   accept: (id: string) => api<Booking>(`bookings/${id}/accept`, { method: 'POST' }),
   decline: (id: string, reason: string) => api<Booking>(`bookings/${id}/decline`, { method: 'POST', body: { reason } }),

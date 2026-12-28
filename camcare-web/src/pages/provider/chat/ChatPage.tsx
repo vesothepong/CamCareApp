@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { NavLink, Outlet, useParams } from 'react-router'
 import { Card } from '@/components/ui/card'
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/states'
-import type { ConversationSummary } from '@/lib/chat'
+import { previewText, type ConversationSummary } from '@/lib/chat'
 import { day, time, type Language } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { useConversations } from './live'
@@ -64,7 +64,7 @@ function ConversationRow({ summary }: { summary: ConversationSummary }) {
         </span>
         <span className="flex items-center justify-between gap-2">
           <span className={cn('truncate text-[14px]', unread ? 'text-ink' : 'text-muted')}>
-            {summary.lastMessage ?? (summary.lastMessageAt ? t('chat.photo') : t('chat.noMessages'))}
+            {summary.lastMessage ? previewText(summary.lastMessage, t) : (summary.lastMessageAt ? t('chat.photo') : t('chat.noMessages'))}
           </span>
           {unread && (
             <span className="grid min-w-5 shrink-0 place-items-center rounded-full bg-primary px-1.5 text-[12px] font-semibold text-white">

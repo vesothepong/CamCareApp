@@ -38,6 +38,8 @@ export type Dispute = {
   fault?: ProblemFault | null
   providerPhotoUrl?: string | null
   customerPhotoUrl?: string | null
+  /** Nobody reported it: the app opened it, because nobody said if the job was done. */
+  automatic?: boolean
 }
 
 /** What a provider can report on a paid job, instead of cancelling it. */
@@ -113,6 +115,8 @@ export type AdminDispute = {
   providerKeeps?: number
   /** The provider's marks in the last 30 days. */
   recentMarks?: number
+  /** Nobody reported it: the app opened it, because nobody said if the job was done. */
+  automatic?: boolean
 }
 
 /** The admin sees the full account number: it is what they send the money to. */

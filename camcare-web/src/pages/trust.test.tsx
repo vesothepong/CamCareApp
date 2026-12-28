@@ -270,7 +270,7 @@ describe('admin review moderation', () => {
     const user = userEvent.setup()
     await asAdmin('/admin/reviews', { 'GET /api/v1/admin/reviews': () => ({ status: 200, body: { items: [review({})], total: 1, page: 1, pageSize: 25 } }) })
     await screen.findByText('Sokha Cool Air')
-    await user.click(screen.getByRole('tab', { name: 'Reported' }))
+    await user.click(await screen.findByRole('tab', { name: 'Reported' }))
     await waitFor(() => expect(vi.mocked(fetch).mock.calls.map((c) => String(c[0])).some((u) => u.includes('/admin/reviews?filter=reported'))).toBe(true))
   })
 })

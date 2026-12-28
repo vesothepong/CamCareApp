@@ -118,11 +118,15 @@ function DisputeCard({ booking, money: data, language }: { booking: Booking; mon
   return (
     <Card className="border-danger/40 p-5 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-[17px] font-semibold text-ink"><ShieldAlert aria-hidden className="size-5 text-danger" />{t('money.disputeTitle')}</h2>
+        <h2 className="flex items-center gap-2 text-[17px] font-semibold text-ink"><ShieldAlert aria-hidden className="size-5 text-danger" />{t(dispute.automatic ? 'money.checkTitle' : 'money.disputeTitle')}</h2>
         <StatusPill kind={dispute.isOpen ? 'problem' : 'ended'}>{t(dispute.isOpen ? 'money.disputeOpen' : 'money.disputeClosed')}</StatusPill>
       </div>
-      <p className="mt-1 text-[13px] text-muted">{t('money.reportedOn', { day: shortDay(dispute.createdAt, language) })}</p>
-      <blockquote className="mt-3 rounded-[var(--radius-field)] bg-page px-4 py-3 text-[15px] text-ink">{dispute.reason}</blockquote>
+      {dispute.automatic ? <p className="mt-3 text-[15px] text-ink">{t('money.checkBody')}</p> : (
+        <>
+          <p className="mt-1 text-[13px] text-muted">{t('money.reportedOn', { day: shortDay(dispute.createdAt, language) })}</p>
+          <blockquote className="mt-3 rounded-[var(--radius-field)] bg-page px-4 py-3 text-[15px] text-ink">{dispute.reason}</blockquote>
+        </>
+      )}
 
       {dispute.providerResponse ? (
         <div className="mt-3">

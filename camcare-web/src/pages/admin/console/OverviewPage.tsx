@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { AlertTriangle, BadgeCheck, CheckCircle2, Clock, CreditCard, Flag, Hourglass, Landmark, ShieldAlert, ShieldCheck, Store, UserPlus, Users } from 'lucide-react'
+import { AlertTriangle, BadgeCheck, CheckCircle2, Clock, CreditCard, Flag, Hourglass, Landmark, ShieldAlert, ShieldCheck, Store, Undo2, UserPlus, Users } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { PageHeader } from '@/components/layout/PageHeader'
@@ -51,6 +51,7 @@ function Attention({ data }: { data: AdminOverview }) {
     { key: 'applications', count: a.pendingApplications, to: '/admin/applications', icon: BadgeCheck },
     { key: 'late', count: a.lateRequests, to: '/admin/bookings?status=requested', icon: Clock },
     { key: 'disputes', count: a.disputes, to: '/admin/money', icon: ShieldAlert },
+    { key: 'refunds', count: a.refundsToSend ?? 0, to: '/admin/money', icon: Undo2 },
     { key: 'confirm', count: a.awaitingConfirmation, to: '/admin/bookings?status=awaiting_confirmation', icon: Hourglass },
     { key: 'unpaid', count: a.paymentPending, to: '/admin/bookings?status=payment_pending', icon: CreditCard },
     { key: 'reports', count: a.openReports, to: '/admin/reports', icon: Flag },
@@ -60,9 +61,9 @@ function Attention({ data }: { data: AdminOverview }) {
   return (
     <section aria-labelledby="attention-title">
       <h2 id="attention-title" className="mb-3 text-[17px] font-semibold text-ink">{t('console.attention')}</h2>
-      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4 2xl:grid-cols-8">
+      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 2xl:grid-cols-9">
         {items.map((i) => {
-          const urgent = i.count > 0 && (i.key === 'late' || i.key === 'disputes' || i.key === 'reports')
+          const urgent = i.count > 0 && (i.key === 'late' || i.key === 'disputes' || i.key === 'refunds' || i.key === 'reports')
           const busy = i.count > 0
           return (
             <li key={i.key}>

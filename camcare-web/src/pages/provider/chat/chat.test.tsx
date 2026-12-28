@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@/i18n'
-import { mergeMessages, noteText, previewOf, type ChatEvent, type ChatMessage, type ConversationSummary } from '@/lib/chat'
+import { mergeMessages, noteText, previewOf, previewText, type ChatEvent, type ChatMessage, type ConversationSummary } from '@/lib/chat'
 import { fakeApi, sampleMe, tokens } from '@/test/fakeApi'
 import { booking } from '@/test/bookingData'
 import { PriceMessage, priceState } from './cards'
@@ -67,6 +67,9 @@ describe('chat helpers', () => {
     expect(noteText('Accepted the price: $15.00.', t)).toBe('chat.notes.accepted:$15.00')
     expect(noteText("Can't do this job: No tools", t)).toBe('chat.notes.cantDo:No tools')
     expect(noteText('Paid me in cash', t)).toBe('Paid me in cash')
+    expect(previewText('New price: $10.00', t)).toBe('chat.notes.priceAgain:$10.00')
+    expect(previewText('Accepted the price: $15.00.', t)).toBe('chat.notes.accepted:$15.00')
+    expect(previewText('Price: is it negotiable?', t)).toBe('Price: is it negotiable?')
   })
 
   it('says "Yesterday" in Cambodia time', () => {

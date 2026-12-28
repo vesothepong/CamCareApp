@@ -32,11 +32,9 @@ describe('booking rules for providers', () => {
       booking({ id: 'f', status: 'accepted', bookingType: 'fixed_price' }),
       booking({ id: 'p', status: 'payment_pending' }),
       booking({ id: 'w', status: 'in_progress' }),
-      booking({ id: 'c', status: 'completed' }),
     ])
     expect(groups.action.map((b) => b.id).sort()).toEqual(['q', 'r', 'w'])
     expect(groups.waiting.map((b) => b.id).sort()).toEqual(['f', 'p'])
-    expect(groups.past.map((b) => b.id)).toEqual(['c'])
     expect(needsProvider(booking({ status: 'quoted', bookingType: 'quote_based' }))).toBe(false)
   })
 

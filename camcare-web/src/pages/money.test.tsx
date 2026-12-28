@@ -328,6 +328,14 @@ describe('admin refunds and payouts', () => {
     expect(body(calls.find((c) => c.key === 'POST /api/v1/admin/disputes/d1/decision')!.init)).toEqual({ decision: 'refund', refundAmount: null, note: null, mark: false })
   })
 
+  it('says when nobody reported a problem but nobody closed the job either, and ticks no mark for it', async () => {
+    await admin({ 'GET /api/v1/admin/money': () => ({ status: 200, body: { ...queue, disputes: [{ ...queue.disputes[0], reason: 'Nobody said if this job was done, so CamCare checks it.', automatic: true }] } }) })
+    const section = await screen.findByRole('region', { name: 'Problems to decide (1)' })
+    expect(within(section).getByText('Nobody said if this job was done. Ask both sides, then decide.')).toBeInTheDocument()
+    expect(within(section).getByText('Asked for 2 days, no answer.')).toBeInTheDocument()
+    expect(within(section).getByRole('checkbox', { name: /Also give the provider 1 mark/ })).not.toBeChecked()
+  })
+
   it('decides a part refund with an amount and a note', async () => {
     const user = userEvent.setup()
     const { calls } = await admin({ 'POST /api/v1/admin/disputes/d1/decision': () => ({ status: 200, body: { ...queue, disputes: [] } }) })

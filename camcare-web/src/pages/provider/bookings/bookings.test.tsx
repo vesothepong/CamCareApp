@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import '@/i18n'
-import type { Booking } from '@/lib/bookings'
+import { isPast, type Booking } from '@/lib/bookings'
 import { booking } from '@/test/bookingData'
 import { fakeApi, sampleMe, tokens } from '@/test/fakeApi'
 
@@ -12,12 +12,20 @@ afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers() })
 
 const verified = { providerId: 'p1', status: 'verified', businessName: 'Sokha Cool Air', type: 'individual', bio: null, categoryIds: [], documents: [], decisionNote: null, submittedAt: null, verifiedAt: '2026-12-01T00:00:00Z' }
 
+/** The backend's list: what goes on or what is over, a page at a time. */
+function pageOf(list: Booking[], url: string) {
+  const query = new URL(url, 'http://localhost').searchParams
+  const [page, pageSize] = [Number(query.get('page') ?? 1), Number(query.get('pageSize'))]
+  const found = list.filter((b) => isPast(b) !== (query.get('active') === 'true') && (!query.get('status') || b.status === query.get('status')))
+  return { status: 200, body: { items: found.slice((page - 1) * pageSize, page * pageSize), total: found.length, page, pageSize } }
+}
+
 function provider(list: Booking[], routes: Parameters<typeof fakeApi>[0] = {}) {
   return fakeApi({
     'POST /api/v1/auth/refresh': () => ({ status: 200, body: tokens }),
     'GET /api/v1/me': () => ({ status: 200, body: sampleMe(['customer', 'provider']) }),
     'GET /api/v1/provider/application': () => ({ status: 200, body: verified }),
-    'GET /api/v1/bookings': () => ({ status: 200, body: { items: list, total: list.length, page: 1, pageSize: 50 } }),
+    'GET /api/v1/bookings': (_, url) => pageOf(list, url),
     ...Object.fromEntries(list.map((b) => [`GET /api/v1/bookings/${b.id}`, () => ({ status: 200, body: b })])),
     ...routes,
   })
@@ -206,5 +214,26 @@ describe('provider bookings', () => {
     expect(await screen.findByRole('heading', { name: 'Pipe repair' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('tab', { name: /Past/ }))
     expect(await screen.findByRole('heading', { name: 'Old job' })).toBeInTheDocument()
+  })
+
+  it('shows every open job, however many came after it, and older past ones on request', async () => {
+    const newer = Array.from({ length: 120 }, (_, i) => booking({ id: `n${i}`, status: 'payment_pending', serviceTitle: `Newer ${i}` }))
+    const old = Array.from({ length: 25 }, (_, i) => booking({ id: `o${i}`, status: 'completed', serviceTitle: `Done ${i}` }))
+    provider([...newer, booking({ id: 'first', status: 'paid', serviceTitle: 'Asked long ago' }), ...old])
+    await renderApp('/provider/bookings')
+    expect(await screen.findByRole('heading', { name: 'Asked long ago' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('tab', { name: /Past/ }))
+    expect(await screen.findByRole('heading', { name: 'Done 19' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Done 20' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Show more' }))
+    expect(await screen.findByRole('heading', { name: 'Done 24' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Show more' })).not.toBeInTheDocument()
+  })
+
+  it('tells the provider that the customer was asked about a job nobody closed', async () => {
+    provider([booking({ status: 'paid', askDone: true, scheduledStart: '2026-12-01T02:00:00Z', addressLine: 'House 12' })])
+    await renderApp('/provider/bookings/b1')
+    expect(await screen.findByText(/We asked .+ if it was done/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Start the job' })).toBeEnabled()
   })
 })

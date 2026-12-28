@@ -132,11 +132,28 @@ const notes: [RegExp, string][] = [
   [/^Reported a problem: the customer isn't home or says no\.$/, 'reportedAbsent'],
   [/^Agreed\. Refund: (.+)\.$/, 'reportAgreed'],
   [/^Doesn't agree with the report\. CamCare decides\.$/, 'reportNotAgreed'],
+  [/^Nobody said if this job was done, so CamCare checks it\.$/, 'checked'],
+]
+
+/** Cards, as the server writes them for the chat list. */
+const cards: [RegExp, string][] = [
+  [/^Asked for a price: ([^]+)$/, 'asked'],
+  [/^Price: (\$?[\d.,]+(?: KHR)?)$/, 'price'],
+  [/^New price: (\$?[\d.,]+(?: KHR)?)$/, 'priceAgain'],
 ]
 
 /** The short notes the backend writes into a chat, in the person's language. Anything else stays as written. */
 export function noteText(body: string, t: (key: string, values: { value: string }) => string) {
-  for (const [pattern, key] of notes) {
+  return translated(notes, body, t)
+}
+
+/** The last message in the chat list: the same notes, and what a request or a price card says. */
+export function previewText(body: string, t: (key: string, values: { value: string }) => string) {
+  return translated([...notes, ...cards], body, t)
+}
+
+function translated(known: [RegExp, string][], body: string, t: (key: string, values: { value: string }) => string) {
+  for (const [pattern, key] of known) {
     const found = pattern.exec(body)
     if (found) return t(`chat.notes.${key}`, { value: found[1] ?? '' })
   }

@@ -27,7 +27,8 @@
     "checks": "Provider checks",
     "reviews": "Reviews",
     "reports": "Reports",
-    "exports": "CSV exports"
+    "exports": "CSV exports",
+    "moneyShort": "Payouts"
   },
   "language": {
     "label": "Language",
@@ -44,7 +45,9 @@
     "signIn": "Sign in",
     "signOut": "Sign out",
     "close": "Close",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "offline": "Can't reach CamCare. Check your internet connection and try again.",
+    "failed": "Something went wrong ({{status}}). Please try again."
   },
   "pwa": {
     "updateReady": "A new version of CamCare is ready.",
@@ -328,7 +331,12 @@
     "photos": "Photos of the problem",
     "openPhoto": "Open photo {{n}}",
     "askedSeveral": "{{name}} asked {{count}} providers. A fast, fair price helps you get this job.",
-    "askedSeveralSent": "{{name}} asked {{count}} providers and can compare your price."
+    "askedSeveralSent": "{{name}} asked {{count}} providers and can compare your price.",
+    "showMore": "Show more",
+    "lateJob": {
+      "start": "This job is more than a day late and was not started. We asked {{name}} if it was done. Did you do it? Start it now, then mark it done. If not, report a problem.",
+      "done": "This job was not marked done. We asked {{name}} if it was done. If you finished it, mark it done now."
+    }
   },
   "quotation": {
     "title": "Price",
@@ -601,7 +609,11 @@
       "reportedCantRepair": "You reported a problem: it can't be repaired.",
       "reportedAbsent": "You reported a problem: the customer isn't home or says no.",
       "reportAgreed": "The customer agrees. Refund: {{value}}.",
-      "reportNotAgreed": "The customer doesn't agree with your report. CamCare decides."
+      "reportNotAgreed": "The customer doesn't agree with your report. CamCare decides.",
+      "checked": "Nobody said if this job was done, so CamCare checks it.",
+      "asked": "Asked for a price: {{value}}",
+      "price": "Price: {{value}}",
+      "priceAgain": "New price: {{value}}"
     }
   },
   "earnings": {
@@ -789,13 +801,14 @@
     "attention": "Needs attention",
     "attentionItems": {
       "applications": "Provider applications waiting",
-      "late": "Requests unanswered for over 2 hours",
+      "late": "Requests that expire in less than 30 minutes",
       "disputes": "Problems reported",
       "confirm": "Jobs waiting for the customer to confirm",
       "unpaid": "Bookings waiting for payment",
       "reports": "Reports to look at",
       "checks": "Providers to check",
-      "payouts": "Providers waiting for a payout"
+      "payouts": "Providers waiting for a payout",
+      "refunds": "Refunds to send"
     },
     "money": "Money paid by customers",
     "moneyTiles": {
@@ -977,7 +990,9 @@
       "partial_refund": "Decision: {{amount}} goes back to the customer; you keep the rest.",
       "release": "Decision: the job counts as done and you are paid as normal."
     },
-    "disputeHeld": "CamCare holds the payment until this is decided."
+    "disputeHeld": "CamCare holds the payment until this is decided.",
+    "checkTitle": "CamCare is checking this job",
+    "checkBody": "Nobody said if this job was done. The money is safe. Tell us what happened, so we can decide."
   },
   "adminMoney": {
     "title": "Refunds & payouts",
@@ -1058,7 +1073,9 @@
     },
     "decide": "Send the decision",
     "mark": "Also give the provider 1 mark",
-    "markHelp": "For example when nobody came. Leave it out when it wasn't the provider's fault."
+    "markHelp": "For example when nobody came. Leave it out when it wasn't the provider's fault.",
+    "automatic": "Nobody said if this job was done. Ask both sides, then decide.",
+    "neverAnswered": "Asked for 2 days, no answer."
   },
   "alerts": {
     "title": "Alerts",

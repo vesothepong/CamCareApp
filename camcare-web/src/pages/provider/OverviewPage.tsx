@@ -6,12 +6,12 @@ import { Button, buttonVariants } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/states'
 import { Spinner } from '@/components/ui/spinner'
-import { isPast, isSameCambodiaDay, type Booking } from '@/lib/bookings'
+import { isSameCambodiaDay, type Booking } from '@/lib/bookings'
 import { cn } from '@/lib/utils'
 import { RecordCard } from './RecordCard'
 import { BookingCard } from './bookings/BookingCard'
 import { ReasonDialog, useBookingAction } from './bookings/actions'
-import { useNow, useProviderBookings } from './bookings/hooks'
+import { useFinishedBookings, useNow, useProviderBookings } from './bookings/hooks'
 import { useMyApplication } from './application/useMyApplication'
 import { useSchedule, useServices } from './setup/hooks'
 import { groupBookings } from './bookings/BookingsPage'
@@ -21,6 +21,7 @@ export function OverviewPage() {
   const { t } = useTranslation()
   const application = useMyApplication()
   const bookings = useProviderBookings()
+  const finished = useFinishedBookings()
   const now = useNow()
   // Providers are known by their business name (a new phone account's own name is only "Customer 1234").
   const name = application.data?.businessName ?? ''
@@ -28,11 +29,11 @@ export function OverviewPage() {
   const all = bookings.data ?? []
   const requests = all.filter((b) => b.status === 'requested').sort((a, b) => a.createdAt.localeCompare(b.createdAt))
   const today = all
-    .filter((b) => !isPast(b) && b.status !== 'requested' && b.scheduledStart && isSameCambodiaDay(b.scheduledStart, now))
+    .filter((b) => b.status !== 'requested' && b.scheduledStart && isSameCambodiaDay(b.scheduledStart, now))
     .sort((a, b) => a.scheduledStart!.localeCompare(b.scheduledStart!))
   const groups = groupBookings(all)
   const month = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Phnom_Penh', year: 'numeric', month: '2-digit' })
-  const doneThisMonth = all.filter((b) => b.status === 'completed' && month.format(new Date(b.statusChangedAt)) === month.format(now)).length
+  const doneThisMonth = finished.data?.filter((b) => month.format(new Date(b.statusChangedAt)) === month.format(now)).length
 
   return (
     <>
@@ -52,7 +53,7 @@ export function OverviewPage() {
             <Kpi icon={BellRing} label={t('overview.kpiRequests')} value={bookings.data ? requests.length : null} strong={requests.length > 0} />
             <Kpi icon={CalendarDays} label={t('overview.kpiToday')} value={bookings.data ? today.length : null} />
             <Kpi icon={Hourglass} label={t('overview.kpiWaiting')} value={bookings.data ? groups.waiting.length : null} />
-            <Kpi icon={CheckCircle2} label={t('overview.kpiDone')} value={bookings.data ? doneThisMonth : null} />
+            <Kpi icon={CheckCircle2} label={t('overview.kpiDone')} value={doneThisMonth ?? null} />
           </ul>
 
           <div className="grid gap-8 lg:grid-cols-2">

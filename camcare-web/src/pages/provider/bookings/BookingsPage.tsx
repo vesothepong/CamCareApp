@@ -4,34 +4,31 @@ import { useTranslation } from 'react-i18next'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Card } from '@/components/ui/card'
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/states'
-import { deadline, isPast, needsProvider, type Booking } from '@/lib/bookings'
+import { Button } from '@/components/ui/button'
+import { Spinner } from '@/components/ui/spinner'
+import { deadline, needsProvider, type Booking } from '@/lib/bookings'
 import { cn } from '@/lib/utils'
 import { BookingCard } from './BookingCard'
-import { useNow, useProviderBookings } from './hooks'
+import { useNow, usePastBookings, useProviderBookings } from './hooks'
 
 type Tab = 'action' | 'waiting' | 'past'
 
-/** Sorts a tab: the most urgent first (a running clock, then the soonest job); past ones newest first. */
-function sortFor(tab: Tab) {
+/** Splits what is going on by whose move it is, the most urgent first: a running clock, then the soonest job. */
+export function groupBookings(bookings: Booking[]): Record<'action' | 'waiting', Booking[]> {
   const key = (b: Booking) => deadline(b)?.getTime() ?? (b.scheduledStart ? new Date(b.scheduledStart).getTime() : Number.MAX_SAFE_INTEGER)
-  return tab === 'past'
-    ? (a: Booking, b: Booking) => new Date(b.statusChangedAt).getTime() - new Date(a.statusChangedAt).getTime()
-    : (a: Booking, b: Booking) => key(a) - key(b)
-}
-
-export function groupBookings(bookings: Booking[]): Record<Tab, Booking[]> {
-  const groups: Record<Tab, Booking[]> = { action: [], waiting: [], past: [] }
-  for (const b of bookings) groups[isPast(b) ? 'past' : needsProvider(b) ? 'action' : 'waiting'].push(b)
-  for (const tab of Object.keys(groups) as Tab[]) groups[tab].sort(sortFor(tab))
-  return groups
+  const sorted = [...bookings].sort((a, b) => key(a) - key(b))
+  return { action: sorted.filter(needsProvider), waiting: sorted.filter((b) => !needsProvider(b)) }
 }
 
 export function BookingsPage() {
   const { t } = useTranslation()
-  const bookings = useProviderBookings()
+  const open = useProviderBookings()
   const now = useNow()
   const [tab, setTab] = useState<Tab>('action')
-  const groups = groupBookings(bookings.data ?? [])
+  const past = usePastBookings(tab === 'past')
+  const groups = groupBookings(open.data ?? [])
+  const query = tab === 'past' ? past : open
+  const shown = tab === 'past' ? (past.data?.pages.flatMap((page) => page.items) ?? []) : groups[tab]
 
   return (
     <>
@@ -50,7 +47,7 @@ export function BookingsPage() {
               tab === key ? 'bg-surface text-primary-dark shadow-sm' : 'text-muted hover:text-ink')}
           >
             {t(`bookings.tabs.${key}`)}
-            {bookings.data && key !== 'past' && groups[key].length > 0 && (
+            {open.data && key !== 'past' && groups[key].length > 0 && (
               <span className={cn('min-w-5 rounded-full px-1.5 text-[12px] font-semibold', key === 'action' ? 'bg-primary text-white' : 'bg-border text-ink')}>
                 {groups[key].length}
               </span>
@@ -60,18 +57,27 @@ export function BookingsPage() {
       </div>
 
       <div id="booking-panel" role="tabpanel" aria-labelledby={`tab-${tab}`}>
-        {bookings.isPending ? (
+        {query.isPending ? (
           <div className="grid gap-3 lg:grid-cols-2">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-36 rounded-[var(--radius-card)]" />)}</div>
-        ) : bookings.isError ? (
-          <Card><ErrorState message={bookings.error.message} onRetry={() => void bookings.refetch()} /></Card>
-        ) : groups[tab].length === 0 ? (
+        ) : query.isError && shown.length === 0 ? (
+          <Card><ErrorState message={query.error.message} onRetry={() => void query.refetch()} /></Card>
+        ) : shown.length === 0 ? (
           <Card><EmptyState icon={CalendarCheck} title={t(`bookings.empty.${tab}`)} /></Card>
         ) : (
-          <ul className="grid gap-3 lg:grid-cols-2">
-            {groups[tab].map((booking) => (
-              <li key={booking.id}><BookingCard booking={booking} now={now} /></li>
-            ))}
-          </ul>
+          <>
+            <ul className="grid gap-3 lg:grid-cols-2">
+              {shown.map((booking) => (
+                <li key={booking.id}><BookingCard booking={booking} now={now} /></li>
+              ))}
+            </ul>
+            {tab === 'past' && past.hasNextPage && (
+              <div className="mt-5 flex justify-center">
+                <Button variant="secondary" disabled={past.isFetchingNextPage} onClick={() => void past.fetchNextPage()}>
+                  {past.isFetchingNextPage ? <Spinner /> : t('bookings.showMore')}
+                </Button>
+              </div>
+            )}
+          </>
         )}
       </div>
     </>

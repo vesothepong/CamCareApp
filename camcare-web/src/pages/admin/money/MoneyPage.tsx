@@ -265,8 +265,9 @@ function DisputeCard({ dispute, language }: { dispute: AdminDispute; language: L
   const [amount, setAmount] = useState('')
   const [note, setNote] = useState('')
   // A full refund is nearly always the provider's fault (nobody came, the work was bad), so the mark is ticked for it.
+  // Not when nobody said anything: then the admin has to find out first.
   const [chosenMark, setChosenMark] = useState<boolean | null>(null)
-  const mark = decision !== 'release' && (chosenMark ?? decision === 'refund')
+  const mark = decision !== 'release' && (chosenMark ?? (decision === 'refund' && !dispute.automatic))
   const decide = useQueueAction(() =>
     moneyApi.decide(dispute.id, decision, decision === 'partial_refund' ? Number(amount) : null, note.trim() || null, mark))
   const total = money(dispute.total, dispute.currency, language)
@@ -274,8 +275,9 @@ function DisputeCard({ dispute, language }: { dispute: AdminDispute; language: L
   return (
     <Card className="p-4 sm:p-5">
       <DisputeHead dispute={dispute} language={language} />
+      {dispute.automatic && <p className="mt-3 text-[15px] font-medium text-ink">{t('adminMoney.automatic')}</p>}
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
-        <Side title={t('adminMoney.customerSays')} text={dispute.reason} missing="" />
+        <Side title={t('adminMoney.customerSays')} text={dispute.automatic ? null : dispute.reason} missing={t('adminMoney.neverAnswered')} />
         <Side title={t('adminMoney.providerSays')} text={dispute.providerResponse} missing={t('adminMoney.noAnswerYet')} />
       </div>
       <fieldset className="mt-4 grid gap-2 border-t border-border/70 pt-4 sm:grid-cols-3">
