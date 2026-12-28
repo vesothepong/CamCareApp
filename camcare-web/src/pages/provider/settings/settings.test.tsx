@@ -53,6 +53,12 @@ describe('provider settings', () => {
     expect(sent).toEqual([{ bio: 'Split AC cleaning and gas refills in Toul Kork.' }])
   })
 
+  it('says how the provider really signs in: email and password', async () => {
+    await renderSettings()
+    expect(await screen.findByText(/You sign in with your email and password/)).toBeInTheDocument()
+    expect(screen.queryByText(/code sent to this number/)).not.toBeInTheDocument()
+  })
+
   it('saves the language on the account and switches the page', async () => {
     const sent: unknown[] = []
     await renderSettings({

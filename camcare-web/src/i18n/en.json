@@ -893,10 +893,10 @@
     "nameRequired": "Write your name.",
     "saveName": "Save name",
     "language": "Language",
-    "languageHint": "Used on this website and for the text messages CamCare sends you.",
+    "languageHint": "Used on this website and for the messages CamCare sends you.",
     "security": "Sign-in",
     "phone": "Phone number",
-    "phoneNote": "You sign in with a code sent to this number. To change it, contact CamCare support.",
+    "phoneNote": "You sign in with your email and password. To change your phone number, contact CamCare support.",
     "signOutEverywhere": "Sign out on all devices",
     "signOutTitle": "Sign out on all devices?",
     "signOutBody": "Every phone and computer signed in to your account is signed out, including this one. Use this if you lost a phone or signed in somewhere public."
