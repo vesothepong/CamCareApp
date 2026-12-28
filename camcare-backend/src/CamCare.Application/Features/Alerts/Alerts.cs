@@ -25,6 +25,10 @@ public enum BookingAlert
 
     ProblemReported,
 
+    /// <summary>The job should have started, or be finished, an hour ago.</summary>
+    StartReminder,
+    DoneReminder,
+
     /// <summary>The customer paid for the extra work, or wants only the first job.</summary>
     ExtraPaid,
     ExtraDeclined,
@@ -56,8 +60,17 @@ public enum BookingAlert
     ProviderReported,
     RefundSent,
 
+    /// <summary>A day late, nobody started the job or marked it done: was it done?</summary>
+    AskIfDone,
+
     // To both
     DisputeDecided,
+
+    /// <summary>The paid job is in 2 hours, or tomorrow morning.</summary>
+    JobSoon,
+
+    /// <summary>Nobody said if the job was done, so an admin looks at it.</summary>
+    JobToAdmin,
 }
 
 /// <summary>
@@ -123,7 +136,7 @@ public sealed class AlertService(INotificationStore store, IUserRepository users
             foreach (var recipient in Recipients(booking, alert))
             {
                 var kind = Kind(alert);
-                if (alert == BookingAlert.Reminder && await store.ExistsAsync(recipient, kind, booking.Id, cancellationToken))
+                if (alert is BookingAlert.Reminder or BookingAlert.StartReminder or BookingAlert.DoneReminder or BookingAlert.JobSoon && await store.ExistsAsync(recipient, kind, booking.Id, cancellationToken))
                 {
                     continue;
                 }
@@ -235,6 +248,11 @@ public sealed class AlertService(INotificationStore store, IUserRepository users
         BookingAlert.Confirmed => "job_confirmed",
         BookingAlert.CancelledByCustomer or BookingAlert.ChoseAnother or BookingAlert.CancelledByProvider => "booking_cancelled",
         BookingAlert.ProblemReported => "problem_reported",
+        BookingAlert.StartReminder => "job_start_reminder",
+        BookingAlert.DoneReminder => "job_done_reminder",
+        BookingAlert.AskIfDone => "job_question",
+        BookingAlert.JobToAdmin => "job_checked",
+        BookingAlert.JobSoon => "job_soon",
         BookingAlert.Accepted => "booking_accepted",
         BookingAlert.Declined => "booking_declined",
         BookingAlert.Expired => "booking_expired",
@@ -257,9 +275,9 @@ public sealed class AlertService(INotificationStore store, IUserRepository users
         BookingAlert.Requested or BookingAlert.Reminder or BookingAlert.QuotationAccepted or BookingAlert.RevisionRequested
             or BookingAlert.QuotationDeclined or BookingAlert.Paid or BookingAlert.Confirmed
             or BookingAlert.CancelledByCustomer or BookingAlert.ChoseAnother or BookingAlert.ProblemReported
-            or BookingAlert.ExtraPaid or BookingAlert.ExtraDeclined
+            or BookingAlert.ExtraPaid or BookingAlert.ExtraDeclined or BookingAlert.StartReminder or BookingAlert.DoneReminder
             or BookingAlert.ReportAgreed or BookingAlert.ReportNotAgreed => [booking.ProviderId],
-        BookingAlert.DisputeDecided => [booking.CustomerId, booking.ProviderId],
+        BookingAlert.DisputeDecided or BookingAlert.JobToAdmin or BookingAlert.JobSoon => [booking.CustomerId, booking.ProviderId],
         _ => [booking.CustomerId],
     };
 
@@ -349,6 +367,21 @@ public static class AlertTexts
             BookingAlert.TimeTaken => km
                 ? ($"ពេលវេលានេះមានគេយកហើយ៖ {c.Service}", $"{c.Other} បានទទួលការកក់ផ្សេងនៅពេលនោះ។ មិនមានការគិតប្រាក់ទេ។ សូមបើកការកក់ ដើម្បីជ្រើសរើសពេលផ្សេង ឬអ្នកផ្តល់សេវាផ្សេង។")
                 : ($"Time taken: {c.Service}", $"{c.Other} took another booking at that time. Nothing was charged. Open the booking to choose another time or another provider."),
+            BookingAlert.JobSoon => km
+                ? ($"កុំភ្លេច៖ {c.Service}, {when}", $"ជាមួយ {c.Other} នៅ {c.District}។ សូមបើកការកក់ដើម្បីមើលព័ត៌មានលម្អិត។")
+                : ($"Coming up: {c.Service}, {when}", $"With {c.Other} in {c.District}. Open the booking for the details."),
+            BookingAlert.StartReminder => km
+                ? ($"តើអ្នកបានចាប់ផ្តើម {c.Service} ហើយឬនៅ?", $"ការងារនេះគឺនៅ {when}។ សូមចុច «ចាប់ផ្តើមការងារ» ឬរាយការណ៍បញ្ហា។")
+                : ($"Did you start {c.Service}?", $"The job was at {when}. Tap Start the job, or report a problem."),
+            BookingAlert.DoneReminder => km
+                ? ($"តើ {c.Service} រួចរាល់ហើយឬនៅ?", $"សូមសម្គាល់ថាការងាររួចរាល់ ដើម្បីឱ្យ {c.Other} អាចបញ្ជាក់ ហើយអ្នកទទួលបានប្រាក់។")
+                : ($"Is {c.Service} finished?", $"Mark the job done, so {c.Other} can confirm it and you get paid."),
+            BookingAlert.AskIfDone => km
+                ? ($"តើ {c.Service} រួចរាល់ហើយឬនៅ?", $"ការងារជាមួយ {c.Other} គឺនៅ {when}។ សូមប្រាប់យើងថាវារួចរាល់ឬអត់។ ប្រាក់របស់អ្នកមានសុវត្ថិភាពជាមួយ CamCare។")
+                : ($"Was {c.Service} done?", $"The job with {c.Other} was at {when}. Tell us if it was done. Your money is safe with CamCare."),
+            BookingAlert.JobToAdmin => km
+                ? ($"CamCare កំពុងពិនិត្យ {c.Service}", $"គ្មាននរណាប្រាប់ថាការងារជាមួយ {c.Other} រួចរាល់ឬអត់ទេ ដូច្នេះ CamCare កំពុងពិនិត្យ។ ប្រាក់មានសុវត្ថិភាព។")
+                : ($"CamCare is checking {c.Service}", $"Nobody said if the job with {c.Other} was done, so CamCare is looking at it. The money is safe."),
             BookingAlert.NewTime => km
                 ? ($"ពេលវេលាថ្មី៖ {newTime}", $"{c.Other} ចង់ប្តូរពេលវេលាសម្រាប់ {c.Service}។ តម្លៃនៅដដែល៖ {amount}។ សូមបើកការជជែក ដើម្បីទទួលយក និងបង់ប្រាក់ ឬបដិសេធ។")
                 : ($"New time: {newTime}", $"{c.Other} wants another time for {c.Service}. The price is the same: {amount}. Open the chat to accept and pay, or say no."),

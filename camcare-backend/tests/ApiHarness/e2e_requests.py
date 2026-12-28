@@ -74,8 +74,11 @@ b_ = f"test.{uuid.uuid4()}.customer.otp"
 c_ = f"test.{uuid.uuid4()}.customer.otp"
 
 
+first_day = now().astimezone(pp).date()
+
+
 def at(day, hour, minute=0):
-    d = (now().astimezone(pp) + timedelta(days=day)).date()
+    d = first_day + timedelta(days=day)  # the clock may pass midnight while this runs
     return datetime(d.year, d.month, d.day, hour, minute, tzinfo=pp)
 
 

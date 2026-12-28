@@ -51,6 +51,7 @@ internal sealed class BookingConfiguration : IEntityTypeConfiguration<Booking>
         builder.Property(x => x.CancelReason).HasColumnName("cancel_reason");
         builder.Property(x => x.CancelledById).HasColumnName("cancelled_by");
         builder.Property(x => x.RequestGroupId).HasColumnName("request_group_id");
+        builder.Property(x => x.DoneAskedAt).HasColumnName("done_asked_at");
         builder.Property(x => x.CreatedAt).HasColumnName("created_at");
         builder.Property(x => x.UpdatedAt).HasColumnName("updated_at");
 

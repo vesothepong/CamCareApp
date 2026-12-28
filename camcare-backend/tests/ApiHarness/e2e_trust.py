@@ -66,7 +66,9 @@ check("setup: a verified provider, one paid booking and one new request", s == 2
 
 
 def finish(booking):
-    call("POST", "/test/advance/" + str(60 * 49))
+    # To the job itself, whatever time of day this runs.
+    start = datetime.fromisoformat(call("GET", f"/api/v1/bookings/{booking['id']}", token=prov)[1]["scheduledStart"].replace("Z", "+00:00"))
+    call("POST", f"/test/advance/{max(0, int((start - datetime.fromisoformat(call('GET', '/test/now')[1]['now'])).total_seconds() // 60) + 1)}")
     a = call("POST", f"/api/v1/bookings/{booking['id']}/start", token=prov)[0]
     b = call("POST", f"/api/v1/bookings/{booking['id']}/done", token=prov)[0]
     c, view = call("POST", f"/api/v1/bookings/{booking['id']}/confirm", token=cust)

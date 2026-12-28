@@ -18,6 +18,65 @@ internal static class AlertChecks
         DateTimeOffset At(int day, int hour, int minute = 0) => CambodiaTime.At(new DateOnly(2026, 12, day), new TimeOnly(hour, minute));
 
         // ---- The reply window ----
+        check("the database cut-off is the reply window the other way round, at every minute of three days", () =>
+            new[] { ResponseDeadline.Window, ResponseDeadline.QuoteWindow, TimeSpan.FromHours(20) }.All(window =>
+                Enumerable.Range(0, 3 * 24 * 4 + 1).Select(i => At(10, 0).AddMinutes(15 * i)).All(moment =>
+                {
+                    var cut = ResponseDeadline.SentBefore(moment, window);
+                    return ResponseDeadline.AddDaytime(cut, window) <= moment && ResponseDeadline.AddDaytime(cut.AddMinutes(1), window) > moment;
+                })));
+
+        // ---- The reminder before a job, and errors in Khmer ----
+        check("a job at 14:00 is reminded of at 12:00", () => JobReminder.At(At(10, 14)) == At(10, 12));
+        check("a job at 08:00 is reminded of at 20:00 the evening before, not at 06:00", () => JobReminder.At(At(10, 8)) == At(9, 20) && JobReminder.At(At(10, 9)) == At(10, 7));
+        check("no reminder for someone who has just paid, or once the job time has come", () =>
+            JobReminder.IsDue(At(10, 14), At(9, 9), At(10, 12)) && !JobReminder.IsDue(At(10, 14), At(10, 11, 30), At(10, 12)) && !JobReminder.IsDue(At(10, 14), At(9, 9), At(10, 14)));
+        check("every Khmer message uses only the parts its English one has, and no message is there twice", () =>
+            CamCare.Application.Common.KhmerMessages.All.All(m => Enumerable.Range(0, 5).All(i => !m.Khmer.Contains($"{{{i}}}", StringComparison.Ordinal) || m.English.Contains($"{{{i}}}", StringComparison.Ordinal)))
+            && CamCare.Application.Common.KhmerMessages.All.Select(m => m.English).Distinct().Count() == CamCare.Application.Common.KhmerMessages.All.Count);
+        check("an error with a booking code is found in Khmer with that code", () =>
+            CamCare.Application.Common.KhmerMessages.Find("Booking CC-1042 is waiting for your payment. Pay it or cancel it first.") is { } km && km.Contains("CC-1042", StringComparison.Ordinal) && !km.Contains("Pay", StringComparison.Ordinal)
+            && CamCare.Application.Common.KhmerMessages.Find("Something nobody translated.") is null);
+
+        // ---- Paid jobs nobody closed ----
+        Booking Job()
+        {
+            var slot = new CamCare.Domain.Common.TimeRange(At(10, 9), At(10, 11));
+            var b = Booking.Request(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), BookingType.FixedPrice, "USD", "[Street]", "Daun Penh", null, "Clean", slot, At(9, 9));
+            b.Accept(15m, 12m, At(9, 9));
+            b.MarkPaid(true, At(9, 9));
+            return b;
+        }
+
+        check("a paid job is asked about 24 hours after its start, and only once", () =>
+        {
+            var b = Job();
+            return !b.AskIfDone(At(11, 8, 59)) && !b.IsAsked && b.AskIfDone(At(11, 9)) && b.IsAsked && !b.AskIfDone(At(12, 9));
+        });
+        check("a started job counts from its end, or from when it was started if that was later", () =>
+        {
+            var b = Job();
+            b.Start(At(10, 9));
+            var late = Job();
+            late.Start(At(10, 15));
+            return b.LateSince == At(10, 11) && late.LateSince == At(10, 15);
+        });
+        check("starting the job after all takes the question back", () =>
+        {
+            var b = Job();
+            b.AskIfDone(At(11, 9));
+            b.Start(At(11, 10));
+            return !b.IsAsked && b.DoneAskedAt is null;
+        });
+        check("yes, it's done: every step is walked, then the customer confirms", () =>
+        {
+            var b = Job();
+            b.AskIfDone(At(11, 9));
+            var steps = 0;
+            while (b.CatchUp(At(11, 10))) { steps++; }
+            b.Confirm(At(11, 10));
+            return steps == 2 && b.Status == BookingStatus.Completed;
+        });
         check("a request at 09:00 must be answered by 11:00", () => ResponseDeadline.For(At(7, 9), null, ResponseDeadline.Window) == At(7, 11));
         check("the clock stops at 21:00: a request at 20:00 is due at 08:00 next morning", () => ResponseDeadline.For(At(7, 20), null, ResponseDeadline.Window) == At(8, 8));
         check("a request sent at night waits for the morning: 23:00 is due at 09:00", () => ResponseDeadline.For(At(7, 23), null, ResponseDeadline.Window) == At(8, 9));

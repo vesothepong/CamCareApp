@@ -28,6 +28,8 @@ internal sealed partial class BookingTimeoutWorker(IServiceScopeFactory scopes, 
                 {
                     LogApplied(logger, changed);
                 }
+
+                await CloseLateJobsAsync(stoppingToken);
             }
             catch (DataConflictException)
             {
@@ -40,6 +42,32 @@ internal sealed partial class BookingTimeoutWorker(IServiceScopeFactory scopes, 
             }
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));
+    }
+
+    /// <summary>Paid jobs nobody closed. Each one that goes to an admin has a scope of its own, so one that fails holds up no other.</summary>
+    private async Task CloseLateJobsAsync(CancellationToken stoppingToken)
+    {
+        IReadOnlyList<Guid> unanswered;
+        await using (var scope = scopes.CreateAsyncScope())
+        {
+            var late = scope.ServiceProvider.GetRequiredService<LateJobsHandler>();
+            await late.RemindAsync(stoppingToken);
+            await late.AskAsync(stoppingToken);
+            unanswered = await late.ListUnansweredAsync(stoppingToken);
+        }
+
+        foreach (var id in unanswered)
+        {
+            try
+            {
+                await using var scope = scopes.CreateAsyncScope();
+                await scope.ServiceProvider.GetRequiredService<LateJobsHandler>().ToAdminAsync(id, stoppingToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                LogFailed(logger, ex);
+            }
+        }
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Booking time limits applied to {Count} bookings.")]

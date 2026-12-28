@@ -467,6 +467,20 @@ internal sealed class MemMoneyStore(MemMarket market, MemPayments payments, MemU
     public Task<IReadOnlyList<PayoutRecord>> ListPayoutsAsync(Guid providerId, CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<PayoutRecord>>(Payouts.Where(p => p.ProviderId == providerId).Select(p => p.Payout).OrderByDescending(p => p.PaidAt).ToList());
 
+    public Task<IReadOnlyList<PaidOut>> SumPayoutsAsync(CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<PaidOut>>(Payouts.Select(p => new PaidOut(p.ProviderId, p.Payout.Currency, p.Payout.Amount)).ToList());
+
+    public async Task<IReadOnlyDictionary<Guid, PayoutAccountRecord>> FindPayoutAccountsAsync(IReadOnlyCollection<Guid> providerIds, CancellationToken ct)
+    {
+        var found = new Dictionary<Guid, PayoutAccountRecord>();
+        foreach (var id in providerIds)
+        {
+            if (await FindPayoutAccountAsync(id, ct) is { } account) { found[id] = account; }
+        }
+
+        return found;
+    }
+
     public Task<IReadOnlyList<Payee>> ListPayeesAsync(CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<Payee>>(payments.Ledger.Where(l => l.AccountType == LedgerAccount.Provider && l.AccountId is not null)
             .Select(l => l.AccountId!.Value).Distinct()

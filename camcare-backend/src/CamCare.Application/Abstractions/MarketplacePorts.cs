@@ -53,7 +53,14 @@ public interface IScheduleRepository
     Task ReplaceAreasAsync(Guid providerId, IReadOnlyList<ServiceArea> areas, CancellationToken cancellationToken);
 }
 
-public sealed record BookingListQuery(Guid UserId, bool AsProvider, BookingStatus? Status, int Page, int PageSize);
+public sealed record BookingListQuery(Guid UserId, bool AsProvider, BookingStatus? Status, int Page, int PageSize)
+{
+    /// <summary>
+    /// True for what is still going on, false for what is over, null for both. For the customer a price request that went to
+    /// several providers is one thing: while one of its bookings goes on, all of them count as going on.
+    /// </summary>
+    public bool? Active { get; init; }
+}
 
 public interface IBookingRepository
 {
@@ -69,8 +76,21 @@ public interface IBookingRepository
     /// <summary>Time a provider is already committed to: bookings that hold a slot and overlap the range.</summary>
     Task<IReadOnlyList<TimeRange>> ListHoldingRangesAsync(Guid providerId, DateTimeOffset rangeStart, DateTimeOffset rangeEnd, CancellationToken cancellationToken);
 
-    /// <summary>Bookings whose time limit may have passed: unanswered requests, unpaid holds, unconfirmed jobs.</summary>
-    Task<IReadOnlyList<Booking>> ListDueForTimeoutAsync(DateTimeOffset now, int limit, CancellationToken cancellationToken);
+    /// <summary>
+    /// Bookings whose time limit has passed, up to <paramref name="limit"/> of each kind so that one kind never keeps another
+    /// waiting: requests without an answer (also those with <paramref name="remindBefore"/> left, or less), unpaid holds, and
+    /// jobs that wait for the customer to confirm.
+    /// </summary>
+    Task<IReadOnlyList<Booking>> ListDueForTimeoutAsync(DateTimeOffset now, TimeSpan remindBefore, int limit, CancellationToken cancellationToken);
+
+    /// <summary>Paid jobs not done whose <see cref="Booking.LateSince"/> is in the range, and about which the customer was not asked, the oldest first.</summary>
+    Task<IReadOnlyList<Booking>> ListLateJobsAsync(DateTimeOffset? after, DateTimeOffset until, int limit, CancellationToken cancellationToken);
+
+    /// <summary>Paid jobs that start in the range, to read only.</summary>
+    Task<IReadOnlyList<Booking>> ListPaidJobsAsync(DateTimeOffset after, DateTimeOffset until, int limit, CancellationToken cancellationToken);
+
+    /// <summary>Jobs about which the customer was asked before <paramref name="askedBefore"/> and did not answer.</summary>
+    Task<IReadOnlyList<Guid>> ListUnansweredJobsAsync(DateTimeOffset askedBefore, int limit, CancellationToken cancellationToken);
 
     /// <summary>
     /// Makes this customer's requests go one at a time until the open transaction ends, so two quick taps cannot both

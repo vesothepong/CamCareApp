@@ -161,6 +161,10 @@ internal sealed class BookingLabelSource(AppDbContext db) : IBookingLabelSource
 
 internal sealed class BookingRepository(AppDbContext db) : IBookingRepository
 {
+    /// <summary>Nothing more happens with these (the apps call them past bookings).</summary>
+    private static readonly BookingStatus[] Over =
+        [BookingStatus.Completed, BookingStatus.Declined, BookingStatus.Expired, BookingStatus.Rejected, BookingStatus.Cancelled, BookingStatus.Refunded];
+
     public async Task AddAsync(Booking booking, CancellationToken cancellationToken) => await db.Bookings.AddAsync(booking, cancellationToken);
 
     public Task<Booking?> FindAsync(Guid id, CancellationToken cancellationToken) =>
@@ -178,8 +182,15 @@ internal sealed class BookingRepository(AppDbContext db) : IBookingRepository
             mine = mine.Where(b => b.Status == status);
         }
 
+        if (query.Active is { } active)
+        {
+            mine = query.AsProvider
+                ? mine.Where(b => Over.Contains(b.Status) != active)
+                : mine.Where(b => (!Over.Contains(b.Status) || (b.RequestGroupId != null && db.Bookings.Any(o => o.RequestGroupId == b.RequestGroupId && !Over.Contains(o.Status)))) == active);
+        }
+
         var total = await mine.CountAsync(cancellationToken);
-        var items = await mine.OrderByDescending(b => b.CreatedAt)
+        var items = await mine.OrderByDescending(b => b.CreatedAt).ThenByDescending(b => b.Id)
             .Skip((query.Page - 1) * query.PageSize)
             .Take(query.PageSize)
             .ToListAsync(cancellationToken);
@@ -200,21 +211,57 @@ internal sealed class BookingRepository(AppDbContext db) : IBookingRepository
         return rows.Select(r => new TimeRange(r.Start, r.End)).ToList();
     }
 
-    public async Task<IReadOnlyList<Booking>> ListDueForTimeoutAsync(DateTimeOffset now, int limit, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<Booking>> ListDueForTimeoutAsync(DateTimeOffset now, TimeSpan remindBefore, int limit, CancellationToken cancellationToken)
     {
         now = now.ToUniversalTime();
-        // A request's deadline depends on the time of day and the job time (ResponseDeadline); every one older than the
-        // shortest possible window is loaded and the booking itself decides.
-        var requestCutoff = now - ResponseDeadline.Minimum;
+        var soon = now + remindBefore;
+        var minimum = now - ResponseDeadline.Minimum;
+        var fixedSent = ResponseDeadline.SentBefore(soon, ResponseDeadline.Window);
+        var quoteSent = ResponseDeadline.SentBefore(soon, ResponseDeadline.QuoteWindow);
+        var jobSoon = soon + ResponseDeadline.BeforeJob;
+        var due = await db.Bookings
+            .Where(b => b.Status == BookingStatus.Requested && b.StatusChangedAt <= minimum
+                && (b.StatusChangedAt <= (b.BookingType == BookingType.QuoteBased ? quoteSent : fixedSent) || b.ScheduledStart <= jobSoon))
+            .OrderBy(b => b.StatusChangedAt).Take(limit).ToListAsync(cancellationToken);
+
         var holdCutoff = now - Booking.PaymentHold;
+        due.AddRange(await db.Bookings.Where(b => b.Status == BookingStatus.PaymentPending && b.StatusChangedAt <= holdCutoff)
+            .OrderBy(b => b.StatusChangedAt).Take(limit).ToListAsync(cancellationToken));
+
         var confirmCutoff = now - Booking.ConfirmationWindow;
+        due.AddRange(await db.Bookings.Where(b => b.Status == BookingStatus.AwaitingConfirmation && b.StatusChangedAt <= confirmCutoff)
+            .OrderBy(b => b.StatusChangedAt).Take(limit).ToListAsync(cancellationToken));
+        return due;
+    }
+
+    public async Task<IReadOnlyList<Booking>> ListLateJobsAsync(DateTimeOffset? after, DateTimeOffset until, int limit, CancellationToken cancellationToken)
+    {
+        // The same moment as Booking.LateSince: the start of a job not started, the end of one that is.
+        var to = until.ToUniversalTime();
+        var from = (after ?? DateTimeOffset.UnixEpoch).ToUniversalTime();
         return await db.Bookings
-            .Where(b => (b.Status == BookingStatus.Requested && b.StatusChangedAt <= requestCutoff)
-                || (b.Status == BookingStatus.PaymentPending && b.StatusChangedAt <= holdCutoff)
-                || (b.Status == BookingStatus.AwaitingConfirmation && b.StatusChangedAt <= confirmCutoff))
-            .OrderBy(b => b.StatusChangedAt)
+            .Where(b => b.DoneAskedAt == null
+                && ((b.Status == BookingStatus.Paid && (b.ScheduledStart ?? b.StatusChangedAt) <= to && (b.ScheduledStart ?? b.StatusChangedAt) > from)
+                    || (b.Status == BookingStatus.InProgress && (b.ScheduledEnd ?? b.StatusChangedAt) <= to && b.StatusChangedAt <= to
+                        && ((b.ScheduledEnd ?? b.StatusChangedAt) > from || b.StatusChangedAt > from))))
+            .OrderBy(b => b.ScheduledStart)
             .Take(limit)
             .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<Booking>> ListPaidJobsAsync(DateTimeOffset after, DateTimeOffset until, int limit, CancellationToken cancellationToken)
+    {
+        var (start, end) = (after.ToUniversalTime(), until.ToUniversalTime());
+        return await db.Bookings.AsNoTracking().Where(b => b.Status == BookingStatus.Paid && b.ScheduledStart > start && b.ScheduledStart <= end)
+            .OrderBy(b => b.ScheduledStart).Take(limit).ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<Guid>> ListUnansweredJobsAsync(DateTimeOffset askedBefore, int limit, CancellationToken cancellationToken)
+    {
+        var before = askedBefore.ToUniversalTime();
+        return await db.Bookings
+            .Where(b => (b.Status == BookingStatus.Paid || b.Status == BookingStatus.InProgress) && b.DoneAskedAt <= before)
+            .OrderBy(b => b.DoneAskedAt).Select(b => b.Id).Take(limit).ToListAsync(cancellationToken);
     }
 
     public Task LockRequestsOfAsync(Guid customerId, CancellationToken cancellationToken) =>

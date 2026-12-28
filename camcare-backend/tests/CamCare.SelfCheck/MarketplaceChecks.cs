@@ -626,14 +626,22 @@ internal sealed class MemMarket : ICatalogRepository, IScheduleRepository, IBook
     public Task<Booking?> FindAsync(Guid id, CancellationToken ct) => Task.FromResult(Bookings.FirstOrDefault(b => b.Id == id));
     public Task<(IReadOnlyList<Booking> Items, int Total)> ListAsync(BookingListQuery q, CancellationToken ct)
     {
-        var mine = Bookings.Where(b => (q.AsProvider ? b.ProviderId : b.CustomerId) == q.UserId && (q.Status is null || b.Status == q.Status)).ToList();
+        var mine = Bookings.Where(b => (q.AsProvider ? b.ProviderId : b.CustomerId) == q.UserId && (q.Status is null || b.Status == q.Status)
+            && (q.Active is null || q.Active == (Goes(b) || (!q.AsProvider && b.RequestGroupId is { } g && Bookings.Any(o => o.RequestGroupId == g && Goes(o)))))).ToList();
         return Task.FromResult<(IReadOnlyList<Booking>, int)>((mine.Skip((q.Page - 1) * q.PageSize).Take(q.PageSize).ToList(), mine.Count));
     }
     public Task<IReadOnlyList<TimeRange>> ListHoldingRangesAsync(Guid providerId, DateTimeOffset rangeStart, DateTimeOffset rangeEnd, CancellationToken ct) =>
         !Utc(rangeStart, rangeEnd) ? throw Npgsql() : Task.FromResult<IReadOnlyList<TimeRange>>(Bookings
             .Where(b => b.ProviderId == providerId && BookingStateMachine.HoldsSlot(b.Status) && b.Slot is { } s && s.Start < rangeEnd && s.End > rangeStart)
             .Select(b => b.Slot!.Value).ToList());
-    public Task<IReadOnlyList<Booking>> ListDueForTimeoutAsync(DateTimeOffset now, int limit, CancellationToken ct) =>
+    private static bool Goes(Booking b) => b.Status is not (BookingStatus.Completed or BookingStatus.Declined or BookingStatus.Expired or BookingStatus.Rejected or BookingStatus.Cancelled or BookingStatus.Refunded);
+    public Task<IReadOnlyList<Booking>> ListLateJobsAsync(DateTimeOffset? after, DateTimeOffset until, int limit, CancellationToken ct) =>
+        !Utc(until) ? throw Npgsql() : Task.FromResult<IReadOnlyList<Booking>>(Bookings.Where(b => b.DoneAskedAt is null && b.LateSince is { } l && l <= until && (after is null || l > after)).Take(limit).ToList());
+    public Task<IReadOnlyList<Booking>> ListPaidJobsAsync(DateTimeOffset from, DateTimeOffset to, int limit, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<Booking>>(Bookings.Where(b => b.Status == BookingStatus.Paid && b.ScheduledStart > from && b.ScheduledStart <= to).Take(limit).ToList());
+    public Task<IReadOnlyList<Guid>> ListUnansweredJobsAsync(DateTimeOffset askedBefore, int limit, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<Guid>>(Bookings.Where(b => b.IsAsked && b.DoneAskedAt <= askedBefore).Select(b => b.Id).Take(limit).ToList());
+    public Task<IReadOnlyList<Booking>> ListDueForTimeoutAsync(DateTimeOffset now, TimeSpan remindBefore, int limit, CancellationToken ct) =>
         !Utc(now) ? throw Npgsql() : Task.FromResult<IReadOnlyList<Booking>>(Bookings.Where(b => b.Status is BookingStatus.Requested or BookingStatus.PaymentPending or BookingStatus.AwaitingConfirmation).Take(limit).ToList());
     public Task LockRequestsOfAsync(Guid customerId, CancellationToken ct) => Task.CompletedTask;
     public Task<IReadOnlyList<Booking>> ListOpenOfCustomerAsync(Guid customerId, CancellationToken ct) =>

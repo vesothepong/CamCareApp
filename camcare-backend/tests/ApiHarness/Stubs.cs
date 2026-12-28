@@ -313,6 +313,14 @@ namespace CamCare.Infrastructure
                         break;
                     case "timeouts": // runs the job the background worker runs every minute
                         var changed = await ctx.RequestServices.GetRequiredService<CamCare.Application.Features.Bookings.ProcessTimeoutsHandler>().HandleAsync(ctx.RequestAborted);
+                        var late = ctx.RequestServices.GetRequiredService<CamCare.Application.Features.Bookings.LateJobsHandler>();
+                        await late.RemindAsync(ctx.RequestAborted);
+                        await late.AskAsync(ctx.RequestAborted);
+                        foreach (var id in await late.ListUnansweredAsync(ctx.RequestAborted))
+                        {
+                            await late.ToAdminAsync(id, ctx.RequestAborted);
+                        }
+
                         await ctx.Response.WriteAsJsonAsync(new { changed });
                         return;
                     case "otp": // /test/otp/{phone}: the last one-time code sent to that phone
@@ -356,6 +364,21 @@ namespace CamCare.Infrastructure
     /// <summary>Earnings from the in-memory ledger, like the database query.</summary>
     internal sealed class MemEarnings(MemMarket market, MemPayments payments, MemMoneyStore money) : CamCare.Application.Features.Marketplace.IEarningsSource
     {
+        public async Task<IReadOnlyList<CamCare.Application.Features.Marketplace.EarnedSum>> SumAsync(DateTimeOffset reportableSince, CancellationToken cancellationToken)
+        {
+            var sums = new List<CamCare.Application.Features.Marketplace.EarnedSum>();
+            foreach (var id in payments.Ledger.Where(l => l.AccountType == LedgerAccount.Provider && l.AccountId != null).Select(l => l.AccountId!.Value).Distinct().ToList())
+            {
+                sums.AddRange((await ListAsync(id, cancellationToken))
+                    .Where(l => CamCare.Application.Features.Marketplace.EarningsHandler.StateOf(l) == CamCare.Application.Features.Marketplace.EarningState.Earned)
+                    .GroupBy(l => l.Currency)
+                    .Select(g => new CamCare.Application.Features.Marketplace.EarnedSum(id, g.Key, g.Sum(l => l.Earnings),
+                        g.Where(l => l.ReportableSince is not { } since || since < reportableSince).Sum(l => l.Earnings))));
+            }
+
+            return sums;
+        }
+
         // Like the SQL: one line per booking, with what the provider keeps after refunds and CamCare's commission after refunds.
         public Task<IReadOnlyList<CamCare.Application.Features.Marketplace.EarningLine>> ListAsync(Guid providerId, CancellationToken cancellationToken)
         {
@@ -511,7 +534,7 @@ namespace CamCare.Infrastructure
 
         public Task<IReadOnlyList<CamCare.Application.Features.Admin.BookingFact>> BookingsCreatedSinceAsync(DateTimeOffset since, CancellationToken cancellationToken) =>
             Utc(since) == since ? Task.FromResult<IReadOnlyList<CamCare.Application.Features.Admin.BookingFact>>(market.Bookings.Where(b => b.CreatedAt >= since)
-                .Select(b => new CamCare.Application.Features.Admin.BookingFact(b.Status, b.CreatedAt)).ToList()) : throw new InvalidOperationException();
+                .Select(b => new CamCare.Application.Features.Admin.BookingFact(b.Status, b.CreatedAt) { RespondBy = b.RespondBy }).ToList()) : throw new InvalidOperationException();
 
         public Task<IReadOnlyList<CamCare.Application.Features.Admin.PaymentFact>> PaymentsPaidSinceAsync(DateTimeOffset since, CancellationToken cancellationToken) =>
             Task.FromResult<IReadOnlyList<CamCare.Application.Features.Admin.PaymentFact>>(market.Payments

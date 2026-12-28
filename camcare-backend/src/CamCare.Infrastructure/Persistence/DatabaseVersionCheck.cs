@@ -17,7 +17,7 @@ internal sealed class DatabaseVersionCheck(NpgsqlDataSource dataSource) : IHoste
         // Each newer migration leaves a mark: password_resets comes from 007, disputes.provider_response from 008,
         // telegram_links from 009, reports from 010,
         // commission_rules.changed_by from 011, bookings.request_group_id from 022, extra_works from 023, provider_marks from 024,
-        // reviews.reasons from 025, provider_checks from 026.
+        // reviews.reasons from 025, provider_checks from 026, bookings.done_asked_at from 027.
         (string Sql, string File)[] migrations =
         [
             ("SELECT to_regclass('password_resets') IS NOT NULL", "007_email_accounts.sql"),
@@ -30,6 +30,7 @@ internal sealed class DatabaseVersionCheck(NpgsqlDataSource dataSource) : IHoste
             ("SELECT to_regclass('provider_marks') IS NOT NULL", "024_problem_reports.sql"),
             ("SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'reviews' AND column_name = 'reasons')", "025_review_reasons.sql"),
             ("SELECT to_regclass('provider_checks') IS NOT NULL", "026_provider_checks.sql"),
+            ("SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'bookings' AND column_name = 'done_asked_at')", "027_late_jobs.sql"),
         ];
 
         foreach (var (sql, file) in migrations)

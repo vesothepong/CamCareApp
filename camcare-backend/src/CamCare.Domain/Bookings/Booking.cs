@@ -10,6 +10,15 @@ public sealed class Booking : Entity
     public static readonly TimeSpan PaymentHold = TimeSpan.FromMinutes(15);
     public static readonly TimeSpan ConfirmationWindow = TimeSpan.FromHours(48);
 
+    /// <summary>A paid job that nobody started or marked done: the provider is reminded this long after its time.</summary>
+    public static readonly TimeSpan RemindAfter = TimeSpan.FromHours(1);
+
+    /// <summary>Then the customer is asked if the job was done.</summary>
+    public static readonly TimeSpan AskAfter = TimeSpan.FromHours(24);
+
+    /// <summary>The customer's time to answer that question, before an admin decides.</summary>
+    public static readonly TimeSpan AnswerWindow = TimeSpan.FromHours(48);
+
     private Booking()
     {
     }
@@ -41,6 +50,20 @@ public sealed class Booking : Entity
 
     /// <summary>Who cancelled: the customer or the provider. Null when it was not cancelled.</summary>
     public Guid? CancelledById { get; private set; }
+
+    /// <summary>When the customer was asked if the job was done, because nobody started it or marked it done. See <see cref="IsAsked"/>.</summary>
+    public DateTimeOffset? DoneAskedAt { get; private set; }
+
+    /// <summary>The question waits for the customer.</summary>
+    public bool IsAsked => DoneAskedAt is not null && Status is (BookingStatus.Paid or BookingStatus.InProgress);
+
+    /// <summary>For a paid job that is not done: from when it is late. A job counts from its start until it is started, then from its end.</summary>
+    public DateTimeOffset? LateSince => Status switch
+    {
+        BookingStatus.Paid => ScheduledStart ?? StatusChangedAt,
+        BookingStatus.InProgress => ScheduledEnd is { } end && end > StatusChangedAt ? end : StatusChangedAt,
+        _ => null,
+    };
 
     /// <summary>Shared by the bookings of one price request that went to several providers; null when only one was asked.</summary>
     public Guid? RequestGroupId { get; private set; }
@@ -245,9 +268,42 @@ public sealed class Booking : Entity
         }
 
         MoveTo(BookingStatus.InProgress, now);
+        DoneAskedAt = null;
     }
 
-    public void MarkDone(DateTimeOffset now) => MoveTo(BookingStatus.AwaitingConfirmation, now);
+    public void MarkDone(DateTimeOffset now)
+    {
+        MoveTo(BookingStatus.AwaitingConfirmation, now);
+        DoneAskedAt = null;
+    }
+
+    /// <summary>Asks the customer if the job was done. False when it is not a day late, or was asked already.</summary>
+    public bool AskIfDone(DateTimeOffset now)
+    {
+        if (DoneAskedAt is not null || LateSince is not { } late || now - late < AskAfter)
+        {
+            return false;
+        }
+
+        DoneAskedAt = now;
+        return true;
+    }
+
+    /// <summary>The customer said yes: the next step on the way to a job that waits for their confirmation. False when it is there.</summary>
+    public bool CatchUp(DateTimeOffset now)
+    {
+        switch (Status)
+        {
+            case BookingStatus.Paid:
+                MoveTo(BookingStatus.InProgress, now);
+                return true;
+            case BookingStatus.InProgress:
+                MoveTo(BookingStatus.AwaitingConfirmation, now);
+                return true;
+            default:
+                return false;
+        }
+    }
 
     public void Confirm(DateTimeOffset now) => MoveTo(BookingStatus.Completed, now);
 

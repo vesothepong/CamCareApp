@@ -195,6 +195,7 @@ internal static class AccountChecks
 
 internal sealed class FixedEarnings(List<EarningLine> lines) : IEarningsSource
 {
+    public Task<IReadOnlyList<EarnedSum>> SumAsync(DateTimeOffset reportableSince, CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<EarnedSum>>([]);
     public Task<IReadOnlyList<EarningLine>> ListAsync(Guid providerId, CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<EarningLine>>(lines.ToList());
 }

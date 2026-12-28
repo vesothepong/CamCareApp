@@ -39,7 +39,7 @@ public sealed class BookingLifecycleHandler(
     IAlerts alerts,
     IClock clock)
 {
-    public const int MaxPageSize = 50;
+    public const int MaxPageSize = 100;
 
     // ---------- Reading ----------
 
@@ -49,7 +49,7 @@ public sealed class BookingLifecycleHandler(
         return failure is not null ? Guard.Fail<BookingView>(failure) : Result.Ok(BookingView.For(booking!, viewer));
     }
 
-    public async Task<Result<(IReadOnlyList<BookingView> Items, int Total)>> ListAsync(bool asProvider, BookingStatus? status, int page, int pageSize, CancellationToken cancellationToken)
+    public async Task<Result<(IReadOnlyList<BookingView> Items, int Total)>> ListAsync(bool asProvider, BookingStatus? status, int page, int pageSize, CancellationToken cancellationToken, bool? active = null)
     {
         if (Guard.SignedIn(user, out var userId) is { } denied)
         {
@@ -61,7 +61,7 @@ public sealed class BookingLifecycleHandler(
             return Result.Fail<(IReadOnlyList<BookingView>, int)>(ErrorKind.Validation, "list.paging", $"Use a page of 1 or more and a page size from 1 to {MaxPageSize}.");
         }
 
-        var (items, total) = await bookings.ListAsync(new BookingListQuery(userId, asProvider, status, page, pageSize), cancellationToken);
+        var (items, total) = await bookings.ListAsync(new BookingListQuery(userId, asProvider, status, page, pageSize) { Active = active }, cancellationToken);
         return Result.Ok<(IReadOnlyList<BookingView>, int)>((items.Select(b => BookingView.For(b, userId)).ToList(), total));
     }
 
@@ -345,7 +345,18 @@ public sealed class BookingLifecycleHandler(
             return Result.Fail<BookingView>(ErrorKind.Forbidden, "booking.customer_only", "Only the customer can confirm the job.");
         }
 
-        booking.Confirm(clock.UtcNow);
+        var now = clock.UtcNow;
+        if (booking.IsAsked)
+        {
+            // "Yes, it's done", about a job nobody started or marked done. The database records every step, so each is written.
+            (await extras.FindOpenAsync(bookingId, cancellationToken))?.Withdraw(now);
+            while (booking.CatchUp(now))
+            {
+                await unitOfWork.CheckpointAsync(cancellationToken);
+            }
+        }
+
+        booking.Confirm(now);
         await audit.RecordAsync(customerId, "booking.confirmed", "booking", booking.Id, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await alerts.BookingAsync(booking, BookingAlert.Confirmed, cancellationToken);
@@ -436,7 +447,7 @@ public sealed class ProcessTimeoutsHandler(IBookingRepository bookings, IUnitOfW
     public async Task<int> HandleAsync(CancellationToken cancellationToken)
     {
         var now = clock.UtcNow;
-        var due = await bookings.ListDueForTimeoutAsync(now, BatchSize, cancellationToken);
+        var due = await bookings.ListDueForTimeoutAsync(now, ReminderBefore, BatchSize, cancellationToken);
         var before = due.ToDictionary(b => b.Id, b => b.Status);
         var changed = due.Where(booking => booking.ApplyTimeout(now)).ToList();
         if (changed.Count > 0)

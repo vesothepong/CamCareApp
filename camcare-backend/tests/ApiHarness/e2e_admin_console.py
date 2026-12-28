@@ -78,9 +78,12 @@ check("overview: 14 days for the chart, ending today in Cambodia time", s == 200
       and o["days"][-1]["day"] == now.astimezone(pp).date().isoformat())
 check("overview: users counted (customers, verified providers)", s == 200 and o["users"]["customers"] >= 2 and o["users"]["verifiedProviders"] >= 1)
 late_before = o["attention"]["lateRequests"]
-call("POST", "/test/advance/121")
+by = datetime.fromisoformat(call("GET", f"/api/v1/bookings/{bk2['id']}", token=prov)[1]["respondBy"].replace("Z", "+00:00"))
+call("POST", f"/test/advance/{int((by - now).total_seconds() // 60) - 40}")
+early = call("GET", "/api/v1/admin/overview", token=admin)[1]["attention"]["lateRequests"]
+call("POST", "/test/advance/15")
 s, o = call("GET", "/api/v1/admin/overview", token=admin)
-check("overview: a request unanswered for over 2 hours shows as late", s == 200 and o["attention"]["lateRequests"] >= late_before + 1)
+check("overview: a request shows only when less than 30 minutes are left to answer it", early == late_before and s == 200 and o["attention"]["lateRequests"] >= late_before + 1)
 
 # Bookings
 s, b = call("GET", f"/api/v1/admin/bookings?q={bk['code'].lower()}", token=admin)

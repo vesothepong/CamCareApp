@@ -77,6 +77,7 @@ internal static class EarningsChecks
 
     private sealed class ListSource(IReadOnlyList<EarningLine> lines) : IEarningsSource
     {
+        public Task<IReadOnlyList<EarnedSum>> SumAsync(DateTimeOffset reportableSince, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task<IReadOnlyList<EarningLine>> ListAsync(Guid providerId, CancellationToken cancellationToken) => Task.FromResult(lines);
     }
 

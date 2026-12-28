@@ -86,6 +86,9 @@ public sealed record BookingView(
     /// <summary>For a cancelled booking: true when the provider cancelled it, false when the customer did. Null when nobody did.</summary>
     public bool? CancelledByProvider { get; init; }
 
+    /// <summary>The job is a day late and nobody started it or marked it done: the customer is asked if it was done.</summary>
+    public bool AskDone { get; init; }
+
     /// <summary>While the request waits for the provider: when it expires (2 hours of daytime, 6 for a price request, ending 1 hour before the job).</summary>
     public DateTimeOffset? RespondBy { get; init; }
 
@@ -132,6 +135,7 @@ public sealed record BookingView(
         {
             CancelledByProvider = b.CancelledById is { } canceller ? canceller == b.ProviderId : null,
             RespondBy = b.RespondBy,
+            AskDone = b.IsAsked,
             RequestGroupId = isProvider ? null : b.RequestGroupId,
             ChoseAnother = Bookings.ChosenProviders.ClosedBy(b),
             Latitude = hideAddress ? null : b.Latitude,

@@ -30,7 +30,8 @@ public static class BookingLifecycleEndpoints
         var bookings = v1.MapGroup("/bookings").WithTags("Bookings");
 
         // ?as=provider lists the bookings a provider received; the default lists the caller's own requests.
-        bookings.MapGet("", async (string? @as, string? status, int? page, int? pageSize, string? lang, BookingLifecycleHandler handler, BookingLabeler labeler, CancellationToken ct) =>
+        // ?active=true gives only what is still going on, ?active=false only what is over.
+        bookings.MapGet("", async (string? @as, string? status, bool? active, int? page, int? pageSize, string? lang, BookingLifecycleHandler handler, BookingLabeler labeler, CancellationToken ct) =>
         {
             BookingStatus? filter = null;
             if (!string.IsNullOrWhiteSpace(status))
@@ -44,7 +45,7 @@ public static class BookingLifecycleEndpoints
             }
 
             var asProvider = string.Equals(@as, "provider", StringComparison.OrdinalIgnoreCase);
-            var result = await handler.ListAsync(asProvider, filter, page ?? 1, pageSize ?? 20, ct);
+            var result = await handler.ListAsync(asProvider, filter, page ?? 1, pageSize ?? 20, ct, active);
             return result.IsSuccess
                 ? Results.Ok(new BookingPage(await labeler.ApplyAsync(result.Value.Items, lang, ct), result.Value.Total, page ?? 1, pageSize ?? 20))
                 : result.Failure!.ToProblem();

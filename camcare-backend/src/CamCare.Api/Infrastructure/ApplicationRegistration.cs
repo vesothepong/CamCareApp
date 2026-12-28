@@ -22,6 +22,7 @@ public static class ApplicationRegistration
         services.AddScoped<RequestBookingHandler>();
         services.AddScoped<BookingLifecycleHandler>();
         services.AddScoped<ProcessTimeoutsHandler>();
+        services.AddScoped<LateJobsHandler>();
         services.AddScoped<CategoryAdminHandler>();
         services.AddScoped<ProviderServicesHandler>();
         services.AddScoped<ScheduleHandler>();
