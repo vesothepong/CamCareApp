@@ -153,7 +153,9 @@ function DaysChart({ data, language }: { data: AdminOverview; language: Language
 
 function InMotion({ data }: { data: AdminOverview }) {
   const { t } = useTranslation()
+  // New bookings never have a visit booked, so that row only shows while an old booking still has one.
   const counts = inMotion.map((s) => ({ status: s, count: data.bookingsByStatus[s] ?? 0 }))
+    .filter((c) => c.status !== 'inspection_scheduled' || c.count > 0)
   const top = Math.max(...counts.map((c) => c.count), 1)
   return (
     <Card className="p-4 sm:p-6">

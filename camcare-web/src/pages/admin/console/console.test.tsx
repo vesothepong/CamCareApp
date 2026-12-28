@@ -59,6 +59,13 @@ describe('admin overview', () => {
     expect(within(money).getByText('31 payments')).toBeInTheDocument()
     expect(screen.getAllByRole('listitem').filter((li) => /new booking/.test(li.getAttribute('aria-label') ?? ''))).toHaveLength(14)
     expect(screen.getByRole('link', { name: /New request\s*4/ })).toHaveAttribute('href', '/admin/bookings?status=requested')
+    expect(screen.queryByText('Visit booked')).not.toBeInTheDocument()
+  })
+
+  it('still counts an old booking that has a visit booked', async () => {
+    admin({ 'GET /api/v1/admin/overview': () => ({ status: 200, body: { ...overview, bookingsByStatus: { ...overview.bookingsByStatus, inspection_scheduled: 1 } } }) })
+    await renderApp('/admin')
+    expect(await screen.findByRole('link', { name: /Visit booked\s*1/ })).toHaveAttribute('href', '/admin/bookings?status=inspection_scheduled')
   })
 })
 
