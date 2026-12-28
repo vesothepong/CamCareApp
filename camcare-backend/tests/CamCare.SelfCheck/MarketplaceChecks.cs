@@ -175,6 +175,13 @@ internal static class MarketplaceChecks
         var bookingId = created.Value!.Id;
         check("a request alone does not hold the time, so others may still ask for it", () => Slots(clean.Id, tuesday).Any(s => s.Start == nine.Start));
         var rival = Request(Customer(customer2)).HandleAsync(Book(clean.Id, nine), ct).Result.Value!;
+        BookingView Seen(ICurrentUser who, Guid id) => new BookingLabeler(new MemBookingLabels(m), m, m, clock, who)
+            .ApplyAsync([Life(who).GetAsync(id, ct).Result.Value!], "en", ct).Result.Single();
+        var waiting = Seen(Provider(provider), rival.Id);
+        var listed = m.Services.Single(s => s.Id == clean.Id).BasePrice;
+        check("before accepting a fixed-price request, the provider sees the price, the commission and what they receive", () =>
+            waiting.Total == listed && waiting.CommissionAmount > 0 && waiting.ProviderEarnings == listed - waiting.CommissionAmount);
+        check("the customer still sees no commission or earnings on it", () => Seen(Customer(customer2), rival.Id) is { CommissionAmount: null, ProviderEarnings: null });
 
         // ---- Who may see and do what ----
         check("the provider does not see the street address before accepting", () =>
@@ -438,15 +445,15 @@ internal static class MarketplaceChecks
             && Life(Customer(stranger)).GetQuotationAsync(quoteReq.Id, ct).Result.Failure?.Kind == ErrorKind.NotFound);
 
         // ---- Booking labels: service title and who the booking is with ----
-        var labeler = new BookingLabeler(new MemBookingLabels(m), Customer(customer));
+        var labeler = new BookingLabeler(new MemBookingLabels(m), m, m, clock, Customer(customer));
         var labelled = labeler.ApplyAsync([Life(Customer(customer)).GetAsync(quoteReq.Id, ct).Result.Value!], "en", ct).Result.Single();
         check("the customer's booking shows the service title and the provider's business name", () =>
             labelled.ServiceTitle == m.Services.Single(s => s.Id == labelled.ServiceId).TitleEn && labelled.OtherPartyName == m.Providers.All.Single(p => p.Id == provider).BusinessName);
-        var providerView = new BookingLabeler(new MemBookingLabels(m), Provider(provider))
+        var providerView = new BookingLabeler(new MemBookingLabels(m), m, m, clock, Provider(provider))
             .ApplyAsync([Life(Provider(provider)).GetAsync(quoteReq.Id, ct).Result.Value!], "en", ct).Result.Single();
         check("the provider sees the customer instead", () => providerView.OtherPartyName == "Customer");
         check("a stranger gets no labels for someone else's booking", () =>
-            new BookingLabeler(new MemBookingLabels(m), Customer(stranger)).ApplyAsync([labelled with { ServiceTitle = null, OtherPartyName = null }], "en", ct).Result.Single().ServiceTitle is null);
+            new BookingLabeler(new MemBookingLabels(m), m, m, clock, Customer(stranger)).ApplyAsync([labelled with { ServiceTitle = null, OtherPartyName = null }], "en", ct).Result.Single().ServiceTitle is null);
 
         // ---- Lists, search and profiles ----
         check("the provider's list shows their bookings only", () =>
