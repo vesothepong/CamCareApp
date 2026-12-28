@@ -49,8 +49,11 @@ export function useChatLiveBridge() {
         void queryClient.invalidateQueries({ queryKey: conversationsKey })
         return
       }
+      // A new request is the booking this chat is about now, so the header must not open the old one.
+      if (m.kind !== 'text') void queryClient.invalidateQueries({ queryKey: conversationsKey })
       const updated: ConversationSummary = {
         ...known,
+        ...(m.request && { bookingId: m.request.bookingId, bookingCode: m.request.bookingCode }),
         lastMessage: previewOf(m, { photo: t('chat.photo'), quotation: t('chat.quotation') }),
         lastMessageAt: m.sentAt,
         unread: m.senderId !== myId && openConversation !== m.conversationId ? known.unread + 1 : known.unread,
