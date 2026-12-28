@@ -5,6 +5,12 @@ struct BookingsView: View {
     @State private var model: BookingsModel
     @State private var showPast = false
     @Environment(TabRouter.self) private var router
+    @Environment(\.scenePhase) private var scenePhase
+
+    private struct Shown: Equatable {
+        let past: Bool
+        let active: Bool
+    }
 
     /// Pass a model only for previews; the app always starts with an empty one that loads.
     init(model: BookingsModel? = nil) {
@@ -20,13 +26,13 @@ struct BookingsView: View {
                 }
                 .pickerStyle(.segmented)
 
-                switch model.state {
+                switch showPast ? model.past : model.active {
                 case .loading:
                     SkeletonGroup {
                         VStack(spacing: 12) { ForEach(0..<3, id: \.self) { _ in SkeletonRow() } }
                     }
                 case .failed(let message):
-                    ErrorStateView(message: message) { Task { await model.load() } }.frame(maxWidth: .infinity)
+                    ErrorStateView(message: message) { Task { await model.load(past: showPast) } }.frame(maxWidth: .infinity)
                 case .loaded(let bookings):
                     let shown = BookingRow.rows(from: bookings).filter { $0.isPast == showPast }
                     if shown.isEmpty {
@@ -50,6 +56,15 @@ struct BookingsView: View {
                         }
                         .buttonStyle(.plain)
                     }
+                    if showPast, model.hasMorePast {
+                        Button {
+                            Task { await model.loadMorePast() }
+                        } label: {
+                            if model.loadingMore { ProgressView() } else { Text("Show more") }
+                        }
+                        .buttonStyle(.secondary)
+                        .disabled(model.loadingMore)
+                    }
                 }
             }
             .padding(Metrics.screenPadding)
@@ -60,8 +75,11 @@ struct BookingsView: View {
             BookingDetailView(booking: booking) { updated in model.replace(updated) }
         }
         .routeDestinations()
-        .task { await model.load() }
-        .refreshable { await model.load() }
+        // Also when the other list is picked, and when the app comes back to the front.
+        .task(id: Shown(past: showPast, active: scenePhase == .active)) {
+            if scenePhase == .active { await model.load(past: showPast) }
+        }
+        .refreshable { await model.load(past: showPast) }
     }
 }
 
@@ -102,7 +120,13 @@ struct BookingCard: View {
 @MainActor
 @Observable
 final class BookingsModel {
-    private(set) var state: LoadState<[Booking]> = .loading
+    /// Everything that is still going on, however long ago it was booked.
+    private(set) var active: LoadState<[Booking]> = .loading
+    /// What is over, the latest first, a page at a time.
+    private(set) var past: LoadState<[Booking]> = .loading
+    private(set) var hasMorePast = false
+    private(set) var loadingMore = false
+    private static let pastPageSize = 20
     private let api: APIClient
 
     init(api: APIClient? = nil) {
@@ -110,33 +134,59 @@ final class BookingsModel {
         self.api = api ?? .shared
     }
 
-    func load() async {
+    func load(past wantsPast: Bool) async {
         do throws(APIError) {
-            let page: BookingPage = try await api.get("api/v1/bookings", query: [
-                URLQueryItem(name: "pageSize", value: "50"),
-                URLQueryItem(name: "lang", value: Format.apiLanguage),
-            ])
-            state = .loaded(page.items)
+            if wantsPast {
+                let page = try await BookingPage.past(1, size: Self.pastPageSize, api: api)
+                past = .loaded(page.items)
+                hasMorePast = page.items.count < page.total
+            } else {
+                active = .loaded(try await BookingPage.allActive(api: api))
+            }
         } catch {
             if error.isCancelled { return } // the screen closed or refreshed: not a network problem
-            if case .loaded = state { return } // keep showing what we had
-            state = .failed(error.message)
+            // Keep showing what we had.
+            if wantsPast {
+                if case .loaded = past { return }
+                past = .failed(error.message)
+            } else {
+                if case .loaded = active { return }
+                active = .failed(error.message)
+            }
         }
+    }
+
+    func loadMorePast() async {
+        guard case .loaded(let shown) = past, !loadingMore else { return }
+        loadingMore = true
+        defer { loadingMore = false }
+        guard let page = try? await BookingPage.past(shown.count / Self.pastPageSize + 1, size: Self.pastPageSize, api: api) else { return }
+        // A booking that ended in the meantime moves the others down a place, so one can come twice.
+        let known = Set(shown.map(\.id))
+        let all = shown + page.items.filter { !known.contains($0.id) }
+        past = .loaded(all)
+        hasMorePast = !page.items.isEmpty && all.count < page.total
     }
 
     #if DEBUG
     /// A model that already shows these bookings (for Xcode previews, which are never signed in).
     static func preview(_ bookings: [Booking]) -> BookingsModel {
         let model = BookingsModel()
-        model.state = .loaded(bookings)
+        model.active = .loaded(bookings.filter { !$0.status.isPast })
+        model.past = .loaded(bookings.filter(\.status.isPast))
         return model
     }
     #endif
 
     func replace(_ booking: Booking) {
-        guard case .loaded(var list) = state, let i = list.firstIndex(where: { $0.id == booking.id }) else { return }
+        active = Self.replacing(booking, in: active)
+        past = Self.replacing(booking, in: past)
+    }
+
+    private static func replacing(_ booking: Booking, in state: LoadState<[Booking]>) -> LoadState<[Booking]> {
+        guard case .loaded(var list) = state, let i = list.firstIndex(where: { $0.id == booking.id }) else { return state }
         list[i] = booking
-        state = .loaded(list)
+        return .loaded(list)
     }
 }
 

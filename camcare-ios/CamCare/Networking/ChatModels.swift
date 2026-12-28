@@ -154,7 +154,22 @@ enum ChatNote {
         if let price = inside(body, "Can't do this job. The customer gets the full ", " back.") { return String(localized: "The provider can't do this job. You get the full \(price) back.") }
         if let price = inside(body, "Agreed. Refund: ", ".") { return String(localized: "You agreed. Refund: \(price).") }
         if body == "Doesn't agree with the report. CamCare decides." { return String(localized: "You don't agree with the report. CamCare decides.") }
+        if body == "Nobody said if this job was done, so CamCare checks it." { return String(localized: "Nobody said if this job was done, so CamCare checks it.") }
         return body
+    }
+
+    /// The last message in the chat list: the same notes, and what a request or a price card says.
+    static func preview(_ body: String) -> String {
+        if let problem = inside(body, "Asked for a price: ", "") { return String(localized: "Asked for a price: \(problem)") }
+        if let price = amount(body, after: "Price: ") { return String(localized: "Price: \(price)") }
+        if let price = amount(body, after: "New price: ") { return String(localized: "New price: \(price)") }
+        return text(body)
+    }
+
+    /// Only a card's text is one amount and nothing else ("$10.00"); a person's own words stay as they are.
+    private static func amount(_ body: String, after start: String) -> String? {
+        guard let rest = inside(body, start, ""), !rest.contains(" ") || rest.hasSuffix(" KHR"), rest.contains(where: \.isNumber) else { return nil }
+        return rest
     }
 
     private static func inside(_ body: String, _ start: String, _ end: String) -> String? {

@@ -9,6 +9,8 @@ struct BookingDetailView: View {
     @State private var working = false
     @State private var error: String?
     @State private var askCancel = false
+    /// "Yes, it's done" about a job nobody closed: asked once more, because it pays the provider.
+    @State private var confirmingLate = false
     @State private var cancelReason = ""
     @State private var refusing = false
     @State private var paying = false
@@ -31,6 +33,8 @@ struct BookingDetailView: View {
     @State private var alternatives: Alternatives?
     /// Counts finished actions, so the phone gives a short success tap each time.
     @State private var successes = 0
+
+    @Environment(\.scenePhase) private var scenePhase
 
     private enum Decision: String { case accept, reject }
 
@@ -72,6 +76,7 @@ struct BookingDetailView: View {
                 } else {
                     statusCard
                 }
+                if booking.askDone == true { lateJobCard }
                 if let money, let report = money.dispute, let kind = report.kind {
                     ProviderReportCard(report: report, kind: kind, money: money, busy: working,
                                        onAgree: { Task { await agree() } }, onDisagree: { disagreeing = true })
@@ -180,7 +185,15 @@ struct BookingDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .disabled(working)
         .overlay { if working { ProgressView() } }
-        .task { await refresh() }
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            await refresh()
+            // The provider accepts, sends a price or starts while the customer looks at this page: show it without a pull.
+            while !Task.isCancelled {
+                try? await Task.sleep(for: Self.checkEvery)
+                if !Task.isCancelled, !isBusy { await checkForNews() }
+            }
+        }
         .refreshable { await refresh() }
         .alert("Cancel this booking?", isPresented: $askCancel) {
             TextField("Reason (optional)", text: $cancelReason)
@@ -249,6 +262,26 @@ struct BookingDetailView: View {
     }
 
     // MARK: Sections
+
+    /// A day late, and nobody started the job or marked it done. The customer knows best; without an answer CamCare looks at it.
+    private var lateJobCard: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Was this job done?").font(Fonts.headline).foregroundStyle(Palette.ink)
+            Text(booking.scheduledStart.map { String(localized: "It was planned for \(CambodiaTime.when($0)). Your money is safe with CamCare until you answer.") }
+                 ?? String(localized: "Your money is safe with CamCare until you answer."))
+                .font(Fonts.body).foregroundStyle(Palette.muted)
+            Button("Yes, it's done") { confirmingLate = true }
+                .buttonStyle(.primary)
+                .confirmationDialog("Was everything done? The provider gets paid.", isPresented: $confirmingLate, titleVisibility: .visible) {
+                    Button("Yes, it's done") { Task { await run("confirm") } }
+                    Button("Not yet", role: .cancel) {}
+                }
+            Button("No, there is a problem") { reporting = true }.buttonStyle(.secondary)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Palette.warningTint, in: .rect(cornerRadius: Metrics.cardRadius))
+    }
 
     /// Behaviour, not the job: "Report the provider", or that the report is with an admin.
     @ViewBuilder private var providerReport: some View {
@@ -467,6 +500,35 @@ struct BookingDetailView: View {
         }
 
         return String(localized: "You get the full \(refund) back.")
+    }
+
+    private static let checkEvery: Duration = .seconds(20)
+
+    /// Something is being sent, or a sheet is open: news waits until it is closed.
+    private var isBusy: Bool {
+        working || paying || payingExtra != nil || reporting || disagreeing || choosingAccount || reportingProvider || askCancel || refusing || confirmingLate
+    }
+
+    /// Looks quietly for a change: without a connection the page just stays as it is.
+    private func checkForNews() async {
+        guard let fresh: Booking = try? await APIClient.shared.get("api/v1/bookings/\(booking.id.uuidString)",
+                                                                   query: [URLQueryItem(name: "lang", value: Format.apiLanguage)]),
+              !isBusy, !Task.isCancelled else { return }
+        if fresh.status != booking.status || fresh.quotationStatus != booking.quotationStatus || fresh.askDone != booking.askDone {
+            await refresh()
+            return
+        }
+
+        update(fresh)
+        switch booking.status {
+        case .quoted: // a new price or another time replaces the one on the page
+            if let latest: Quotation = try? await APIClient.shared.get("api/v1/bookings/\(booking.id.uuidString)/quotation") { quotation = latest }
+        case .inProgress: // the provider may ask for extra work
+            if let latest: ExtraWorkList = try? await APIClient.shared.get("api/v1/bookings/\(booking.id.uuidString)/extra-work") { extraWork = latest }
+        case .disputed:
+            if let latest: BookingMoney = try? await APIClient.shared.get("api/v1/bookings/\(booking.id.uuidString)/money") { money = latest }
+        default: break
+        }
     }
 
     private func refresh() async {

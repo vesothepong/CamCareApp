@@ -105,6 +105,11 @@ struct BookingFormView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .bottomActionBar(isPresented: true) {
+            if let missing, !model.sending {
+                Label(missing, systemImage: "info.circle")
+                    .font(Fonts.caption).foregroundStyle(Palette.warning)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
             HStack(spacing: 16) {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(whenText).font(Fonts.caption).foregroundStyle(Palette.muted).lineLimit(1)
@@ -172,13 +177,17 @@ struct BookingFormView: View {
         }
     }
 
-    private var canSend: Bool {
-        !model.address.trimmingCharacters(in: .whitespaces).isEmpty
-            && !model.district.isEmpty
-            && model.pin != nil
-            && reach?.serves != false
-            && model.sameRequest == nil
-            && (isQuote ? model.hasProblem : model.selectedSlot != nil)
+    private var canSend: Bool { missing == nil }
+
+    /// What is still needed before the request can go, from the top of the page down. It stands next to the grey button.
+    private var missing: String? {
+        if model.sameRequest != nil { return String(localized: "You already asked for this. See your booking above.") }
+        if isQuote, !model.hasProblem { return String(localized: "Describe the problem first.") }
+        if !isQuote, model.selectedSlot == nil { return String(localized: "Choose a time first.") }
+        if model.pin == nil { return String(localized: "Set the place on the map first.") }
+        if model.address.trimmingCharacters(in: .whitespaces).isEmpty || model.district.isEmpty { return String(localized: "Add your address first.") }
+        if reach?.serves == false { return String(localized: "This provider doesn't travel to that place. Choose another one.") }
+        return nil
     }
 
     /// "Sat 19 Dec, 09:00" once a time is picked.
@@ -968,11 +977,8 @@ final class BookingFormModel {
 
     /// If this fails, the server still refuses a second request for the same time.
     func loadMine() async {
-        guard let page: BookingPage = try? await api.get("api/v1/bookings", query: [
-            URLQueryItem(name: "pageSize", value: "50"),
-            URLQueryItem(name: "lang", value: Format.apiLanguage),
-        ]) else { return }
-        keepMine(page.items)
+        guard let active = try? await BookingPage.allActive(api: api) else { return }
+        keepMine(active)
     }
 
     func dayState(_ day: Date) -> DayState {

@@ -325,6 +325,9 @@ struct Booking: Codable, Identifiable, Hashable, Sendable {
     /// Photos sent with a price request, as links that work for 15 minutes. Only on the booking page.
     var photos: [URL]? = nil
 
+    /// The job is a day late and nobody closed it: the customer is asked if it was done.
+    var askDone: Bool? = nil
+
     /// Another customer paid for the time first. CamCare closed this request; the provider declined nobody.
     var timeWasTaken: Bool { status == .declined && cancelReason == "The provider took another booking for this time." }
 
@@ -367,6 +370,34 @@ struct Booking: Codable, Identifiable, Hashable, Sendable {
 struct BookingPage: Codable, Sendable {
     let items: [Booking]
     let total: Int
+
+    /// Every booking of the customer that is still going on. A price request that went to several providers counts as going
+    /// on, with all of its bookings, while one of them is.
+    @MainActor
+    static func allActive(api: APIClient) async throws(APIError) -> [Booking] {
+        var found: [Booking] = []
+        while true {
+            let page = try await list(active: true, page: found.count / 100 + 1, size: 100, api: api)
+            found += page.items
+            if page.items.isEmpty || found.count >= page.total { return found }
+        }
+    }
+
+    /// Bookings that are over, the latest first.
+    @MainActor
+    static func past(_ page: Int, size: Int, api: APIClient) async throws(APIError) -> BookingPage {
+        try await list(active: false, page: page, size: size, api: api)
+    }
+
+    @MainActor
+    private static func list(active: Bool, page: Int, size: Int, api: APIClient) async throws(APIError) -> BookingPage {
+        try await api.get("api/v1/bookings", query: [
+            URLQueryItem(name: "active", value: active ? "true" : "false"),
+            URLQueryItem(name: "page", value: String(page)),
+            URLQueryItem(name: "pageSize", value: String(size)),
+            URLQueryItem(name: "lang", value: Format.apiLanguage),
+        ])
+    }
 }
 
 enum QuotationStatus: String, Codable, Sendable {

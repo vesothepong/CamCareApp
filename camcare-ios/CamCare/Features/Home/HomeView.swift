@@ -436,12 +436,7 @@ final class HomeModel {
     }
 
     func loadJobs() async {
-        if let page: BookingPage = try? await api.get("api/v1/bookings", query: [
-            URLQueryItem(name: "pageSize", value: "50"),
-            URLQueryItem(name: "lang", value: Format.apiLanguage),
-        ]) {
-            jobs = page.items
-        }
+        if let active = try? await BookingPage.allActive(api: api) { jobs = active }
     }
 
     /// A booking changed on its own screen (paid, confirmed…): show the change here straight away.

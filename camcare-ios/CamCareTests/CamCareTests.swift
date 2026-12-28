@@ -368,6 +368,20 @@ struct ChatTests {
         #expect(ChatNote.text("Paid $8.00 for the extra work. The provider can start it.") == "Paid $8.00 for the extra work. The provider can start it.")
     }
 
+    @Test func chatListShowsCardsAndKeepsPeoplesWords() {
+        #expect(ChatNote.preview("New price: $10.00") == "New price: $10.00")
+        #expect(ChatNote.preview("Price: 40000 KHR") == "Price: 40000 KHR")
+        #expect(ChatNote.preview("Price: 10 or 12?") == "Price: 10 or 12?")
+        #expect(ChatNote.preview("The customer chose another provider.") == "You chose another provider.")
+    }
+
+    @Test func aBusyOrUnreachableServerSaysNothingAboutTheSignIn() {
+        #expect(APIError.offline.isTemporary)
+        #expect(APIError(status: 429, code: "http.429", message: "").isTemporary)
+        #expect(APIError(status: 503, code: "storage.unavailable", message: "").isTemporary)
+        #expect(!APIError(status: 401, code: "session.invalid", message: "").isTemporary)
+    }
+
     @Test func notesReadInTheAppsLanguageAndPeoplesWordsStay() {
         #expect(ChatNote.text("The customer chose another provider.") == "You chose another provider.")
         #expect(ChatNote.text("Accepted the price: $15.00.") == "Accepted the price: $15.00.")

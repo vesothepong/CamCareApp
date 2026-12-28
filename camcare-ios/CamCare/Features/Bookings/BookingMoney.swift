@@ -58,6 +58,8 @@ struct ProblemReport: Codable, Hashable, Identifiable, Sendable {
     var customerPhotoUrl: URL?
     var refundIfAgreed: Decimal?
     var providerKeepsIfAgreed: Decimal?
+    /// Nobody reported it: CamCare looks at the job because nobody said if it was done.
+    var automatic: Bool?
 }
 
 /// The money side of a booking: what was paid, whether CamCare still holds it, cancelling, refunds and a reported problem.
@@ -208,12 +210,16 @@ private struct ProblemReportView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Label("Problem reported", systemImage: "exclamationmark.bubble.fill")
+                Label(report.automatic == true ? "CamCare is checking this job" : "Problem reported", systemImage: "exclamationmark.bubble.fill")
                     .font(Fonts.headline).foregroundStyle(Palette.ink)
                 Spacer()
                 StatusPill(text: report.isOpen ? String(localized: "Being reviewed") : String(localized: "Decided"), kind: report.isOpen ? .problem : .ended)
             }
-            Text(verbatim: "“\(report.reason)”").font(Fonts.body).foregroundStyle(Palette.muted)
+            if report.automatic == true {
+                Text("Nobody said if this job was done, so CamCare asks both sides.").font(Fonts.body).foregroundStyle(Palette.muted)
+            } else {
+                Text(verbatim: "“\(report.reason)”").font(Fonts.body).foregroundStyle(Palette.muted)
+            }
             if report.isOpen {
                 Text("CamCare holds the payment and will look at both sides. We may call you.")
                     .font(Fonts.caption).foregroundStyle(Palette.muted)

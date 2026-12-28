@@ -47,12 +47,42 @@
         }
       }
     },
+    "Add your address first." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "សូមបញ្ចូលអាសយដ្ឋានរបស់អ្នកជាមុនសិន។"
+          }
+        }
+      }
+    },
+    "Asked for a price: %@" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បានសុំតម្លៃ៖ %@"
+          }
+        }
+      }
+    },
     "CamCare answers within 1 day." : {
       "localizations" : {
         "km" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "CamCare ឆ្លើយក្នុងរយៈពេល 1 ថ្ងៃ។"
+          }
+        }
+      }
+    },
+    "CamCare is checking this job" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CamCare កំពុងពិនិត្យការងារនេះ"
           }
         }
       }
@@ -83,6 +113,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "មកយឺត"
+          }
+        }
+      }
+    },
+    "Choose a time first." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "សូមជ្រើសរើសម៉ោងជាមុនសិន។"
+          }
+        }
+      }
+    },
+    "Describe the problem first." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "សូមពណ៌នាបញ្ហាជាមុនសិន។"
           }
         }
       }
@@ -167,12 +217,32 @@
         }
       }
     },
+    "It was planned for %@. Your money is safe with CamCare until you answer." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "វាត្រូវបានកំណត់នៅ %@។ ប្រាក់របស់អ្នកមានសុវត្ថិភាពជាមួយ CamCare រហូតដល់អ្នកឆ្លើយ។"
+          }
+        }
+      }
+    },
     "Left a mess" : {
       "localizations" : {
         "km" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "ទុកឲ្យប្រឡាក់"
+          }
+        }
+      }
+    },
+    "New price: %@" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "តម្លៃថ្មី៖ %@"
           }
         }
       }
@@ -197,12 +267,52 @@
         }
       }
     },
+    "No, there is a problem" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ទេ មានបញ្ហា"
+          }
+        }
+      }
+    },
+    "Nobody said if this job was done, so CamCare asks both sides." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "គ្មាននរណាប្រាប់ថាការងារនេះរួចរាល់ឬអត់ទេ ដូច្នេះ CamCare កំពុងសួរភាគីទាំងពីរ។"
+          }
+        }
+      }
+    },
+    "Nobody said if this job was done, so CamCare checks it." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "គ្មាននរណាប្រាប់ថាការងារនេះរួចរាល់ឬអត់ទេ ដូច្នេះ CamCare កំពុងពិនិត្យ។"
+          }
+        }
+      }
+    },
     "Not polite" : {
       "localizations" : {
         "km" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "មិនគួរសម"
+          }
+        }
+      }
+    },
+    "Not yet" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មិនទាន់ទេ"
           }
         }
       }
@@ -257,6 +367,16 @@
         }
       }
     },
+    "Price: %@" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "តម្លៃ៖ %@"
+          }
+        }
+      }
+    },
     "Receipt for the parts" : {
       "localizations" : {
         "km" : {
@@ -283,6 +403,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ផ្ញើទៅ CamCare"
+          }
+        }
+      }
+    },
+    "Set the place on the map first." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "សូមកំណត់កន្លែងនៅលើផែនទីជាមុនសិន។"
+          }
+        }
+      }
+    },
+    "Show more" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បង្ហាញបន្ថែម"
           }
         }
       }
@@ -407,6 +547,16 @@
         }
       }
     },
+    "This provider doesn't travel to that place. Choose another one." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកផ្តល់សេវានេះមិនទៅដល់កន្លែងនោះទេ។ សូមជ្រើសរើសអ្នកផ្សេង។"
+          }
+        }
+      }
+    },
     "This provider has no free days right now. Send them a message, or choose another provider." : {
       "localizations" : {
         "km" : {
@@ -423,6 +573,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "សូមវាយចំនួនប្រាក់ ឧទាហរណ៍ 5 ឬ 5.50។"
+          }
+        }
+      }
+    },
+    "Was everything done? The provider gets paid." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "តើការងាររួចរាល់ទាំងអស់ហើយឬ? អ្នកផ្តល់សេវានឹងទទួលបានប្រាក់។"
+          }
+        }
+      }
+    },
+    "Was this job done?" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "តើការងារនេះរួចរាល់ហើយឬនៅ?"
           }
         }
       }
@@ -477,6 +647,16 @@
         }
       }
     },
+    "Yes, it's done" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បាទ/ចាស រួចរាល់ហើយ"
+          }
+        }
+      }
+    },
     "Yes, that's right" : {
       "localizations" : {
         "km" : {
@@ -503,6 +683,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "អ្នកបានយល់ព្រម។ អ្នកទទួលបាន %@ វិញ។"
+          }
+        }
+      }
+    },
+    "You already asked for this. See your booking above." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកបានស្នើសុំនេះរួចហើយ។ សូមមើលការកក់របស់អ្នកខាងលើ។"
           }
         }
       }
@@ -563,6 +753,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "អ្នកមិននៅផ្ទះ ឬបានបដិសេធ។"
+          }
+        }
+      }
+    },
+    "Your money is safe with CamCare until you answer." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ប្រាក់របស់អ្នកមានសុវត្ថិភាពជាមួយ CamCare រហូតដល់អ្នកឆ្លើយ។"
           }
         }
       }
