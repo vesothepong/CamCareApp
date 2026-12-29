@@ -59,7 +59,10 @@ struct LocationPickerView: View {
             .onMapCameraChange(frequency: .onEnd) { context in
                 // The map can report a tiny move by itself, for example when it is laid out again. That is not a new place.
                 let point = MapPoint(context.region.center)
-                if point.metres(to: centre) > 2 { centre = point }
+                guard point.metres(to: centre) > 2 else { return }
+                centre = point
+                // They did what the message asked, so it must not look as if this place is refused.
+                if problem == .outside || problem == .failed { problem = nil }
             }
             .overlay {
                 // The tip of the pin is the exact middle of the map.
@@ -151,7 +154,7 @@ struct LocationPickerView: View {
         switch problem {
         case .denied: return String(localized: "CamCare can't see your location. Move the map yourself, or allow location in Settings.")
         case .failed: return String(localized: "Your location wasn't found. Move the map yourself, or try again.")
-        case .outside: return String(localized: "You are outside Phnom Penh now. Move the map to the address of the job.")
+        case .outside: return String(localized: "CamCare works only in Phnom Penh for now. Move the map to the home that needs the job.")
         case nil: return nil
         }
     }

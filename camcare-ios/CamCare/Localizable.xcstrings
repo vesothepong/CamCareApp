@@ -5349,12 +5349,12 @@
         }
       }
     },
-    "You are outside Phnom Penh now. Move the map to the address of the job." : {
+    "CamCare works only in Phnom Penh for now. Move the map to the home that needs the job." : {
       "localizations" : {
         "km" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "ឥឡូវអ្នកនៅក្រៅភ្នំពេញ។ សូមរំកិលផែនទីទៅអាសយដ្ឋានការងារ។"
+            "value" : "ពេលនេះ CamCare ដំណើរការតែក្នុងភ្នំពេញប៉ុណ្ណោះ។ សូមផ្លាស់ទីផែនទីទៅផ្ទះដែលត្រូវការសេវា។"
           }
         }
       }
