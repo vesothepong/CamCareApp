@@ -43,6 +43,7 @@ struct ChatListView: View {
         .background(Palette.page)
         .navigationTitle("Chat")
         .navigationDestination(for: ChatOpener.self) { ChatView(opener: $0) }
+        .routeDestinations()
     }
 
     private var emptyState: some View {

@@ -426,9 +426,7 @@ private struct RequestBubble: View {
             if let problem = request.problem { Text(problem).font(Fonts.body).foregroundStyle(Palette.ink) }
             Label(request.start.map { CambodiaTime.when($0) } ?? String(localized: "Any time that suits them"), systemImage: "calendar")
                 .font(Fonts.caption).foregroundStyle(Palette.muted)
-            NavigationLink {
-                BookingLoaderView(bookingId: request.bookingId)
-            } label: {
+            NavigationLink(value: Route.bookingId(request.bookingId)) {
                 Text("Open booking").font(Fonts.label).foregroundStyle(Palette.primaryDark).frame(minHeight: 44)
             }
             .buttonStyle(.plain)
@@ -504,9 +502,7 @@ private struct PriceBubble: View {
                     Button("No, thank you", action: onRefuse).buttonStyle(.secondary).disabled(busy)
                 }
             } else if step == .paid, let bookingId = price.bookingId {
-                NavigationLink {
-                    BookingLoaderView(bookingId: bookingId)
-                } label: {
+                NavigationLink(value: Route.bookingId(bookingId)) {
                     Text("Open booking").font(Fonts.label).foregroundStyle(Palette.primaryDark).frame(minHeight: 44)
                 }
                 .buttonStyle(.plain)
