@@ -4,7 +4,6 @@ import SwiftUI
 /// Opening one goes to its booking or chat and marks it read.
 struct AlertsView: View {
     @Environment(AlertCenter.self) private var alerts
-    @State private var opened: AlertItem?
 
     var body: some View {
         Group {
@@ -23,11 +22,12 @@ struct AlertsView: View {
             } else {
                 List {
                     ForEach(alerts.items) { alert in
-                        Button {
-                            alerts.markRead(alert)
-                            if alert.bookingId != nil { opened = alert }
-                        } label: {
-                            AlertRow(alert: alert)
+                        Group {
+                            if alert.bookingId != nil {
+                                NavigationLink(value: Route.alert(alert)) { AlertRow(alert: alert) }
+                            } else {
+                                Button { alerts.markRead(alert) } label: { AlertRow(alert: alert) }
+                            }
                         }
                         .listRowBackground(alert.read ? Palette.surface : Palette.primaryTint.opacity(0.5))
                     }
@@ -48,7 +48,16 @@ struct AlertsView: View {
         }
         .task { await alerts.refresh() }
         .refreshable { await alerts.refresh() }
-        .navigationDestination(item: $opened) { alert in
+    }
+}
+
+/// Opens what an alert is about, and marks the alert read.
+struct AlertTargetView: View {
+    let alert: AlertItem
+    @Environment(AlertCenter.self) private var alerts
+
+    var body: some View {
+        Group {
             if let booking = alert.bookingId {
                 if alert.conversationId != nil || ["quotation_received", "extra_asked"].contains(alert.kind) { // answered in the chat
                     ChatView(opener: .booking(booking, title: String(localized: "Chat")))
@@ -57,6 +66,7 @@ struct AlertsView: View {
                 }
             }
         }
+        .onAppear { alerts.markRead(alert) }
     }
 }
 
@@ -159,9 +169,7 @@ struct AlertBellButton: View {
     @Environment(AlertCenter.self) private var alerts
 
     var body: some View {
-        NavigationLink {
-            AlertsView()
-        } label: {
+        NavigationLink(value: Route.alerts) {
             Image(systemName: alerts.unread > 0 ? "bell.badge" : "bell")
                 .font(.system(size: 20, weight: .medium))
                 .symbolRenderingMode(.palette)

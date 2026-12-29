@@ -47,7 +47,7 @@ final class AlertCenter {
 
     /// Opening an alert marks it read here straight away, and on the server.
     func markRead(_ alert: AlertItem) {
-        guard !alert.read, let index = items.firstIndex(where: { $0.id == alert.id }) else { return }
+        guard let index = items.firstIndex(where: { $0.id == alert.id }), !items[index].read else { return }
         items[index].read = true
         unread = max(0, unread - 1)
         Task {

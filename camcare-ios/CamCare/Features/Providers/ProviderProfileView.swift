@@ -5,7 +5,6 @@ struct ProviderProfileView: View {
     let providerId: UUID
 
     @State private var state: LoadState<ProviderProfile> = .loading
-    @State private var asking = false
     @State private var categoryNames: [UUID: String] = [:]
     @State private var viewing: WorkPhotoViewer.Start?
     @State private var showingChecks = false
@@ -52,11 +51,6 @@ struct ProviderProfileView: View {
         .toolbar(.hidden, for: .navigationBar)
         .bottomActionBar(isPresented: profile != nil) {
             if let p = profile { actions(p) }
-        }
-        .navigationDestination(isPresented: $asking) {
-            if let p = profile {
-                ChatView(opener: .provider(providerId, title: p.businessName))
-            }
         }
         .task {
             categoryNames = CategoryDirectory.names
@@ -269,7 +263,7 @@ struct ProviderProfileView: View {
 
     private func actions(_ p: ProviderProfile) -> some View {
         HStack(spacing: 10) {
-            Button { asking = true } label: {
+            NavigationLink(value: Route.chat(.provider(providerId, title: p.businessName))) {
                 Label("Message", systemImage: "bubble.left")
             }
             .buttonStyle(.tinted)

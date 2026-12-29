@@ -1,6 +1,8 @@
 import SwiftUI
 
-/// Places the Home tab can open. Each screen pushes these, and HomeView shows them.
+/// Every screen that can lead on to another one. Always open these with `NavigationLink(value:)`, never with
+/// `navigationDestination(item:)` or `(isPresented:)`: iOS remembers such a screen and opens it again, instead of the
+/// next one, when the customer taps a link inside it.
 enum Route: Hashable {
     case providers(categoryId: UUID?, title: String)
     case provider(UUID)
@@ -8,6 +10,15 @@ enum Route: Hashable {
     /// The prices of a request that went to several providers.
     case prices(groupId: UUID)
     case reviews(providerId: UUID, providerName: String)
+    case alerts
+    /// The booking or chat an alert is about.
+    case alert(AlertItem)
+    case booking(Booking, showsComparison: Bool)
+    /// A booking of which only the id is known.
+    case bookingId(UUID)
+    /// The same service with the same provider, another time.
+    case bookAgain(Booking)
+    case chat(ChatOpener)
 }
 
 extension View {
@@ -35,9 +46,21 @@ private struct RouteScreen: View {
                 SignInNeededView(reason: .book)
             }
         case .prices(let groupId):
-            PriceRequestView(groupId: groupId)
+            PriceRequestView(groupId: groupId).toolbar(.visible, for: .navigationBar)
         case .reviews(let providerId, let providerName):
             ReviewsListView(providerId: providerId, providerName: providerName)
+        case .alerts:
+            AlertsView()
+        case .alert(let alert):
+            AlertTargetView(alert: alert)
+        case .booking(let booking, let showsComparison):
+            BookingDetailView(booking: booking, showsComparison: showsComparison) { _ in }
+        case .bookingId(let id):
+            BookingLoaderView(bookingId: id)
+        case .bookAgain(let booking):
+            BookAgainView(booking: booking)
+        case .chat(let opener):
+            ChatView(opener: opener).toolbar(.visible, for: .navigationBar)
         }
     }
 }

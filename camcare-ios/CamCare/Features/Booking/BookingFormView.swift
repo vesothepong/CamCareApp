@@ -663,9 +663,7 @@ private struct YourBookingCard: View {
     }
 
     var body: some View {
-        NavigationLink {
-            BookingDetailView(booking: booking) { _ in }
-        } label: {
+        NavigationLink(value: Route.booking(booking, showsComparison: true)) {
             HStack(spacing: 12) {
                 Image(systemName: "clock.badge.checkmark")
                     .font(.system(size: 18, weight: .semibold))
@@ -698,7 +696,6 @@ private struct BookingSentView: View {
     /// Photos that did not reach the server; the request itself did.
     let photosMissing: Bool
     let done: () -> Void
-    @State private var chatting = false
 
     private var isQuote: Bool { service.bookingType == .quoteBased }
 
@@ -741,13 +738,10 @@ private struct BookingSentView: View {
             }
             Spacer()
             if let groupId = created.requestGroupId {
-                NavigationLink("See your prices") {
-                    PriceRequestView(groupId: groupId).toolbar(.visible, for: .navigationBar)
-                }
-                .buttonStyle(.primary)
+                NavigationLink("See your prices", value: Route.prices(groupId: groupId)).buttonStyle(.primary)
                 Button("Done", action: done).buttonStyle(.secondary)
             } else if isQuote {
-                Button("Open the chat") { chatting = true }.buttonStyle(.primary)
+                NavigationLink("Open the chat", value: Route.chat(.booking(created.id, title: providerName))).buttonStyle(.primary)
                 Button("Done", action: done).buttonStyle(.secondary)
             } else {
                 Text("Follow it in the Bookings tab.").font(Fonts.caption).foregroundStyle(Palette.muted)
@@ -755,10 +749,6 @@ private struct BookingSentView: View {
             }
         }
         .padding(Metrics.screenPadding)
-        .navigationDestination(isPresented: $chatting) {
-            ChatView(opener: .booking(created.id, title: providerName))
-                .toolbar(.visible, for: .navigationBar)
-        }
     }
 }
 

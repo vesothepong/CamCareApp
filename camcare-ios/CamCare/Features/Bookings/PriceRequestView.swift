@@ -74,9 +74,7 @@ private struct OfferCard: View {
     private var booking: Booking { offer.booking }
 
     var body: some View {
-        NavigationLink {
-            BookingDetailView(booking: booking, showsComparison: false) { _ in }
-        } label: {
+        NavigationLink(value: Route.booking(booking, showsComparison: false)) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .top, spacing: 12) {
                     Avatar(name: booking.otherPartyName ?? "?", size: 44, photoUrl: offer.photoUrl)

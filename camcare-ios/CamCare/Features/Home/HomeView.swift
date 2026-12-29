@@ -21,13 +21,7 @@ struct HomeView: View {
                 if query.isEmpty { JobPlaceButton() }
 
                 if query.isEmpty, let job = model.nextJob {
-                    NavigationLink {
-                        if let groupId = job.requestGroupId, !job.isChosen, job.status != .paymentPending {
-                            PriceRequestView(groupId: groupId)
-                        } else {
-                            BookingDetailView(booking: job) { updated in model.replace(updated) }
-                        }
-                    } label: {
+                    NavigationLink(value: Self.route(for: job)) {
                         NextJobCard(booking: job)
                     }
                     .buttonStyle(.plain)
@@ -69,6 +63,12 @@ struct HomeView: View {
             _ = await (categories, jobs, top)
         }
         .routeDestinations()
+    }
+
+    /// A price request that still waits opens all its prices; anything else opens the booking.
+    private static func route(for job: Booking) -> Route {
+        if let groupId = job.requestGroupId, !job.isChosen, job.status != .paymentPending { return .prices(groupId: groupId) }
+        return .booking(job, showsComparison: true)
     }
 
     // MARK: Header
@@ -437,11 +437,6 @@ final class HomeModel {
 
     func loadJobs() async {
         if let active = try? await BookingPage.allActive(api: api) { jobs = active }
-    }
-
-    /// A booking changed on its own screen (paid, confirmed…): show the change here straight away.
-    func replace(_ booking: Booking) {
-        if let index = jobs.firstIndex(where: { $0.id == booking.id }) { jobs[index] = booking }
     }
 
     init(api: APIClient? = nil) {

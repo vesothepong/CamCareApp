@@ -17,7 +17,6 @@ struct BookingDetailView: View {
     /// Other problems the provider found during the job.
     @State private var extraWork: ExtraWorkList?
     @State private var payingExtra: ExtraWork?
-    @State private var chatting = false
     /// For a finished job: whether it can be rated, and the customer's review once written.
     @State private var reviewState: BookingReviewState?
     @State private var rating = false
@@ -97,9 +96,7 @@ struct BookingDetailView: View {
                     timeHeldCard
                 }
                 if booking.timeWasTaken || booking.wasNotPaid {
-                    NavigationLink {
-                        BookAgainView(booking: booking)
-                    } label: {
+                    NavigationLink(value: Route.bookAgain(booking)) {
                         Label("Choose another time", systemImage: "calendar")
                     }
                     .buttonStyle(.primary)
@@ -153,9 +150,7 @@ struct BookingDetailView: View {
                 }
                 details
                 if booking.status == .completed {
-                    NavigationLink {
-                        BookAgainView(booking: booking)
-                    } label: {
+                    NavigationLink(value: Route.bookAgain(booking)) {
                         Label("Book again", systemImage: "arrow.clockwise")
                     }
                     .buttonStyle(.secondary)
@@ -239,9 +234,6 @@ struct BookingDetailView: View {
             RateJobView(booking: booking) { review in
                 reviewState = BookingReviewState(canReview: false, review: review)
             }
-        }
-        .navigationDestination(isPresented: $chatting) {
-            ChatView(opener: .booking(booking.id, title: booking.otherPartyName ?? String(localized: "Provider")))
         }
         .sheet(isPresented: $paying, onDismiss: { Task { await refresh() } }) {
             NavigationStack {
@@ -398,9 +390,7 @@ struct BookingDetailView: View {
                 Text("Your provider").font(Fonts.caption).foregroundStyle(Palette.muted)
             }
             Spacer(minLength: 8)
-            Button {
-                chatting = true
-            } label: {
+            NavigationLink(value: Route.chat(.booking(booking.id, title: booking.otherPartyName ?? String(localized: "Provider")))) {
                 Label("Message", systemImage: "bubble.left.fill")
                     .font(Fonts.label)
                     .padding(.horizontal, 14)
