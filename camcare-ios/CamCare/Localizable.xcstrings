@@ -237,6 +237,16 @@
         }
       }
     },
+    "My location" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ទីតាំងរបស់ខ្ញុំ"
+          }
+        }
+      }
+    },
     "New price: %@" : {
       "localizations" : {
         "km" : {
@@ -5255,16 +5265,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ផែនទីបង្ហាញអាសយដ្ឋានការងារ"
-          }
-        }
-      }
-    },
-    "Go to my location" : {
-      "localizations" : {
-        "km" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "ទៅទីតាំងរបស់ខ្ញុំ"
           }
         }
       }

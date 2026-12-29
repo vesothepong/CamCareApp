@@ -76,17 +76,22 @@ struct LocationPickerView: View {
                 Button {
                     Task { await goToMyLocation() }
                 } label: {
-                    Group {
-                        if locating { ProgressView() } else { Image(systemName: "location.fill").font(.system(size: 18, weight: .semibold)) }
+                    HStack(spacing: 8) {
+                        Group {
+                            if locating { ProgressView() } else { Image(systemName: "location.fill").font(.system(size: 16, weight: .semibold)) }
+                        }
+                        .frame(width: 20)
+                        .accessibilityHidden(true)
+                        Text("My location").font(Fonts.app(15, .semibold, relativeTo: .subheadline))
                     }
                     .foregroundStyle(Palette.primaryDark)
-                    .frame(width: 48, height: 48)
-                    .background(Palette.surface, in: .circle)
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 48)
+                    .background(Palette.surface, in: .capsule)
                     .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
                 }
                 .disabled(locating)
                 .padding(16)
-                .accessibilityLabel(Text("Go to my location"))
             }
             .overlay(alignment: .top) { warningBanner }
     }
