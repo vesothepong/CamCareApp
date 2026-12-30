@@ -12,7 +12,7 @@ public sealed record LegalDocument(string Kind, string Language, string Title, D
 /// </summary>
 public static class LegalDocuments
 {
-    public static readonly DateOnly Updated = new(2026, 12, 23);
+    public static readonly DateOnly Updated = new(2026, 12, 30);
 
     public static LegalDocument? Find(string kind, string? language)
     {
@@ -128,6 +128,7 @@ public static class LegalDocuments
             • After paying, you can cancel for free until 3 hours before the job starts.
             • Later than that, the provider keeps 20% for keeping the time for you, and the rest is refunded.
             • If the provider cancels or does not come, you get all your money back.
+            • If the provider has not confirmed that they are coming 1 hour before the job, you can cancel and get all your money back.
             Refunds are sent by bank transfer to the account you give us in the booking.
             """),
         new("When something goes wrong", "Use \"Report a problem\" on the booking. Your payment stays held while we look. The provider can give their side, and a CamCare admin decides: a full refund, part of it, or payment to the provider. For behaviour, such as rudeness or a safety worry, use \"Report\"; if you are in danger, call 117 first."),
@@ -135,6 +136,8 @@ public static class LegalDocuments
             • You join for free after CamCare has checked your ID and your certificate or a client reference.
             • CamCare keeps a commission on labour (12% at launch; the current rate is shown to admins and in your earnings). Parts and materials in a quotation carry no commission.
             • Your earnings from a finished job are held for 7 days, the time the customer has to report a problem. After that they are paid on the next Monday to the account you set, with a transfer reference.
+            • Before each job, tell the customer in the app that you are coming. If you cancel a paid job you get 1 mark; if you do not come you get 2. With 3 marks in 30 days, new customers cannot find you until CamCare has checked.
+            • If a customer says that you did not come, answer within 2 hours. If you do not answer, the customer gets all their money back.
             • Arrive on time, do the work agreed, keep prices in the app and treat customers with respect. Repeated reports may lead to suspension.
             """),
         new("Reviews and reports", "Reviews must be honest and about a real job. We hide reviews with insults or personal details, or that are not about the job; we do not hide a review only because it is negative. Reports must be true; making false reports on purpose breaks these terms."),
@@ -163,6 +166,7 @@ public static class LegalDocuments
             • បន្ទាប់ពីបង់ប្រាក់ អ្នកអាចលុបចោលដោយឥតគិតថ្លៃ រហូតដល់ 3 ម៉ោងមុនការងារចាប់ផ្តើម។
             • ក្រោយពេលនោះ អ្នកផ្តល់សេវារក្សា 20% សម្រាប់ការទុកពេលវេលាឲ្យអ្នក ហើយប្រាក់ដែលនៅសល់ត្រូវបានសងវិញ។
             • ប្រសិនបើអ្នកផ្តល់សេវាលុបចោល ឬមិនមក អ្នកទទួលបានប្រាក់ទាំងអស់មកវិញ។
+            • ប្រសិនបើនៅសល់ 1 ម៉ោងមុនការងារ ហើយអ្នកផ្តល់សេវាមិនទាន់បញ្ជាក់ថានឹងមក អ្នកអាចលុបចោល ហើយទទួលបានប្រាក់ទាំងអស់មកវិញ។
             ប្រាក់សងវិញត្រូវបានផ្ញើតាមការផ្ទេរប្រាក់ធនាគារ ទៅគណនីដែលអ្នកផ្តល់ឲ្យយើងក្នុងការកក់។
             """),
         new("នៅពេលមានបញ្ហា", "ប្រើ \"រាយការណ៍បញ្ហា\" នៅលើការកក់។ ការបង់ប្រាក់របស់អ្នកនៅតែត្រូវបានរក្សាទុក ខណៈយើងពិនិត្យ។ អ្នកផ្តល់សេវាអាចផ្តល់ការពន្យល់របស់ពួកគេ ហើយអ្នកគ្រប់គ្រង CamCare សម្រេច៖ សងប្រាក់ទាំងអស់ សងមួយផ្នែក ឬបង់ឲ្យអ្នកផ្តល់សេវា។ សម្រាប់អាកប្បកិរិយា ដូចជាការនិយាយមិនគួរសម ឬការព្រួយបារម្ភពីសុវត្ថិភាព សូមប្រើ \"រាយការណ៍\"។ ប្រសិនបើអ្នកមានគ្រោះថ្នាក់ សូមហៅលេខ 117 ជាមុនសិន។"),
@@ -170,6 +174,8 @@ public static class LegalDocuments
             • អ្នកចូលរួមដោយឥតគិតថ្លៃ បន្ទាប់ពី CamCare បានពិនិត្យអត្តសញ្ញាណប័ណ្ណ និងវិញ្ញាបនបត្រ ឬការបញ្ជាក់ពីអតិថិជនរបស់អ្នក។
             • CamCare យកកម្រៃជើងសារលើកម្លាំងពលកម្ម (12% នៅពេលចាប់ផ្តើម អត្រាបច្ចុប្បន្នបង្ហាញក្នុងប្រាក់ចំណូលរបស់អ្នក)។ គ្រឿងបន្លាស់ និងសម្ភារៈក្នុងសម្រង់តម្លៃមិនមានកម្រៃជើងសារទេ។
             • ប្រាក់ចំណូលពីការងារដែលបានបញ្ចប់ត្រូវបានរក្សាទុក 7 ថ្ងៃ ដែលជារយៈពេលអតិថិជនអាចរាយការណ៍បញ្ហា។ បន្ទាប់មក វាត្រូវបានបង់នៅថ្ងៃច័ន្ទបន្ទាប់ ទៅគណនីដែលអ្នកកំណត់ ជាមួយលេខយោងនៃការផ្ទេរ។
+            • មុនការងារនីមួយៗ សូមប្រាប់អតិថិជនក្នុងកម្មវិធីថាអ្នកនឹងមក។ បើអ្នកលុបចោលការងារដែលបានបង់ប្រាក់ អ្នកទទួលបាន 1 ពិន្ទុអវិជ្ជមាន។ បើអ្នកមិនមក អ្នកទទួលបាន 2។ បើមានពិន្ទុអវិជ្ជមាន 3 ក្នុង 30 ថ្ងៃ អតិថិជនថ្មីមិនអាចរកអ្នកឃើញទេ រហូតដល់ CamCare បានពិនិត្យ។
+            • បើអតិថិជននិយាយថាអ្នកមិនបានមក សូមឆ្លើយក្នុង 2 ម៉ោង។ បើអ្នកមិនឆ្លើយ អតិថិជនទទួលបានប្រាក់ទាំងអស់មកវិញ។
             • មកទាន់ពេល ធ្វើការងារដែលបានព្រមព្រៀង រក្សាតម្លៃក្នុងកម្មវិធី និងគោរពអតិថិជន។ របាយការណ៍ច្រើនដងអាចនាំឲ្យមានការផ្អាក។
             """),
         new("ការវាយតម្លៃ និងរបាយការណ៍", "ការវាយតម្លៃត្រូវតែស្មោះត្រង់ និងអំពីការងារពិត។ យើងលាក់ការវាយតម្លៃដែលមានពាក្យប្រមាថ ឬព័ត៌មានផ្ទាល់ខ្លួន ឬមិនមែនអំពីការងារ។ យើងមិនលាក់ការវាយតម្លៃ ដោយគ្រាន់តែវាអវិជ្ជមាននោះទេ។ របាយការណ៍ត្រូវតែពិត។ ការធ្វើរបាយការណ៍មិនពិតដោយចេតនា បំពានលក្ខខណ្ឌទាំងនេះ។"),
