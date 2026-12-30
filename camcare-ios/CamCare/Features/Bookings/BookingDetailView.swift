@@ -30,6 +30,8 @@ struct BookingDetailView: View {
     @State private var myReport: MyReport?
     /// After a request ended without a job: other providers of the same service nearby.
     @State private var alternatives: Alternatives?
+    /// For a paid job: what it waits for changes with the time, so the page looks at the clock again now and then.
+    @State private var now = Date.now
     /// Counts finished actions, so the phone gives a short success tap each time.
     @State private var successes = 0
 
@@ -45,6 +47,8 @@ struct BookingDetailView: View {
         self.showsComparison = showsComparison
         self.onChange = onChange
     }
+
+    private var providerName: String { booking.otherPartyName ?? String(localized: "The provider") }
 
     private var isQuote: Bool { booking.bookingType == .quoteBased }
 
@@ -76,7 +80,13 @@ struct BookingDetailView: View {
                     statusCard
                 }
                 if booking.askDone == true { lateJobCard }
-                if let money, let report = money.dispute, let kind = report.kind {
+                if let arrival = booking.arrival(at: now) {
+                    ArrivalCard(arrival: arrival, booking: booking, busy: working,
+                                onCame: { Task { await run("came") } }, onNobody: { Task { await reportNobody() } }, onLeave: { Task { await cancel(because: Booking.notConfirmedReason) } })
+                }
+                if let money, let report = money.dispute, let kind = report.kind, kind == .nobodyCame {
+                    NobodyCameCard(report: report, money: money, provider: providerName)
+                } else if let money, let report = money.dispute, let kind = report.kind {
                     ProviderReportCard(report: report, kind: kind, money: money, busy: working,
                                        onAgree: { Task { await agree() } }, onDisagree: { disagreeing = true })
                 }
@@ -155,7 +165,8 @@ struct BookingDetailView: View {
                     }
                     .buttonStyle(.secondary)
                 }
-                if money?.canReport == true {
+                // Before the job starts, the question above (or cancelling) is the way.
+                if money?.canReport == true, booking.status != .paid {
                     Button {
                         reporting = true
                     } label: {
@@ -305,7 +316,8 @@ struct BookingDetailView: View {
         VStack(alignment: .leading, spacing: 10) {
             StatusPill(text: booking.statusLabel, kind: booking.status.pillKind)
             Text(BookingStatus.explanation(of: booking)).font(Fonts.body).foregroundStyle(Palette.ink)
-            if let reason = booking.cancelReason, !reason.isEmpty, booking.status.isPast, !booking.timeWasTaken, !booking.wasNotPaid, booking.choseAnother != true {
+            if let reason = booking.cancelReason, !reason.isEmpty, booking.status.isPast, !booking.timeWasTaken, !booking.wasNotPaid, booking.choseAnother != true,
+               !booking.providerDidNotCome, !booking.leftUnconfirmed {
                 Text("Reason: \(BookingEndReason.text(reason))").font(Fonts.caption).foregroundStyle(Palette.muted)
             }
         }
@@ -366,8 +378,11 @@ struct BookingDetailView: View {
     /// The request ended without a job: others who do the same work, nearby first.
     private func alternativesSection(_ found: Alternatives) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(isQuote ? "Ask another provider" : "Try another provider").font(Fonts.headline).foregroundStyle(Palette.ink)
-            Text(found.providers.isEmpty ? "No other provider does this work yet." : "They do the same work, closest to your address first.")
+            let today = found.freeToday == true
+            Text(today ? "Free today" : isQuote ? "Ask another provider" : "Try another provider").font(Fonts.headline).foregroundStyle(Palette.ink)
+            Text(found.providers.isEmpty ? "No other provider does this work yet."
+                 : today ? "They do the same work and still have time today, closest to your address first."
+                 : "They do the same work, closest to your address first.")
                 .font(Fonts.caption).foregroundStyle(Palette.muted)
             if isQuote, !found.providers.isEmpty {
                 Label("Your photos and description are kept, so you don't write them again.", systemImage: "checkmark.circle")
@@ -504,6 +519,7 @@ struct BookingDetailView: View {
         guard let fresh: Booking = try? await APIClient.shared.get("api/v1/bookings/\(booking.id.uuidString)",
                                                                    query: [URLQueryItem(name: "lang", value: Format.apiLanguage)]),
               !isBusy, !Task.isCancelled else { return }
+        now = .now
         if fresh.status != booking.status || fresh.quotationStatus != booking.quotationStatus || fresh.askDone != booking.askDone {
             await refresh()
             return
@@ -515,13 +531,14 @@ struct BookingDetailView: View {
             if let latest: Quotation = try? await APIClient.shared.get("api/v1/bookings/\(booking.id.uuidString)/quotation") { quotation = latest }
         case .inProgress: // the provider may ask for extra work
             if let latest: ExtraWorkList = try? await APIClient.shared.get("api/v1/bookings/\(booking.id.uuidString)/extra-work") { extraWork = latest }
-        case .disputed:
+        case .paid, .disputed: // cancelling costs more or less as the job comes closer
             if let latest: BookingMoney = try? await APIClient.shared.get("api/v1/bookings/\(booking.id.uuidString)/money") { money = latest }
         default: break
         }
     }
 
     private func refresh() async {
+        now = .now
         do throws(APIError) {
             let fresh: Booking = try await APIClient.shared.get("api/v1/bookings/\(booking.id.uuidString)",
                                                                 query: [URLQueryItem(name: "lang", value: Format.apiLanguage)])
@@ -539,21 +556,23 @@ struct BookingDetailView: View {
             myReport = mine.first { $0.bookingId == booking.id && $0.reviewId == nil }
         }
 
-        if booking.endedByProvider {
-            alternatives = try? await APIClient.shared.get("api/v1/bookings/\(booking.id.uuidString)/alternatives")
-        } else {
-            alternatives = nil
-        }
-        if booking.endedByProvider || booking.wasNotPaid {
-            Task { await RequestDraftStore.shared.keep(booking, categoryId: alternatives?.categoryId) }
-        }
-
         if BookingMoney.worthLoading(booking.status) {
             if let fresh: BookingMoney = try? await APIClient.shared.get("api/v1/bookings/\(booking.id.uuidString)/money") {
                 money = fresh
             }
         } else {
             money = nil
+        }
+
+        // Nobody came: they still need someone, so others are shown before the provider has answered.
+        let nobodyCame = booking.status == .disputed && money?.dispute?.kind == .nobodyCame
+        if booking.endedByProvider || nobodyCame {
+            alternatives = try? await APIClient.shared.get("api/v1/bookings/\(booking.id.uuidString)/alternatives")
+        } else {
+            alternatives = nil
+        }
+        if booking.endedByProvider || booking.wasNotPaid || nobodyCame {
+            Task { await RequestDraftStore.shared.keep(booking, categoryId: alternatives?.categoryId) }
         }
 
         if booking.status.mayHaveExtraWork {
@@ -612,9 +631,25 @@ struct BookingDetailView: View {
         await refresh()
     }
 
-    private func cancel() async {
+    /// "Nobody came": the provider is asked, and the money waits.
+    private func reportNobody() async {
+        working = true
+        defer { working = false }
+        do throws(APIError) {
+            let reported: BookingMoney = try await APIClient.shared.post("api/v1/bookings/\(booking.id.uuidString)/nobody-came")
+            money = reported
+            error = nil
+            successes += 1
+        } catch {
+            if !error.isCancelled { self.error = error.message }
+        }
+        await refresh()
+    }
+
+    /// - Parameter fixed: a reason the app writes itself, instead of what the customer typed.
+    private func cancel(because fixed: String? = nil) async {
         struct Body: Encodable { let reason: String }
-        let reason = cancelReason.trimmingCharacters(in: .whitespaces)
+        let reason = fixed ?? cancelReason.trimmingCharacters(in: .whitespaces)
         await perform {
             try await APIClient.shared.post("api/v1/bookings/\(booking.id.uuidString)/cancel",
                                             body: Body(reason: reason.isEmpty ? "Cancelled by the customer in the app." : reason))
@@ -817,6 +852,8 @@ enum BookingEndReason {
         case "It could not be repaired.": String(localized: "It could not be repaired.")
         case "The customer was not home or said no.": String(localized: "You were not home or said no.")
         case "The provider did not do the job.": String(localized: "The provider did not do the job.")
+        case "The provider did not come.": String(localized: "The provider did not come.")
+        case Booking.notConfirmedReason: String(localized: "The provider did not confirm in time.")
         default: reason
         }
     }

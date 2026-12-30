@@ -44,6 +44,8 @@ extension BookingStatus {
         if booking.timeWasTaken { return String(localized: "Another customer booked this time first. Nothing was charged.") }
         if booking.wasNotPaid { return String(localized: "You didn't pay in time, so the time is free for others again. Nothing was charged.") }
         if booking.choseAnother == true { return String(localized: "You chose another provider, so this request closed by itself. Nothing was charged.") }
+        if booking.providerDidNotCome { return String(localized: "We're sorry, the provider didn't come. You get all your money back.") }
+        if booking.leftUnconfirmed { return String(localized: "The provider didn't confirm, so you cancelled. You get all your money back.") }
         return switch (booking.status, booking.cancelledByProvider) {
         case (.cancelled, true?): String(localized: "Sorry, the provider cancelled this booking.")
         case (.cancelled, false?): String(localized: "You cancelled this booking.")

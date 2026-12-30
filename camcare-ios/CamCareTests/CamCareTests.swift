@@ -353,6 +353,23 @@ struct ChatTests {
         #expect(model.alsoAsk.isEmpty) // no longer free, so no longer asked
     }
 
+    @Test func aPaidJobAsksIfTheProviderIsComingAndIfTheyCame() {
+        let start = Date.now
+        var job = Booking(id: UUID(), code: "CC-1090", status: .paid, bookingType: .fixedPrice, serviceId: UUID(), providerId: UUID(),
+                          addressLine: nil, addressDistrict: "Sen Sok", problemDescription: nil, scheduledStart: start, scheduledEnd: start.addingTimeInterval(3600),
+                          total: 15, currency: "USD", cancelReason: nil, createdAt: .now, statusChangedAt: .now)
+        job.unconfirmedFrom = start.addingTimeInterval(-3600)
+        job.askCameFrom = start.addingTimeInterval(1800)
+        #expect(job.arrival(at: start.addingTimeInterval(-3700)) == nil)
+        #expect(job.arrival(at: start.addingTimeInterval(-3500)) == .unconfirmed)
+        #expect(job.arrival(at: start.addingTimeInterval(1900)) == .didTheyCome)
+        job.unconfirmedFrom = nil
+        job.providerConfirmedAt = start.addingTimeInterval(-7200)
+        #expect(job.arrival(at: start) == .confirmed)
+        job.askDone = true
+        #expect(job.arrival(at: start.addingTimeInterval(90_000)) == nil)
+    }
+
     @Test func extraWorkArrivesOnItsCardAndOnTheBooking() throws {
         let extra = """
         {"id":"0193b7a2-0000-7000-8000-000000000051","bookingId":"0193b7a2-0000-7000-8000-000000000010","description":"The fan motor is broken too",

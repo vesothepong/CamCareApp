@@ -104,16 +104,16 @@ private struct AlertRow: View {
 
     static func icon(_ kind: String) -> String {
         switch kind {
-        case "booking_accepted", "job_done": "checkmark.circle"
+        case "booking_accepted", "job_done", "job_coming": "checkmark.circle"
         case "booking_declined", "booking_expired", "booking_cancelled": "xmark.circle"
         case "quotation_received": "tag"
         case "extra_asked": "wrench.adjustable"
         case "visit_booked", "job_soon": "calendar"
-        case "visit_time_asked": "calendar.badge.clock"
+        case "visit_time_asked", "job_not_confirmed": "calendar.badge.clock"
         case "job_started": "wrench.and.screwdriver"
-        case "refund_sent": "arrow.uturn.backward.circle"
+        case "refund_sent", "no_show_refund": "arrow.uturn.backward.circle"
         case "dispute_decided": "checkmark.shield"
-        case "provider_report", "job_question", "job_checked": "exclamationmark.bubble"
+        case "provider_report", "job_question", "job_checked", "job_ask_came", "nobody_came_denied": "exclamationmark.bubble"
         case "message": "bubble.left"
         case "report_received", "report_action_taken", "report_no_action": "flag"
         case "report_warning": "exclamationmark.triangle"
@@ -124,7 +124,8 @@ private struct AlertRow: View {
 
     static func tint(_ kind: String) -> Color {
         switch kind {
-        case "booking_accepted", "job_done", "refund_sent": Palette.success
+        case "booking_accepted", "job_done", "refund_sent", "job_coming", "no_show_refund": Palette.success
+        case "job_not_confirmed", "job_ask_came": Palette.warning
         case "booking_declined", "booking_expired", "booking_cancelled", "report_no_action", "review_hidden": Palette.muted
         case "report_warning": Palette.danger
         default: Palette.primary

@@ -7208,6 +7208,336 @@
           }
         }
       }
+    },
+    "%@ confirmed: they are coming." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ បានបញ្ជាក់៖ ពួកគេនឹងមក។"
+          }
+        }
+      }
+    },
+    "%@ hasn't confirmed yet" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ មិនទាន់បានបញ្ជាក់ទេ"
+          }
+        }
+      }
+    },
+    "The job is %@. You can keep waiting, or choose another provider and get all your money back." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ការងារគឺនៅ %@។ អ្នកអាចរង់ចាំបន្ត ឬជ្រើសរើសអ្នកផ្តល់សេវាផ្សេង ហើយទទួលបានប្រាក់វិញទាំងអស់។"
+          }
+        }
+      }
+    },
+    "Write to them" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ផ្ញើសារទៅពួកគេ"
+          }
+        }
+      }
+    },
+    "Choose another provider" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ជ្រើសរើសអ្នកផ្តល់សេវាផ្សេង"
+          }
+        }
+      }
+    },
+    "Did %@ come?" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "តើ %@ បានមកហើយឬនៅ?"
+          }
+        }
+      }
+    },
+    "The job was %@, but it was not started. Your money is safe with CamCare." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ការងារគឺនៅ %@ តែមិនទាន់បានចាប់ផ្តើមទេ។ ប្រាក់របស់អ្នកមានសុវត្ថិភាពជាមួយ CamCare។"
+          }
+        }
+      }
+    },
+    "Yes, they came" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បាទ/ចាស ពួកគេបានមក"
+          }
+        }
+      }
+    },
+    "Not yet, I'll wait" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មិនទាន់ទេ ខ្ញុំនឹងរង់ចាំ"
+          }
+        }
+      }
+    },
+    "Nobody came" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "គ្មាននរណាមក"
+          }
+        }
+      }
+    },
+    "You said that nobody came" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកបាននិយាយថាគ្មាននរណាមក"
+          }
+        }
+      }
+    },
+    "You said that nobody came." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកបាននិយាយថាគ្មាននរណាមក។"
+          }
+        }
+      }
+    },
+    "%@ says they came" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ និយាយថាពួកគេបានមក"
+          }
+        }
+      }
+    },
+    "We're sorry. We asked %1$@. If they don't answer by %2$@, you get all %3$@ back." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "យើងសូមទោស។ យើងបានសួរ %1$@។ បើពួកគេមិនឆ្លើយមុន %2$@ អ្នកនឹងទទួលបាន %3$@ វិញទាំងអស់។"
+          }
+        }
+      }
+    },
+    "CamCare decided that the job was done, so the provider is paid." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CamCare សម្រេចថាការងារត្រូវបានធ្វើរួច ដូច្នេះអ្នកផ្តល់សេវាទទួលបានប្រាក់។"
+          }
+        }
+      }
+    },
+    "%1$@ didn't come. You get %2$@ back." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ មិនបានមកទេ។ អ្នកទទួលបាន %2$@ វិញ។"
+          }
+        }
+      }
+    },
+    "Nobody came to you?" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "គ្មាននរណាមករកអ្នកទេ?"
+          }
+        }
+      }
+    },
+    "Yes, nobody came" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "បាទ/ចាស គ្មាននរណាមក"
+          }
+        }
+      }
+    },
+    "We ask %@. They have 2 hours to answer. If they don't, you get all your money back." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "យើងនឹងសួរ %@។ ពួកគេមានពេល 2 ម៉ោងដើម្បីឆ្លើយ។ បើមិនឆ្លើយទេ អ្នកនឹងទទួលបានប្រាក់វិញទាំងអស់។"
+          }
+        }
+      }
+    },
+    "Choose another provider?" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ជ្រើសរើសអ្នកផ្តល់សេវាផ្សេង?"
+          }
+        }
+      }
+    },
+    "Cancel and get my money back" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "លុបចោល ហើយយកប្រាក់វិញ"
+          }
+        }
+      }
+    },
+    "Keep waiting" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "រង់ចាំបន្ត"
+          }
+        }
+      }
+    },
+    "This booking ends and you get all your money back. Then we show you other providers." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ការកក់នេះនឹងបញ្ចប់ ហើយអ្នកទទួលបានប្រាក់វិញទាំងអស់។ បន្ទាប់មក យើងនឹងបង្ហាញអ្នកផ្តល់សេវាផ្សេងទៀត។"
+          }
+        }
+      }
+    },
+    "Free today" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ទំនេរថ្ងៃនេះ"
+          }
+        }
+      }
+    },
+    "They do the same work and still have time today, closest to your address first." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ពួកគេធ្វើការងារដូចគ្នា ហើយនៅមានពេលទំនេរថ្ងៃនេះ ដោយបង្ហាញអ្នកជិតអាសយដ្ឋានរបស់អ្នកជាមុន។"
+          }
+        }
+      }
+    },
+    "The provider says they came. CamCare decides." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកផ្តល់សេវានិយាយថាពួកគេបានមក។ CamCare ជាអ្នកសម្រេច។"
+          }
+        }
+      }
+    },
+    "The provider didn't come. You get the full %@ back." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកផ្តល់សេវាមិនបានមកទេ។ អ្នកទទួលបាន %@ វិញទាំងអស់។"
+          }
+        }
+      }
+    },
+    "We're sorry, the provider didn't come. You get all your money back." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "យើងសូមទោស អ្នកផ្តល់សេវាមិនបានមកទេ។ អ្នកទទួលបានប្រាក់វិញទាំងអស់។"
+          }
+        }
+      }
+    },
+    "The provider didn't confirm, so you cancelled. You get all your money back." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកផ្តល់សេវាមិនបានបញ្ជាក់ ដូច្នេះអ្នកបានលុបចោល។ អ្នកទទួលបានប្រាក់វិញទាំងអស់។"
+          }
+        }
+      }
+    },
+    "The provider did not come." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកផ្តល់សេវាមិនបានមកទេ។"
+          }
+        }
+      }
+    },
+    "The provider did not confirm in time." : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "អ្នកផ្តល់សេវាមិនបានបញ្ជាក់ទាន់ពេល។"
+          }
+        }
+      }
+    },
+    "Did they come? Tell us" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "តើពួកគេបានមកហើយឬនៅ? សូមប្រាប់យើង"
+          }
+        }
+      }
+    },
+    "Not confirmed yet" : {
+      "localizations" : {
+        "km" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "មិនទាន់បានបញ្ជាក់"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

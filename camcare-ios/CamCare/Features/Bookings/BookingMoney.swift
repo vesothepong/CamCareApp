@@ -37,6 +37,8 @@ struct ProblemReport: Codable, Hashable, Identifiable, Sendable {
     enum Kind: String, Codable, Sendable {
         case cantRepair = "cant_repair"
         case customerAbsent = "customer_absent"
+        /// The customer reported this one, and the provider is asked.
+        case nobodyCame = "nobody_came"
     }
 
     let id: UUID
@@ -50,7 +52,7 @@ struct ProblemReport: Codable, Hashable, Identifiable, Sendable {
     let createdAt: Date
     let decidedAt: Date?
     var kind: Kind?
-    /// Until when the customer is asked; afterwards CamCare decides.
+    /// Until when the other side is asked.
     var answerBy: Date?
     var customerAgreed: Bool?
     var customerResponse: String?
@@ -79,7 +81,7 @@ struct BookingMoney: Codable, Hashable, Sendable {
     var partsTotal: Decimal?
     var receiptUrls: [URL]?
 
-    /// The provider's report has its own card, with the question; the customer's own report shows with the money.
+    /// A report that the other side is asked about has its own card; the customer's own report shows with the money.
     var ownReport: ProblemReport? { dispute?.kind == nil ? dispute : nil }
 
     /// Whether there is anything to say about the money.

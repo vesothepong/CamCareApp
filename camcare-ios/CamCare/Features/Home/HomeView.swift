@@ -340,6 +340,11 @@ private struct NextJobCard: View {
 
     /// "Paid. They come at 09:00." reads better than the bare status once the job is paid.
     private var statusLine: String {
+        switch booking.arrival() {
+        case .didTheyCome: return String(localized: "Did they come? Tell us")
+        case .unconfirmed: return String(localized: "Not confirmed yet")
+        case .confirmed, nil: break
+        }
         if booking.status == .paid, let start = booking.scheduledStart {
             return String(localized: "Paid. They come at \(CambodiaTime.time(start)).")
         }
@@ -349,7 +354,7 @@ private struct NextJobCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
-                Text(booking.status.needsCustomer ? String(localized: "Needs your answer") : String(localized: "Your next job"))
+                Text(booking.status.needsCustomer || booking.arrival() == .didTheyCome ? String(localized: "Needs your answer") : String(localized: "Your next job"))
                     .font(Fonts.app(13, .medium, relativeTo: .subheadline))
                 Spacer()
                 if let start = booking.scheduledStart {
@@ -432,7 +437,7 @@ final class HomeModel {
     var nextJob: Booking? {
         let active = jobs.filter { !$0.status.isPast && BookingJourney($0) != nil && $0.status != .completed }
         let soonest: (Booking, Booking) -> Bool = { ($0.scheduledStart ?? .distantFuture) < ($1.scheduledStart ?? .distantFuture) }
-        return active.filter(\.status.needsCustomer).min(by: soonest) ?? active.min(by: soonest)
+        return active.filter { $0.status.needsCustomer || $0.arrival() == .didTheyCome || $0.arrival() == .unconfirmed }.min(by: soonest) ?? active.min(by: soonest)
     }
 
     func loadJobs() async {

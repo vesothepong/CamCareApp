@@ -36,4 +36,6 @@ struct Alternatives: Codable, Sendable {
     var categoryId: UUID? = nil
     let district: String
     let providers: [ProviderSummary]
+    /// The job was for today: each of these has a free time today.
+    var freeToday: Bool? = nil
 }

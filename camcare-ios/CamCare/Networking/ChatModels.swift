@@ -154,6 +154,9 @@ enum ChatNote {
         if let price = inside(body, "Can't do this job. The customer gets the full ", " back.") { return String(localized: "The provider can't do this job. You get the full \(price) back.") }
         if let price = inside(body, "Agreed. Refund: ", ".") { return String(localized: "You agreed. Refund: \(price).") }
         if body == "Doesn't agree with the report. CamCare decides." { return String(localized: "You don't agree with the report. CamCare decides.") }
+        if body == "Says that nobody came." { return String(localized: "You said that nobody came.") }
+        if body == "Says that they came. CamCare decides." { return String(localized: "The provider says they came. CamCare decides.") }
+        if let price = inside(body, "Didn't come. The customer gets the full ", " back.") { return String(localized: "The provider didn't come. You get the full \(price) back.") }
         if body == "Nobody said if this job was done, so CamCare checks it." { return String(localized: "Nobody said if this job was done, so CamCare checks it.") }
         return body
     }

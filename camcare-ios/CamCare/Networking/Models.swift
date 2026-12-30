@@ -328,6 +328,28 @@ struct Booking: Codable, Identifiable, Hashable, Sendable {
     /// The job is a day late and nobody closed it: the customer is asked if it was done.
     var askDone: Bool? = nil
 
+    /// When the provider said "I'm coming"; and while they have not, from when the customer is told and can leave for free.
+    var providerConfirmedAt: Date? = nil
+    var unconfirmedFrom: Date? = nil
+    /// Half an hour after the time of a paid job that was not started: did the provider come?
+    var askCameFrom: Date? = nil
+
+    /// What a paid job that has not started is waiting for.
+    enum Arrival: Equatable { case confirmed, unconfirmed, didTheyCome }
+
+    func arrival(at now: Date = .now) -> Arrival? {
+        guard status == .paid, askDone != true else { return nil }
+        if let askCameFrom, now >= askCameFrom { return .didTheyCome }
+        if let unconfirmedFrom, now >= unconfirmedFrom { return .unconfirmed }
+        return providerConfirmedAt == nil ? nil : .confirmed
+    }
+
+    /// Written as the reason when the customer leaves because the provider did not say that they are coming.
+    static let notConfirmedReason = "The provider did not confirm in time."
+
+    var leftUnconfirmed: Bool { status == .cancelled && cancelReason == Self.notConfirmedReason }
+    var providerDidNotCome: Bool { status == .cancelled && cancelReason == "The provider did not come." }
+
     /// Another customer paid for the time first. CamCare closed this request; the provider declined nobody.
     var timeWasTaken: Bool { status == .declined && cancelReason == "The provider took another booking for this time." }
 
@@ -342,7 +364,7 @@ struct Booking: Codable, Identifiable, Hashable, Sendable {
         switch status {
         case .declined: true
         case .expired: !wasNotPaid
-        case .cancelled, .refunded: cancelledByProvider == true
+        case .cancelled, .refunded: cancelledByProvider == true || leftUnconfirmed
         default: false
         }
     }

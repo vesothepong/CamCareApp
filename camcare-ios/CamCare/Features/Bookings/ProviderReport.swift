@@ -105,7 +105,7 @@ struct ProviderReportCard: View {
 }
 
 /// What one side wrote, with the photo they sent.
-private struct ReportedWords: View {
+struct ReportedWords: View {
     let text: String
     let photo: URL?
     let photoLabel: LocalizedStringKey
