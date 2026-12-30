@@ -19,11 +19,17 @@ public static class CancellationTerms
 
     public const decimal LateFeePercent = 20m;
 
-    public static CancellationSplit For(decimal total, string currency, DateTimeOffset? jobStart, bool byProvider, DateTimeOffset now)
+    public static CancellationSplit For(decimal total, string currency, DateTimeOffset? jobStart, bool byProvider, DateTimeOffset now, bool unconfirmed = false)
     {
         if (total <= 0)
         {
             throw new DomainException("refund.amount", "Only a booking with a price can be refunded.");
+        }
+
+        // The provider never said they are coming: leaving is not the customer's fault, however late.
+        if (unconfirmed)
+        {
+            return new CancellationSplit(total, 0m, currency, null);
         }
 
         var freeUntil = jobStart - FreeUntilBeforeStart;

@@ -10,7 +10,19 @@ public sealed class Booking : Entity
     public static readonly TimeSpan PaymentHold = TimeSpan.FromMinutes(15);
     public static readonly TimeSpan ConfirmationWindow = TimeSpan.FromHours(48);
 
-    /// <summary>A paid job that nobody started or marked done: the provider is reminded this long after its time.</summary>
+    /// <summary>The provider has not said that they are coming: the customer hears it this long before the job, and can leave for free.</summary>
+    public static readonly TimeSpan UnconfirmedBefore = TimeSpan.FromHours(1);
+
+    /// <summary>A job paid at the last moment: the provider gets at least this long to say it.</summary>
+    public static readonly TimeSpan ConfirmTime = TimeSpan.FromMinutes(30);
+
+    /// <summary>A paid job that was not started: the provider is told that they are late.</summary>
+    public static readonly TimeSpan LateAfter = TimeSpan.FromMinutes(15);
+
+    /// <summary>Then the customer is asked if the provider came, and can say that nobody did.</summary>
+    public static readonly TimeSpan AskCameAfter = TimeSpan.FromMinutes(30);
+
+    /// <summary>A job that was started but not marked done: the provider is reminded this long after its end.</summary>
     public static readonly TimeSpan RemindAfter = TimeSpan.FromHours(1);
 
     /// <summary>Then the customer is asked if the job was done.</summary>
@@ -53,6 +65,34 @@ public sealed class Booking : Entity
 
     /// <summary>When the customer was asked if the job was done, because nobody started it or marked it done. See <see cref="IsAsked"/>.</summary>
     public DateTimeOffset? DoneAskedAt { get; private set; }
+
+    /// <summary>When the provider said they are coming.</summary>
+    public DateTimeOffset? ProviderConfirmedAt { get; private set; }
+
+    /// <summary>From when the provider can say it: when both sides are reminded of the job. Null when there is nothing to say (any more).</summary>
+    public DateTimeOffset? ConfirmFrom => Status == BookingStatus.Paid && ProviderConfirmedAt is null && ScheduledStart is { } start ? JobReminder.At(start) : null;
+
+    /// <summary>From when the customer sees that the provider has not said it. Until the job starts they can then cancel and get everything back.</summary>
+    public DateTimeOffset? UnconfirmedFrom
+    {
+        get
+        {
+            if (ConfirmFrom is null || ScheduledStart is not { } start)
+            {
+                return null;
+            }
+
+            var from = start - UnconfirmedBefore;
+            var earliest = StatusChangedAt + ConfirmTime;
+            return from > earliest ? from : earliest;
+        }
+    }
+
+    /// <summary>From when a paid job that was not started is late, for the provider.</summary>
+    public DateTimeOffset? LateFrom => Status == BookingStatus.Paid ? ScheduledStart + LateAfter : null;
+
+    /// <summary>From when the customer can say that nobody came. They then no longer cancel, so a late cancellation can't cost them anything.</summary>
+    public DateTimeOffset? NobodyCameFrom => Status == BookingStatus.Paid ? ScheduledStart + AskCameAfter : null;
 
     /// <summary>The question waits for the customer.</summary>
     public bool IsAsked => DoneAskedAt is not null && Status is (BookingStatus.Paid or BookingStatus.InProgress);
@@ -258,6 +298,39 @@ public sealed class Booking : Entity
         Subtotal = whole.Amount;
         CommissionAmount = newCommission;
         return newCommission - commission;
+    }
+
+    /// <summary>"Yes, I'm coming." Saying it again changes nothing.</summary>
+    public void ConfirmComing(DateTimeOffset now)
+    {
+        if (Status == BookingStatus.Paid && ProviderConfirmedAt is not null)
+        {
+            return;
+        }
+
+        if (ConfirmFrom is not { } from)
+        {
+            throw new DomainException("booking.not_paid_job", "Only a paid job that has not started can be confirmed.");
+        }
+
+        if (now < from)
+        {
+            throw new DomainException("booking.confirm_too_early", "You can confirm this job when it comes closer. We'll remind you.");
+        }
+
+        ProviderConfirmedAt = now;
+    }
+
+    /// <summary>The customer says that nobody came. The money stays on hold while the provider is asked.</summary>
+    public void ReportNobodyCame(DateTimeOffset now)
+    {
+        if (NobodyCameFrom is not { } from || now < from)
+        {
+            throw new DomainException("booking.nobody_came_early", "You can say that nobody came from 30 minutes after the time of the job, if it has not started.");
+        }
+
+        MoveTo(BookingStatus.Disputed, now);
+        DoneAskedAt = null;
     }
 
     public void Start(DateTimeOffset now)

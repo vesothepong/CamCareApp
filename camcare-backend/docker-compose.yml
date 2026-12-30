@@ -36,6 +36,7 @@ services:
       - ./db/migrations/025_review_reasons.sql:/docker-entrypoint-initdb.d/025-review-reasons.sql:ro
       - ./db/migrations/026_provider_checks.sql:/docker-entrypoint-initdb.d/026-provider-checks.sql:ro
       - ./db/migrations/027_late_jobs.sql:/docker-entrypoint-initdb.d/027-late-jobs.sql:ro
+      - ./db/migrations/028_nobody_came.sql:/docker-entrypoint-initdb.d/028-nobody-came.sql:ro
       - dbdata:/var/lib/postgresql/data
     ports:
       # Only this computer can reach the database (not other devices on the same Wi-Fi).

@@ -17,7 +17,7 @@ internal sealed class ProviderCheckStore(AppDbContext db) : IProviderCheckStore
         return await db.Database.ExecuteSqlAsync($"""
             UPDATE provider_profiles SET paused_at = {now.ToUniversalTime()}
             WHERE user_id = {providerId} AND paused_at IS NULL
-              AND (SELECT count(*) FROM provider_marks m
+              AND (SELECT coalesce(sum(m.points), 0) FROM provider_marks m
                    WHERE m.provider_id = {providerId} AND m.created_at >= {from}
                      AND m.created_at > coalesce((SELECT max(c.created_at) FROM provider_checks c WHERE c.provider_id = {providerId}), '-infinity')) >= {limit}
             """, cancellationToken) == 1;
@@ -32,14 +32,14 @@ internal sealed class ProviderCheckStore(AppDbContext db) : IProviderCheckStore
     {
         var from = since.ToUniversalTime();
         var rows = await db.Database.SqlQuery<MarkRow>($"""
-            SELECT b.id AS "BookingId", b.code AS "BookingCode", m.reason AS "Reason", m.created_at AS "CreatedAt",
+            SELECT b.id AS "BookingId", b.code AS "BookingCode", m.reason AS "Reason", m.points::int AS "Points", m.created_at AS "CreatedAt",
                    CASE WHEN m.reason = 'cant_do' THEN b.cancel_reason ELSE coalesce(d.admin_note, d.reason) END AS "Details"
             FROM provider_marks m JOIN bookings b ON b.id = m.booking_id LEFT JOIN disputes d ON d.id = m.dispute_id
             WHERE m.provider_id = {providerId} AND m.created_at >= {from}
               AND m.created_at > coalesce((SELECT max(c.created_at) FROM provider_checks c WHERE c.provider_id = {providerId}), '-infinity')
             ORDER BY m.created_at DESC
             """).ToListAsync(cancellationToken);
-        return rows.Select(r => new ProviderMark(r.BookingId, r.BookingCode, r.Reason == "cant_do" ? MarkReason.CantDo : MarkReason.Decided, r.Details, r.CreatedAt)).ToList();
+        return rows.Select(r => new ProviderMark(r.BookingId, r.BookingCode, r.Reason switch { "cant_do" => MarkReason.CantDo, "no_show" => MarkReason.NoShow, _ => MarkReason.Decided }, r.Details, r.CreatedAt, r.Points)).ToList();
     }
 
     public async Task<IReadOnlyList<PausedProvider>> ListPausedAsync(CancellationToken cancellationToken)
@@ -157,6 +157,7 @@ internal sealed class MarkRow
     public Guid BookingId { get; set; }
     public string BookingCode { get; set; } = string.Empty;
     public string Reason { get; set; } = string.Empty;
+    public int Points { get; set; }
     public string? Details { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
 }

@@ -188,7 +188,8 @@ internal sealed class MoneyStore(AppDbContext db, IDataProtectionProvider protec
             JOIN services s ON s.id = b.service_id
             JOIN users c ON c.id = b.customer_id
             JOIN provider_profiles p ON p.user_id = b.provider_id
-            WHERE d.status = 'open' AND (d.kind IS NULL OR d.customer_responded_at IS NOT NULL OR d.answer_by <= {at})
+            WHERE d.status = 'open' AND (d.kind IS NULL OR d.customer_responded_at IS NOT NULL OR d.provider_responded_at IS NOT NULL
+                    OR d.answer_by <= {at} - CASE WHEN d.kind = 'nobody_came' THEN interval '1 hour' ELSE interval '0' END)
             ORDER BY d.created_at
             """).ToListAsync(cancellationToken);
         return rows.Select(r => new AdminDisputeRow(r.Id, r.BookingId, r.BookingCode, r.ServiceTitle, r.CustomerName, r.ProviderName,
@@ -201,12 +202,12 @@ internal sealed class MoneyStore(AppDbContext db, IDataProtectionProvider protec
         }).ToList();
     }
 
-    public async Task<Guid?> OpenProblemAsync(Guid bookingId, Guid providerId, ProblemKind kind, string text, DateTimeOffset answerBy, DateTimeOffset now, CancellationToken cancellationToken)
+    public async Task<Guid?> OpenProblemAsync(Guid bookingId, Guid openedBy, ProblemKind kind, string text, DateTimeOffset answerBy, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var name = kind == ProblemKind.CantRepair ? "cant_repair" : "customer_absent";
+        var name = kind switch { ProblemKind.CantRepair => "cant_repair", ProblemKind.NobodyCame => "nobody_came", _ => "customer_absent" };
         var ids = await db.Database.SqlQuery<Guid>($"""
             INSERT INTO disputes (booking_id, opened_by, reason, kind, answer_by, created_at)
-            VALUES ({bookingId}, {providerId}, {text}, {name}, {answerBy.ToUniversalTime()}, {now.ToUniversalTime()})
+            VALUES ({bookingId}, {openedBy}, {text}, {name}, {answerBy.ToUniversalTime()}, {now.ToUniversalTime()})
             ON CONFLICT (booking_id) WHERE status = 'open' DO NOTHING
             RETURNING id AS "Value"
             """).ToListAsync(cancellationToken);
@@ -218,6 +219,13 @@ internal sealed class MoneyStore(AppDbContext db, IDataProtectionProvider protec
             UPDATE disputes SET customer_agreed = {agrees}, customer_response = {text}::text, customer_responded_at = {now.ToUniversalTime()}
             WHERE id = {disputeId} AND status = 'open' AND customer_responded_at IS NULL
             """, cancellationToken) == 1;
+
+    public async Task<IReadOnlyList<Guid>> ListUnansweredNobodyCameAsync(DateTimeOffset now, int limit, CancellationToken cancellationToken) =>
+        await db.Database.SqlQuery<Guid>($"""
+            SELECT booking_id AS "Value" FROM disputes
+            WHERE status = 'open' AND kind = 'nobody_came' AND provider_responded_at IS NULL AND answer_by <= {now.ToUniversalTime()}
+            ORDER BY answer_by LIMIT {limit}
+            """).ToListAsync(cancellationToken);
 
     public Task AddEvidenceAsync(Guid disputeId, Guid attachmentId, CancellationToken cancellationToken) =>
         db.Database.ExecuteSqlAsync($"INSERT INTO dispute_evidence (dispute_id, attachment_id) VALUES ({disputeId}, {attachmentId})", cancellationToken);
@@ -234,12 +242,12 @@ internal sealed class MoneyStore(AppDbContext db, IDataProtectionProvider protec
         return rows.Select(r => new DisputeEvidence(r.DisputeId, r.UploaderId, r.FileKey)).ToList();
     }
 
-    public Task AddMarkAsync(Guid providerId, Guid bookingId, Guid? disputeId, MarkReason reason, Guid createdBy, DateTimeOffset now, CancellationToken cancellationToken)
+    public Task AddMarkAsync(Guid providerId, Guid bookingId, Guid? disputeId, MarkReason reason, int points, Guid createdBy, DateTimeOffset now, CancellationToken cancellationToken)
     {
-        var name = reason == MarkReason.CantDo ? "cant_do" : "decided";
+        var name = reason switch { MarkReason.CantDo => "cant_do", MarkReason.NoShow => "no_show", _ => "decided" };
         return db.Database.ExecuteSqlAsync($"""
-            INSERT INTO provider_marks (provider_id, booking_id, dispute_id, reason, created_by, created_at)
-            VALUES ({providerId}, {bookingId}, {disputeId}::uuid, {name}, {createdBy}, {now.ToUniversalTime()})
+            INSERT INTO provider_marks (provider_id, booking_id, dispute_id, reason, points, created_by, created_at)
+            VALUES ({providerId}, {bookingId}, {disputeId}::uuid, {name}, {points}, {createdBy}, {now.ToUniversalTime()})
             ON CONFLICT (booking_id) DO NOTHING
             """, cancellationToken);
     }
@@ -249,7 +257,7 @@ internal sealed class MoneyStore(AppDbContext db, IDataProtectionProvider protec
 
     public Task<int> CountMarksAsync(Guid providerId, DateTimeOffset since, CancellationToken cancellationToken) =>
         db.Database.SqlQuery<int>($"""
-            SELECT count(*)::int AS "Value" FROM provider_marks WHERE provider_id = {providerId} AND created_at >= {since.ToUniversalTime()}
+            SELECT coalesce(sum(points), 0)::int AS "Value" FROM provider_marks WHERE provider_id = {providerId} AND created_at >= {since.ToUniversalTime()}
             """).SingleAsync(cancellationToken);
 
     public async Task<bool> AddOutsidePaymentAsync(Guid bookingId, bool paid, decimal? amount, string? note, DateTimeOffset now, CancellationToken cancellationToken) =>
@@ -266,6 +274,7 @@ internal sealed class MoneyStore(AppDbContext db, IDataProtectionProvider protec
     {
         "cant_repair" => ProblemKind.CantRepair,
         "customer_absent" => ProblemKind.CustomerAbsent,
+        "nobody_came" => ProblemKind.NobodyCame,
         _ => null,
     };
 

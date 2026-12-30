@@ -3,6 +3,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using CamCare.Application.Common;
 using CamCare.Application.Features.Bookings;
+using CamCare.Application.Features.MoneySafety;
 
 namespace CamCare.Infrastructure.Jobs;
 
@@ -48,20 +49,29 @@ internal sealed partial class BookingTimeoutWorker(IServiceScopeFactory scopes, 
     private async Task CloseLateJobsAsync(CancellationToken stoppingToken)
     {
         IReadOnlyList<Guid> unanswered;
+        IReadOnlyList<Guid> nobodyCame;
         await using (var scope = scopes.CreateAsyncScope())
         {
             var late = scope.ServiceProvider.GetRequiredService<LateJobsHandler>();
             await late.RemindAsync(stoppingToken);
             await late.AskAsync(stoppingToken);
             unanswered = await late.ListUnansweredAsync(stoppingToken);
+            nobodyCame = await scope.ServiceProvider.GetRequiredService<ProblemHandler>().ListUnansweredNobodyCameAsync(stoppingToken);
         }
 
-        foreach (var id in unanswered)
+        await EachAsync(unanswered, (services, id) => services.GetRequiredService<LateJobsHandler>().ToAdminAsync(id, stoppingToken), stoppingToken);
+        await EachAsync(nobodyCame, (services, id) => services.GetRequiredService<ProblemHandler>().CloseUnansweredAsync(id, stoppingToken), stoppingToken);
+    }
+
+    private async Task EachAsync(IReadOnlyList<Guid> ids, Func<IServiceProvider, Guid, Task<bool>> close, CancellationToken stoppingToken)
+    {
+        foreach (var id in ids)
         {
+            stoppingToken.ThrowIfCancellationRequested();
             try
             {
                 await using var scope = scopes.CreateAsyncScope();
-                await scope.ServiceProvider.GetRequiredService<LateJobsHandler>().ToAdminAsync(id, stoppingToken);
+                await close(scope.ServiceProvider, id);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
