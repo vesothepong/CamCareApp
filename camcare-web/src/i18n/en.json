@@ -47,7 +47,8 @@
     "close": "Close",
     "cancel": "Cancel",
     "offline": "Can't reach CamCare. Check your internet connection and try again.",
-    "failed": "Something went wrong ({{status}}). Please try again."
+    "failed": "Something went wrong ({{status}}). Please try again.",
+    "back": "Back"
   },
   "pwa": {
     "updateReady": "A new version of CamCare is ready.",
@@ -254,7 +255,9 @@
       "notPaid": "The customer did not pay in time.",
       "notRepaired": "It could not be repaired.",
       "customerAbsent": "The customer was not home or said no.",
-      "notDone": "CamCare decided that the job was not done."
+      "notDone": "CamCare decided that the job was not done.",
+      "notCome": "You didn't come.",
+      "notConfirmed": "You did not say in time that you are coming."
     },
     "notFound": "This booking doesn't exist or isn't yours.",
     "actions": {
@@ -314,7 +317,9 @@
       "declined_taken": "Closed for you: another customer paid for this time. You don't need to do anything.",
       "chose_another": "The customer chose another provider. You don't need to do anything, and the time is free again.",
       "disputed_by_you": "You reported a problem. The money stays with CamCare until it is settled.",
-      "closed_by_report": "Closed after your problem report. See below how it ended."
+      "closed_by_report": "Closed after your problem report. See below how it ended.",
+      "nobody_came_open": "The customer says that you didn't come. See below.",
+      "nobody_came_closed": "This job is closed. See below how it ended."
     },
     "done": {
       "accepted": "Request accepted.",
@@ -336,6 +341,22 @@
     "lateJob": {
       "start": "This job is more than a day late and was not started. We asked {{name}} if it was done. Did you do it? Start it now, then mark it done. If not, report a problem.",
       "done": "This job was not marked done. We asked {{name}} if it was done. If you finished it, mark it done now."
+    },
+    "coming": {
+      "button": "Yes, I'm coming",
+      "said": "You said that you are coming. {{name}} knows it.",
+      "askTitle": "Are you coming at {{time}}?",
+      "askBody": "Tell {{name}}, so they don't have to worry. If you can't come, report a problem now: it counts less than not coming.",
+      "toldTitle": "Are you coming at {{time}}?",
+      "toldBody": "We told {{name}} that you haven't confirmed. They can now choose someone else, so answer quickly.",
+      "lateTitle": "You are late. {{name}} is waiting.",
+      "lateBody": "The job was at {{time}}. Tap Start the job when you arrive, or write to the customer. They can say that nobody came.",
+      "overTitle": "Did you do this job?",
+      "overBody": "Its time is over, but you didn't start it here. Finished already? Tap I finished this job. Still working? Tap Start the job. {{name}} can say that nobody came.",
+      "finished": "I finished this job",
+      "askComingCard": "Say if you're coming",
+      "lateCard": "You are late. The customer is waiting.",
+      "overCard": "Did you do this job? Start it or mark it done."
     }
   },
   "quotation": {
@@ -620,7 +641,10 @@
       "checked": "Nobody said if this job was done, so CamCare checks it.",
       "asked": "Asked for a price: {{value}}",
       "price": "Price: {{value}}",
-      "priceAgain": "New price: {{value}}"
+      "priceAgain": "New price: {{value}}",
+      "nobodyCame": "The customer says that you didn't come.",
+      "saidCame": "You said that you came. CamCare decides.",
+      "didntCome": "You didn't come. The customer gets the full {{value}} back."
     }
   },
   "earnings": {
@@ -1062,7 +1086,8 @@
     "marks_other": "This provider has {{count}} other marks in the last 30 days.",
     "reported": {
       "cant_repair": "The provider reported: it can't be repaired.",
-      "customer_absent": "The provider reported: the customer isn't home or says no."
+      "customer_absent": "The provider reported: the customer isn't home or says no.",
+      "nobody_came": "The customer says nobody came. The provider says they did."
     },
     "noAnswerInTime": "No answer within 24 hours.",
     "providerPhoto": "The provider's photo",
@@ -1080,9 +1105,23 @@
     },
     "decide": "Send the decision",
     "mark": "Also give the provider 1 mark",
-    "markHelp": "For example when nobody came. Leave it out when it wasn't the provider's fault.",
+    "markHelp": "For example when the work was bad. Leave it out when it wasn't the provider's fault.",
     "automatic": "Nobody said if this job was done. Ask both sides, then decide.",
-    "neverAnswered": "Asked for 2 days, no answer."
+    "neverAnswered": "Asked for 2 days, no answer.",
+    "nobodyCame": "Nobody came.",
+    "whatHappened": "What happened?",
+    "came": {
+      "provider": "Nobody came",
+      "release": "The job was done",
+      "customer": "They came, but the customer wasn't home",
+      "nobody": "Not clear, or nobody's fault"
+    },
+    "cameHelp": {
+      "provider": "{{total}} back to the customer, and 2 marks for the provider.",
+      "release": "The provider is paid as normal. No mark.",
+      "customer": "{{refund}} back to the customer; the provider keeps {{keeps}}.",
+      "nobody": "{{total}} back to the customer. No mark."
+    }
   },
   "alerts": {
     "title": "Alerts",
@@ -1378,9 +1417,10 @@
       "customer_absent": "The customer isn't home or says no"
     },
     "effect": {
-      "cant_do": "{{name}} gets all {{refund}} back now. This is 1 mark on your record.",
       "cant_repair": "{{name}} gets all {{refund}} back. No mark, if {{name}} agrees.",
-      "customer_absent": "You keep {{keeps}} (20%), if {{name}} agrees."
+      "customer_absent": "You keep {{keeps}} (20%), if {{name}} agrees.",
+      "cant_do": "{{name}} gets all {{refund}} back now. This is 1 mark on your record.",
+      "cant_do_late": "{{name}} gets all {{refund}} back now. The job's time has passed, so this is 2 marks on your record."
     },
     "from": {
       "cant_repair": "From {{time}}, one hour before the job, when you are there.",
@@ -1415,7 +1455,7 @@
       "nobody": "CamCare decided: it is nobody's fault. {{name}} gets {{refund}} back. No mark for you.",
       "customer": "CamCare decided: you keep {{keeps}}; {{name}} gets {{refund}} back."
     },
-    "marked": "This job is 1 mark on your record."
+    "marked": "This job is on your record. Your marks are on the Overview page."
   },
   "checks": {
     "description": "Providers who may need a call. Look first, then decide.",
@@ -1429,11 +1469,13 @@
     "marks": "Marks",
     "reason": {
       "cant_do": "Said they can't do a paid job",
-      "decided": "CamCare decided it was their fault"
+      "decided": "CamCare decided it was their fault",
+      "no_show": "Didn't come to a paid job"
     },
     "yourReason": {
       "cant_do": "You said you can't do a paid job",
-      "decided": "CamCare decided it was your fault"
+      "decided": "CamCare decided it was your fault",
+      "no_show": "You didn't come to a paid job"
     },
     "sign": {
       "many_cancelled": "{{count}} of {{of}} agreed jobs ended without work. Maybe they were done for cash.",
@@ -1459,7 +1501,8 @@
     "youPaused": "New customers can't find you now",
     "youPausedBody": "You got {{limit}} marks in 30 days. CamCare will look at them and contact you. Go on with the jobs you already have.",
     "yourMarks": "{{count}} of {{limit}} marks in 30 days",
-    "yourMarksBody": "With {{limit}} marks, new customers can't find you until CamCare has checked. A mark stops counting after 30 days."
+    "yourMarksBody": "With {{limit}} marks, new customers can't find you until CamCare has checked. A mark stops counting after 30 days.",
+    "points": "{{count}} marks"
   },
   "receipt": {
     "needed": "Add a photo of the receipt",
@@ -1470,5 +1513,19 @@
     "add": "Add photo",
     "addAnother": "Add another photo",
     "first": "Add the photo of the receipt below first."
+  },
+  "nobodyCame": {
+    "title": "{{name}} says you didn't come",
+    "answer": "Your answer is needed",
+    "body": "Is that right? Answer by {{time}}. Without an answer, {{name}} gets all {{refund}} back and you get 2 marks.",
+    "came": "I came",
+    "didnt": "That's right, I didn't come",
+    "textHint": "For example: \"I did the job, but forgot to start it here.\" {{name}} and CamCare read this.",
+    "photoHint": "A photo of the work or the house helps CamCare decide. You can also send it without one.",
+    "send": "Send answer",
+    "sure": "{{name}} gets all {{refund}} back, and you get 2 marks.",
+    "closed": "You didn't come, so {{name}} gets {{refund}} back. You got 2 marks.",
+    "decided": "CamCare decided that you didn't come. {{name}} gets {{refund}} back, and you got 2 marks.",
+    "released": "CamCare decided that the job was done. You get paid as normal, with no mark."
   }
 }

@@ -1,6 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Camera, X } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { ChoiceCard } from '@/components/ui/choice'
@@ -8,11 +7,11 @@ import { Dialog } from '@/components/ui/dialog'
 import { Spinner } from '@/components/ui/spinner'
 import { TextareaField } from '@/components/ui/textarea'
 import type { Booking } from '@/lib/bookings'
-import { preparePhoto } from '@/lib/chat'
 import { money, time, type Language } from '@/lib/format'
 import { moneyApi, type BookingMoney, type ProblemKind, type ProblemOption } from '@/lib/money'
 import { maxProblemText, openOptions, problemProblem } from '@/lib/problem'
 import { moneyKey } from './MoneyPanel'
+import { PhotoInput, type PickedPhoto } from './PhotoInput'
 
 /**
  * A paid job can't just be cancelled by the provider. Here they say what is wrong; every choice shows what it does with
@@ -30,10 +29,9 @@ export function ReportProblemDialog({ booking, options, name, now, language, ope
 }) {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
-  const fileInput = useRef<HTMLInputElement>(null)
   const [kind, setKind] = useState<ProblemKind | null>(null)
   const [text, setText] = useState('')
-  const [photo, setPhoto] = useState<{ blob: Blob; preview: string } | null>(null)
+  const [photo, setPhoto] = useState<PickedPhoto | null>(null)
   const [photoBad, setPhotoBad] = useState(false)
   const [tried, setTried] = useState(false)
   const missing = problemProblem(kind, text, photo !== null)
@@ -64,14 +62,6 @@ export function ReportProblemDialog({ booking, options, name, now, language, ope
     onOpenChange(next)
   }
 
-  async function pick(file: File) {
-    const blob = await preparePhoto(file)
-    setPhotoBad(!blob)
-    if (!blob) return
-    removePhoto()
-    setPhoto({ blob, preview: URL.createObjectURL(blob) })
-  }
-
   function submit(e: React.FormEvent) {
     e.preventDefault()
     setTried(true)
@@ -79,7 +69,7 @@ export function ReportProblemDialog({ booking, options, name, now, language, ope
   }
 
   const describe = (o: ProblemOption) => o.allowed
-    ? t(`problem.effect.${o.kind}`, { name, refund: money(o.refund, booking.currency, language), keeps: money(o.providerKeeps, booking.currency, language) })
+    ? t(`problem.effect.${o.kind}${(o.marks ?? 1) > 1 ? '_late' : ''}`, { name, refund: money(o.refund, booking.currency, language), keeps: money(o.providerKeeps, booking.currency, language) })
     : t(`problem.from.${o.kind}`, { time: o.from ? time(o.from, language) : '' })
   const formId = 'problem-form'
 
@@ -104,18 +94,8 @@ export function ReportProblemDialog({ booking, options, name, now, language, ope
           onChange={(e) => setText(e.target.value)} error={tried && missing === 'text' ? t('problem.textShort') : null} />
         {kind !== null && kind !== 'cant_do' && (
           <div>
-            <input ref={fileInput} type="file" accept="image/*" className="hidden" aria-label={t('problem.addPhoto')}
-              onChange={(e) => { const f = e.target.files?.[0]; if (f) void pick(f); e.target.value = '' }} />
-            {photo ? (
-              <div className="flex items-center gap-3">
-                <img src={photo.preview} alt={t('problem.yourPhoto')} className="size-24 rounded-[var(--radius-field)] bg-neutral-tint object-cover" />
-                <Button type="button" variant="ghost" size="sm" className="min-h-11" onClick={removePhoto}><X aria-hidden />{t('problem.removePhoto')}</Button>
-              </div>
-            ) : (
-              <Button type="button" variant="secondary" onClick={() => fileInput.current?.click()}><Camera aria-hidden />{t('problem.addPhoto')}</Button>
-            )}
+            <PhotoInput photo={photo} onPhoto={setPhoto} bad={photoBad} onBad={setPhotoBad} />
             <p className="mt-1.5 text-[13px] text-muted">{t('problem.photoHint', { name })}</p>
-            {photoBad && <p role="alert" className="mt-1 text-[13px] font-medium text-danger">{t('chat.photoBad')}</p>}
             {tried && missing === 'photo' && !photoBad && <p role="alert" className="mt-1 text-[13px] font-medium text-danger">{t('problem.photoNeeded')}</p>}
           </div>
         )}

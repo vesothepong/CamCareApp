@@ -174,7 +174,7 @@ describe('provider booking with a reported problem', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Give the money back' }))
 
     expect(await screen.findByText('Job closed. Srey Pov gets the money back.')).toBeInTheDocument()
-    expect(screen.getByText('This job is 1 mark on your record.')).toBeInTheDocument()
+    expect(screen.getByText(/^This job is on your record/)).toBeInTheDocument()
     const form = calls.find((c) => c.key === 'POST /api/v1/bookings/b9/problem')!.init.body as FormData
     expect([form.get('kind'), form.get('text'), form.get('photo')]).toEqual(['cant_do', 'My motorbike broke down', null])
   })
@@ -314,6 +314,23 @@ describe('admin refunds and payouts', () => {
     await user.click(within(section).getByRole('button', { name: 'Send the decision' }))
     expect(await screen.findByText('No problems reported.')).toBeInTheDocument()
     expect(body(calls.find((c) => c.key === 'POST /api/v1/admin/disputes/d1/fault')!.init)).toEqual({ fault: 'customer', note: null })
+  })
+
+  it('asks what happened when the customer says nobody came, and can pay the provider after all', async () => {
+    const user = userEvent.setup()
+    const reported = { ...queue.disputes[0], kind: 'nobody_came' as const, reason: 'Nobody came.', providerResponse: 'I forgot to start it.', customerResponse: null, providerKeeps: 8, recentMarks: 0 }
+    const { calls } = await admin({
+      'GET /api/v1/admin/money': () => ({ status: 200, body: { ...queue, disputes: [reported] } }),
+      'POST /api/v1/admin/disputes/d1/decision': () => ({ status: 200, body: { ...queue, disputes: [] } }),
+    })
+    const section = await screen.findByRole('region', { name: 'Problems to decide (1)' })
+    expect(within(section).getByText('Nobody came.')).toBeInTheDocument()
+    expect(within(section).getByText('I forgot to start it.')).toBeInTheDocument()
+    expect(within(section).getByRole('radio', { name: /Nobody came.*2 marks/ })).toBeInTheDocument()
+    await user.click(within(section).getByRole('radio', { name: /The job was done/ }))
+    await user.click(within(section).getByRole('button', { name: 'Send the decision' }))
+    expect(await screen.findByText('No problems reported.')).toBeInTheDocument()
+    expect(body(calls.find((c) => c.key === 'POST /api/v1/admin/disputes/d1/decision')!.init)).toEqual({ decision: 'release', refundAmount: null, note: null, mark: false })
   })
 
   it('ticks a mark for a full refund, and the admin can leave it out', async () => {

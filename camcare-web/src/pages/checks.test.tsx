@@ -35,7 +35,7 @@ async function renderApp(path: string, routes: Parameters<typeof fakeApi>[0]) {
   return api
 }
 
-const mark = (n: number): ProviderMark => ({ bookingId: `b${n}`, bookingCode: `CC-100${n}`, reason: n === 3 ? 'decided' : 'cant_do', details: `Words ${n}`, createdAt: '2026-12-20T02:00:00Z' })
+const mark = (n: number): ProviderMark => ({ bookingId: `b${n}`, bookingCode: `CC-100${n}`, reason: n === 3 ? 'decided' : 'cant_do', details: `Words ${n}`, createdAt: '2026-12-20T02:00:00Z', points: 1 })
 const paused: ProviderCheck = { providerId: 'p1', businessName: 'Cool Hands', pausedAt: '2026-12-21T02:00:00Z', marks: [mark(3), mark(2), mark(1)], signs: [], receipts: [] }
 const unusual: ProviderCheck = {
   providerId: 'p2', businessName: 'Quick Fix', pausedAt: null, marks: [],

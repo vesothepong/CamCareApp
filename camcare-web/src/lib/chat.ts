@@ -132,6 +132,9 @@ const notes: [RegExp, string][] = [
   [/^Reported a problem: the customer isn't home or says no\.$/, 'reportedAbsent'],
   [/^Agreed\. Refund: (.+)\.$/, 'reportAgreed'],
   [/^Doesn't agree with the report\. CamCare decides\.$/, 'reportNotAgreed'],
+  [/^Says that nobody came\.$/, 'nobodyCame'],
+  [/^Says that they came\. CamCare decides\.$/, 'saidCame'],
+  [/^Didn't come\. The customer gets the full (.+) back\.$/, 'didntCome'],
   [/^Nobody said if this job was done, so CamCare checks it\.$/, 'checked'],
 ]
 

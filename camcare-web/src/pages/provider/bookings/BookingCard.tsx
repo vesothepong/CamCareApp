@@ -1,9 +1,9 @@
-import { CalendarClock, ChevronRight, Hourglass, MapPin, Timer, Users } from 'lucide-react'
+import { AlarmClock, CalendarClock, ChevronRight, Hourglass, MapPin, Timer, Users } from 'lucide-react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { StatusPill } from '@/components/ui/status-pill'
-import { deadline, minutesLeft, pillFor, statusKey, type Booking, type BookingStatus } from '@/lib/bookings'
+import { deadline, jobState, minutesLeft, pillFor, statusKey, type Booking, type BookingStatus } from '@/lib/bookings'
 import i18n from '@/i18n'
 import { day, money, shortDay, time, type Language } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -13,6 +13,7 @@ export function BookingCard({ booking, now, actions }: { booking: Booking; now: 
   const { t, i18n } = useTranslation()
   const language = (i18n.language === 'km' ? 'km' : 'en') as Language
   const left = deadline(booking)
+  const state = jobState(booking, now)
   const minutes = left ? minutesLeft(left, now) : null
   const urgent = booking.status === 'requested' && minutes !== null && minutes <= 30
 
@@ -45,6 +46,11 @@ export function BookingCard({ booking, now, actions }: { booking: Booking; now: 
       </dl>
 
       <SameTimeNote booking={booking} className="mt-3" />
+      {state && state !== 'coming' && !booking.askDone && (
+        <p className="mt-3 flex items-start gap-2 rounded-[var(--radius-field)] bg-warning-tint px-3 py-2 text-[13px] font-medium text-warning">
+          <AlarmClock aria-hidden className="mt-0.5 size-4 shrink-0" />{t(`bookings.coming.${state}Card`)}
+        </p>
+      )}
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
         {minutes !== null ? (
           <p className={cn('flex items-center gap-1.5 text-[13px] font-medium', urgent ? 'text-danger' : 'text-warning')}>

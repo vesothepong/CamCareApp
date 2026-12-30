@@ -48,6 +48,12 @@ export type Booking = {
   cancelledByProvider?: boolean | null
   /** A day late, nobody started the job or marked it done: the customer is asked if it was done. */
   askDone?: boolean
+  /** A paid job: when the provider said "I'm coming". */
+  providerConfirmedAt?: string | null
+  /** From when they can say it, from when the customer is told that they have not, and from when the job is late. */
+  confirmFrom?: string | null
+  unconfirmedFrom?: string | null
+  lateFrom?: string | null
   /** How many providers got the same price request; 1 for any other booking. */
   askedProviders?: number
   /** Closed by itself, because the customer paid another provider they had asked for a price. */
@@ -62,6 +68,8 @@ const systemReasons: Record<string, string> = {
   'It could not be repaired.': 'notRepaired',
   'The customer was not home or said no.': 'customerAbsent',
   'The provider did not do the job.': 'notDone',
+  'The provider did not come.': 'notCome',
+  'The provider did not confirm in time.': 'notConfirmed',
 }
 
 /** CamCare closed it because another customer paid for the time: the provider declined nobody. */
@@ -147,6 +155,7 @@ export const bookingsApi = {
   get: (id: string, language: string) => api<Booking>(`bookings/${id}`, { query: { lang: language } }),
   accept: (id: string) => api<Booking>(`bookings/${id}/accept`, { method: 'POST' }),
   decline: (id: string, reason: string) => api<Booking>(`bookings/${id}/decline`, { method: 'POST', body: { reason } }),
+  coming: (id: string) => api<Booking>(`bookings/${id}/coming`, { method: 'POST' }),
   start: (id: string) => api<Booking>(`bookings/${id}/start`, { method: 'POST' }),
   done: (id: string) => api<Booking>(`bookings/${id}/done`, { method: 'POST' }),
   cancel: (id: string, reason: string) => api<Booking>(`bookings/${id}/cancel`, { method: 'POST', body: { reason } }),
@@ -238,6 +247,21 @@ export function deadline(b: Booking): Date | null {
 /** The job can start from one hour before its booked time (the backend's rule). */
 export function canStartNow(b: Booking, now = new Date()) {
   return b.status === 'paid' && (!b.scheduledStart || now.getTime() >= new Date(b.scheduledStart).getTime() - startEarlyMs)
+}
+
+export type JobState = 'askComing' | 'coming' | 'late' | 'over'
+
+/**
+ * What the provider of a paid job has to know now: say that they are coming, that it is said, that they are late, or that
+ * the time is over and they may have forgotten to start it. Null while there is nothing to say.
+ */
+export function jobState(b: Booking, now = new Date()): JobState | null {
+  const past = (iso?: string | null) => !!iso && now >= new Date(iso)
+  if (b.status !== 'paid') return null
+  if (past(b.scheduledEnd)) return 'over'
+  if (past(b.lateFrom)) return 'late'
+  if (past(b.confirmFrom)) return 'askComing'
+  return b.providerConfirmedAt ? 'coming' : null
 }
 
 export function canCancel(b: Booking) {

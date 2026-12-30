@@ -221,13 +221,18 @@ function Side({ title, text, missing, photo, photoLabel }: { title: string; text
 }
 
 const faults: ProblemFault[] = ['provider', 'nobody', 'customer']
+/** After "nobody came" the job may also have been done: then the provider is paid and it is nobody's fault. */
+const cameChoices: (ProblemFault | 'release')[] = ['provider', 'release', 'customer', 'nobody']
 
-/** A problem the provider reported, and the customer said it isn't right or didn't answer: whose fault is it? */
+/** A problem where the two sides don't agree, or the customer didn't answer: whose fault is it? */
 function FaultCard({ dispute, language }: { dispute: AdminDispute; language: Language }) {
   const { t } = useTranslation()
-  const [fault, setFault] = useState<ProblemFault | null>(null)
+  const [fault, setFault] = useState<ProblemFault | 'release' | null>(null)
   const [note, setNote] = useState('')
-  const decide = useQueueAction(() => moneyApi.decideFault(dispute.id, fault!, note.trim() || null))
+  const decide = useQueueAction(() => fault === 'release'
+    ? moneyApi.decide(dispute.id, 'release', null, note.trim() || null, false)
+    : moneyApi.decideFault(dispute.id, fault!, note.trim() || null))
+  const nobodyCame = dispute.kind === 'nobody_came'
   const amount = (n: number) => money(n, dispute.currency, language)
   const keeps = dispute.providerKeeps ?? 0
   const amounts = { total: amount(dispute.total), keeps: amount(keeps), refund: amount(dispute.total - keeps) }
@@ -237,14 +242,14 @@ function FaultCard({ dispute, language }: { dispute: AdminDispute; language: Lan
       <DisputeHead dispute={dispute} language={language} />
       <p className="mt-3 text-[15px] font-medium text-ink">{t(`adminMoney.reported.${dispute.kind!}`)}</p>
       <div className="mt-2 grid gap-3 sm:grid-cols-2">
-        <Side title={t('adminMoney.providerSays')} text={dispute.reason} missing="" photo={dispute.providerPhotoUrl} photoLabel={t('adminMoney.providerPhoto')} />
-        <Side title={t('adminMoney.customerSays')} text={dispute.customerResponse ?? null} missing={t('adminMoney.noAnswerInTime')} photo={dispute.customerPhotoUrl} photoLabel={t('adminMoney.customerPhoto')} />
+        <Side title={t('adminMoney.providerSays')} text={nobodyCame ? dispute.providerResponse : dispute.reason} missing={t('adminMoney.noAnswerYet')} photo={dispute.providerPhotoUrl} photoLabel={t('adminMoney.providerPhoto')} />
+        <Side title={t('adminMoney.customerSays')} text={nobodyCame ? t('adminMoney.nobodyCame') : dispute.customerResponse ?? null} missing={t('adminMoney.noAnswerInTime')} photo={dispute.customerPhotoUrl} photoLabel={t('adminMoney.customerPhoto')} />
       </div>
-      <fieldset className="mt-4 grid gap-2 border-t border-border/70 pt-4 sm:grid-cols-3">
-        <legend className="mb-1.5 text-[13px] font-medium text-ink">{t('adminMoney.whoseFault')}</legend>
-        {faults.map((f) => (
+      <fieldset className={`mt-4 grid gap-2 border-t border-border/70 pt-4 ${nobodyCame ? 'sm:grid-cols-2' : 'sm:grid-cols-3'}`}>
+        <legend className="mb-1.5 text-[13px] font-medium text-ink">{t(nobodyCame ? 'adminMoney.whatHappened' : 'adminMoney.whoseFault')}</legend>
+        {(nobodyCame ? cameChoices : faults).map((f) => (
           <ChoiceCard key={f} type="radio" name={`fault-${dispute.id}`} checked={fault === f} onChange={() => setFault(f)}
-            title={t(`adminMoney.fault.${f}`)} description={t(`adminMoney.faultHelp.${f}`, amounts)} />
+            title={t(`adminMoney.${nobodyCame ? 'came' : 'fault'}.${f}`)} description={t(`adminMoney.${nobodyCame ? 'cameHelp' : 'faultHelp'}.${f}`, amounts)} />
         ))}
       </fieldset>
       <div className="mt-3 flex flex-col gap-3">

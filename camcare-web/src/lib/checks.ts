@@ -1,7 +1,9 @@
 import { api } from './api'
 
 /** One mark that counts on a provider's record: the job, why, and the words that go with it. */
-export type ProviderMark = { bookingId: string; bookingCode: string; reason: 'cant_do' | 'decided'; details: string | null; createdAt: string }
+export type ProviderMark = { bookingId: string; bookingCode: string; reason: 'cant_do' | 'decided' | 'no_show'; details: string | null; createdAt: string; /** Not coming counts 2. */ points: number }
+
+export const markPoints = (marks: ProviderMark[]) => marks.reduce((sum, m) => sum + m.points, 0)
 
 /** The provider's own record. `paused`: new customers can't find or book them until CamCare has checked. */
 export type ProviderRecord = { paused: boolean; limit: number; marks: ProviderMark[] }

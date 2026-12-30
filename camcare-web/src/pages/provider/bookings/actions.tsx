@@ -8,7 +8,7 @@ import { TextareaField } from '@/components/ui/textarea'
 import { ApiError } from '@/lib/api'
 import { bookingsApi, type Booking } from '@/lib/bookings'
 
-export type ActionName = 'accept' | 'decline' | 'start' | 'done' | 'cancel'
+export type ActionName = 'accept' | 'decline' | 'start' | 'done' | 'cancel' | 'coming'
 
 /** Runs one booking step and keeps the list and the detail page in step with the answer. */
 export function useBookingAction(booking: Booking, onDone?: (action: ActionName, updated: Booking) => void) {
@@ -19,6 +19,7 @@ export function useBookingAction(booking: Booking, onDone?: (action: ActionName,
       switch (action) {
         case 'accept': return bookingsApi.accept(booking.id)
         case 'decline': return bookingsApi.decline(booking.id, reason ?? '')
+        case 'coming': return bookingsApi.coming(booking.id)
         case 'start': return bookingsApi.start(booking.id)
         case 'done': return bookingsApi.done(booking.id)
         case 'cancel': return bookingsApi.cancel(booking.id, reason ?? '')

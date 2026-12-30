@@ -29,23 +29,25 @@ export type Dispute = {
   adminNote: string | null
   createdAt: string
   decidedAt: string | null
-  /** Set when the provider reported it: then `reason` is their words, and `customerResponse` the customer's. */
+  /** Set when the provider reported it: then `reason` is their words, and `customerResponse` the customer's. For "nobody_came" the answer is in `providerResponse`. */
   kind?: ProblemKind | null
-  /** Until when the customer is asked; afterwards an admin decides. */
+  /** Until when the other side is asked. */
   answerBy?: string | null
   customerAgreed?: boolean | null
   customerResponse?: string | null
   fault?: ProblemFault | null
+  /** While it is open: what the customer gets back if the other side agrees. */
+  refundIfAgreed?: number | null
   providerPhotoUrl?: string | null
   customerPhotoUrl?: string | null
   /** Nobody reported it: the app opened it, because nobody said if the job was done. */
   automatic?: boolean
 }
 
-/** What a provider can report on a paid job, instead of cancelling it. */
-export type ProblemKind = 'cant_do' | 'cant_repair' | 'customer_absent'
+/** What a provider can report on a paid job, instead of cancelling it; or the customer: "nobody_came", which the provider answers. */
+export type ProblemKind = 'cant_do' | 'cant_repair' | 'customer_absent' | 'nobody_came'
 export type ProblemFault = 'provider' | 'nobody' | 'customer'
-export type ProblemOption = { kind: ProblemKind; allowed: boolean; refund: number; providerKeeps: number; from: string | null }
+export type ProblemOption = { kind: ProblemKind; allowed: boolean; refund: number; providerKeeps: number; from: string | null; marks?: number }
 
 /** The money side of one booking: what was paid, whether CamCare still holds it, cancelling, refunds and a reported problem. */
 export type BookingMoney = {
@@ -106,7 +108,7 @@ export type AdminDispute = {
   reason: string
   providerResponse: string | null
   createdAt: string
-  /** Set when the provider reported it and the customer said no, or didn't answer. */
+  /** Set when the two sides don't agree, or one didn't answer. */
   kind?: ProblemKind | null
   customerResponse?: string | null
   providerPhotoUrl?: string | null
@@ -148,6 +150,14 @@ export const moneyApi = {
     form.append('text', text)
     if (photo) form.append('photo', photo, 'photo.jpg')
     return api<BookingMoney>(`bookings/${bookingId}/problem`, { method: 'POST', body: form })
+  },
+  /** "Nobody came": the provider says it is right, or that they did come. */
+  answerNobodyCame: (bookingId: string, came: boolean, text = '', photo: Blob | null = null) => {
+    const form = new FormData()
+    form.append('came', String(came))
+    if (text) form.append('text', text)
+    if (photo) form.append('photo', photo, 'photo.jpg')
+    return api<BookingMoney>(`bookings/${bookingId}/nobody-came/answer`, { method: 'POST', body: form })
   },
   addReceipt: (bookingId: string, photo: Blob) => {
     const form = new FormData()

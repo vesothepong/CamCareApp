@@ -119,12 +119,12 @@ export function Marks({ marks, language, className, own }: { marks: ProviderMark
       {marks.map((m) => (
         <li key={m.bookingId} className="py-3">
           <p className="flex flex-wrap items-baseline justify-between gap-x-3">
-            <span className="text-[15px] font-medium text-ink">{t(`checks.${own ? 'yourReason' : 'reason'}.${m.reason}`)}</span>
+            <span className="text-[15px] font-medium text-ink">{t(`checks.${own ? 'yourReason' : 'reason'}.${m.reason}`)}{m.points > 1 && ` (${t('checks.points', { count: m.points })})`}</span>
             <span className="text-[13px] text-muted">
               {own ? <Link to={`/provider/bookings/${m.bookingId}`} className="font-medium text-primary-dark hover:underline">{m.bookingCode}</Link> : m.bookingCode}, {day(m.createdAt, language)}
             </span>
           </p>
-          {m.details && <p className="text-[14px] break-words text-ink">{m.details}</p>}
+          {m.details && m.reason !== 'no_show' && <p className="text-[14px] break-words text-ink">{m.details}</p>}
         </li>
       ))}
     </ul>

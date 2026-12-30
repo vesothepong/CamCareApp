@@ -12,6 +12,7 @@ import { ApiError } from '@/lib/api'
 import type { Booking } from '@/lib/bookings'
 import { money, shortDay, time, type Language } from '@/lib/format'
 import { moneyApi, type BookingMoney } from '@/lib/money'
+import { NobodyCameCard } from './NobodyCame'
 
 export const moneyKey = (bookingId: string) => ['booking-money', bookingId] as const
 
@@ -23,8 +24,9 @@ export function useBookingMoney(booking: Booking) {
     queryKey: moneyKey(booking.id),
     queryFn: () => moneyApi.forBooking(booking.id),
     enabled: paidStatuses.includes(booking.status),
-    // During the job the customer may pay for more parts; while a problem is open they may answer, or CamCare decide.
-    refetchInterval: (query) => (booking.status === 'in_progress' || query.state.data?.dispute?.isOpen ? 30_000 : false),
+    // During the job the customer may pay for more parts; after the job's time they may say that nobody came; while a
+    // problem is open they may answer, or CamCare decide.
+    refetchInterval: (query) => (['paid', 'in_progress', 'disputed'].includes(booking.status) || query.state.data?.dispute?.isOpen ? 30_000 : false),
   })
 }
 
@@ -38,7 +40,7 @@ export function MoneyPanel({ booking, money: data, language }: { booking: Bookin
 
   return (
     <section aria-label={t('money.title')} className="flex flex-col gap-3">
-      {data.dispute && (data.dispute.kind ? <OwnReportCard booking={booking} money={data} language={language} /> : <DisputeCard booking={booking} money={data} language={language} />)}
+      {data.dispute && (data.dispute.kind === 'nobody_came' ? <NobodyCameCard booking={booking} money={data} language={language} /> : data.dispute.kind ? <OwnReportCard booking={booking} money={data} language={language} /> : <DisputeCard booking={booking} money={data} language={language} />)}
       {data.marked && <p className="rounded-[var(--radius-field)] bg-warning-tint px-4 py-3 text-[14px] font-medium text-warning">{t('problem.marked')}</p>}
       {data.refunds.length > 0 && (
         <Card className="p-5 sm:p-6">

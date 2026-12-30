@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -235,5 +235,64 @@ describe('provider bookings', () => {
     await renderApp('/provider/bookings/b1')
     expect(await screen.findByText(/We asked .+ if it was done/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Start the job' })).toBeEnabled()
+  })
+
+  const minutes = (n: number) => new Date(Date.now() + n * 60_000).toISOString()
+  const paidJob = (start: number, extra: Partial<Booking> = {}) => booking({ status: 'paid', otherPartyName: 'Dara', scheduledStart: minutes(start), scheduledEnd: minutes(start + 60),
+    providerConfirmedAt: null, confirmFrom: minutes(start - 120), unconfirmedFrom: minutes(start - 60), lateFrom: minutes(start + 15), ...extra })
+
+  it('asks the provider if they are coming, and remembers the answer', async () => {
+    const job = paidJob(90)
+    const { calls } = provider([job], { 'POST /api/v1/bookings/b1/coming': () => ({ status: 200, body: { ...job, providerConfirmedAt: minutes(0), confirmFrom: null, unconfirmedFrom: null } }) })
+    await renderApp('/provider/bookings/b1')
+    expect(await screen.findByText(/^Are you coming at/)).toBeInTheDocument()
+    expect(screen.getByText(/so they don't have to worry/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: "Yes, I'm coming" }))
+    expect(await screen.findByText('You said that you are coming. Dara knows it.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: "Yes, I'm coming" })).not.toBeInTheDocument()
+    expect(calls.some((c) => c.key === 'POST /api/v1/bookings/b1/coming')).toBe(true)
+  })
+
+  it('says it when the customer was told, when the provider is late, and offers to finish a forgotten job', async () => {
+    provider([paidJob(30)])
+    await renderApp('/provider/bookings/b1')
+    expect(await screen.findByText(/We told Dara that you haven't confirmed/)).toBeInTheDocument()
+    cleanup()
+    provider([paidJob(-20)])
+    await renderApp('/provider/bookings/b1')
+    expect(await screen.findByText('You are late. Dara is waiting.')).toBeInTheDocument()
+    expect(screen.queryByText(/Go at the booked time/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'I finished this job' })).not.toBeInTheDocument()
+    cleanup()
+    const { calls } = provider([paidJob(-400)], { 'POST /api/v1/bookings/b1/done': () => ({ status: 200, body: paidJob(-400, { status: 'awaiting_confirmation' }) }) })
+    await renderApp('/provider/bookings/b1')
+    expect(await screen.findByText('Did you do this job?')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'I finished this job' }))
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /Mark/ }))
+    await waitFor(() => expect(calls.some((c) => c.key === 'POST /api/v1/bookings/b1/done')).toBe(true))
+  })
+
+  it('answers "nobody came": with a few words when they came, and only after a second tap when they did not', async () => {
+    const dispute = { id: 'd1', reason: 'Nobody came.', isOpen: true, decision: null, refundAmount: null, providerResponse: null, adminNote: null, createdAt: minutes(-5), decidedAt: null, kind: 'nobody_came', answerBy: minutes(115), refundIfAgreed: 15 }
+    const money = { paidAmount: 15, currency: 'USD', heldByCamCare: true, cancellation: null, canReport: false, refunds: [], dispute }
+    const { calls } = provider([paidJob(-40, { status: 'disputed', total: 15 })], {
+      'GET /api/v1/bookings/b1/money': () => ({ status: 200, body: money }),
+      'POST /api/v1/bookings/b1/nobody-came/answer': () => ({ status: 200, body: { ...money, dispute: { ...dispute, providerResponse: 'I did the job, forgot to start' } } }),
+    })
+    await renderApp('/provider/bookings/b1')
+    expect(await screen.findByRole('heading', { name: "Dara says you didn't come" })).toBeInTheDocument()
+    expect(screen.getByText(/Without an answer, Dara gets all \$15\.00 back and you get 2 marks/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: "That's right, I didn't come" }))
+    expect(screen.getByRole('button', { name: 'Give the money back' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+    await userEvent.click(screen.getByRole('button', { name: 'I came' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Send answer' }))
+    expect(await screen.findByText('Write at least 10 characters.')).toBeInTheDocument()
+    expect(calls.some((c) => c.key.includes('nobody-came'))).toBe(false)
+    await userEvent.type(screen.getByLabelText('What happened?'), 'I did the job, forgot to start')
+    await userEvent.click(screen.getByRole('button', { name: 'Send answer' }))
+    expect(await screen.findByText(/CamCare reads both sides and decides/)).toBeInTheDocument()
+    const sent = calls.find((c) => c.key === 'POST /api/v1/bookings/b1/nobody-came/answer')!
+    expect((sent.init.body as FormData).get('came')).toBe('true')
   })
 })
