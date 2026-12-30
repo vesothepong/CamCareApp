@@ -89,6 +89,21 @@ public sealed record BookingView(
     /// <summary>The job is a day late and nobody started it or marked it done: the customer is asked if it was done.</summary>
     public bool AskDone { get; init; }
 
+    /// <summary>A paid job: when the provider said they are coming.</summary>
+    public DateTimeOffset? ProviderConfirmedAt { get; init; }
+
+    /// <summary>For the provider: from when "I'm coming" can be said. Null when it was said, or there is nothing to say.</summary>
+    public DateTimeOffset? ConfirmFrom { get; init; }
+
+    /// <summary>From when the customer sees that the provider has not confirmed, and can cancel for free.</summary>
+    public DateTimeOffset? UnconfirmedFrom { get; init; }
+
+    /// <summary>For the provider: from when a job that was not started is late.</summary>
+    public DateTimeOffset? LateFrom { get; init; }
+
+    /// <summary>For the customer: from when they are asked if the provider came.</summary>
+    public DateTimeOffset? AskCameFrom { get; init; }
+
     /// <summary>While the request waits for the provider: when it expires (2 hours of daytime, 6 for a price request, ending 1 hour before the job).</summary>
     public DateTimeOffset? RespondBy { get; init; }
 
@@ -136,6 +151,11 @@ public sealed record BookingView(
             CancelledByProvider = b.CancelledById is { } canceller ? canceller == b.ProviderId : null,
             RespondBy = b.RespondBy,
             AskDone = b.IsAsked,
+            ProviderConfirmedAt = b.ProviderConfirmedAt,
+            ConfirmFrom = isProvider ? b.ConfirmFrom : null,
+            UnconfirmedFrom = b.UnconfirmedFrom,
+            LateFrom = isProvider ? b.LateFrom : null,
+            AskCameFrom = isProvider ? null : b.NobodyCameFrom,
             RequestGroupId = isProvider ? null : b.RequestGroupId,
             ChoseAnother = Bookings.ChosenProviders.ClosedBy(b),
             Latitude = hideAddress ? null : b.Latitude,

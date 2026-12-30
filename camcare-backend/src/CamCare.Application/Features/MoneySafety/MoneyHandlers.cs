@@ -23,7 +23,7 @@ public sealed record RefundAccountView(string BankName, string AccountName, stri
 
 public sealed record DisputeView(Guid Id, string Reason, bool IsOpen, DisputeDecision? Decision, decimal? RefundAmount, string? ProviderResponse, string? AdminNote, DateTimeOffset CreatedAt, DateTimeOffset? DecidedAt)
 {
-    /// <summary>What the provider reported; null when the customer reported it. Then <c>Reason</c> is the provider's words.</summary>
+    /// <summary>Set when the other side was asked. <c>Reason</c> is then the provider's words, but for <see cref="ProblemKind.NobodyCame"/> the customer reported it and <c>ProviderResponse</c> is the answer.</summary>
     public ProblemKind? Kind { get; init; }
 
     public DateTimeOffset? AnswerBy { get; init; }
@@ -98,6 +98,13 @@ public sealed class BookingMoneyHandler(
     IClock clock)
 {
     public const int MaxReasonLength = 2000;
+
+    /// <summary>Sent by the app when the customer leaves because the provider did not say that they are coming.</summary>
+    public const string NotConfirmedReason = "The provider did not confirm in time.";
+
+    private const string NowConfirmed = "Good news: the provider has just confirmed that they are coming. Nothing was cancelled.";
+
+    private const string TimePassed = "The time of the job has passed. Tell us if the provider came instead of cancelling.";
 
     public async Task<Result<BookingMoneyView>> GetAsync(Guid bookingId, CancellationToken cancellationToken)
     {
@@ -197,7 +204,18 @@ public sealed class BookingMoneyHandler(
         }
 
         var now = clock.UtcNow;
-        var split = CancellationTerms.For(total, booking.Currency, booking.ScheduledStart, byProvider: false, now);
+        if (now >= booking.NobodyCameFrom)
+        {
+            return Result.Fail<BookingView>(ErrorKind.Validation, "booking.nobody_came_instead", TimePassed);
+        }
+
+        // The customer was promised everything back, but the provider confirmed a moment before: don't charge for that by surprise.
+        if (reason == NotConfirmedReason && !(now >= booking.UnconfirmedFrom))
+        {
+            return Result.Fail<BookingView>(ErrorKind.Conflict, "booking.now_confirmed", NowConfirmed);
+        }
+
+        var split = CancellationTerms.For(total, booking.Currency, booking.ScheduledStart, byProvider: false, now, unconfirmed: now >= booking.UnconfirmedFrom);
         booking.CancelAfterPayment(reason, byProvider: false, now);
         await CloseExtraAsync(bookingId, now, cancellationToken);
 
@@ -327,7 +345,12 @@ public sealed class BookingMoneyHandler(
             return new CancellationView(false, 0, 0, booking.Currency, null, reason);
         }
 
-        var split = CancellationTerms.For(total, booking.Currency, booking.ScheduledStart, byProvider: false, now);
+        if (now >= booking.NobodyCameFrom)
+        {
+            return new CancellationView(false, 0, 0, booking.Currency, null, TimePassed);
+        }
+
+        var split = CancellationTerms.For(total, booking.Currency, booking.ScheduledStart, byProvider: false, now, unconfirmed: now >= booking.UnconfirmedFrom);
         return new CancellationView(true, split.Refund, split.ProviderKeeps, booking.Currency, split.FreeUntil, null);
     }
 
@@ -716,9 +739,10 @@ public sealed class AdminMoneyHandler(
             return Result.Fail<AdminMoneyView>(ErrorKind.Conflict, "dispute.decided", "This problem was already decided.");
         }
 
-        if (problem.CustomerAgreed is null && now < problem.AnswerBy)
+        var answered = problem.Kind == ProblemKind.NobodyCame ? problem.ProviderResponse is not null : problem.CustomerAgreed is not null;
+        if (!answered && now < problem.AnswerBy)
         {
-            return Result.Fail<AdminMoneyView>(ErrorKind.Conflict, "problem.waiting", "The customer still has time to answer.");
+            return Result.Fail<AdminMoneyView>(ErrorKind.Conflict, "problem.waiting", problem.Kind == ProblemKind.NobodyCame ? "The provider still has time to answer." : "The customer still has time to answer.");
         }
 
         if (!await settlement.SettleAsync(booking, problem, fault, adminId, checkedNote, unitOfWork, now, cancellationToken))
@@ -761,9 +785,10 @@ public sealed class AdminMoneyHandler(
             return Result.Fail<AdminMoneyView>(ErrorKind.Conflict, "dispute.decided", "This problem was already decided.");
         }
 
-        if (dispute.Kind is not null)
+        // Someone said nobody came, but the job was done after all: that is not about anyone's fault, the money is released.
+        if (dispute.Kind is { } kind && !(kind == ProblemKind.NobodyCame && decision == DisputeDecision.Release))
         {
-            return Result.Fail<AdminMoneyView>(ErrorKind.Validation, "dispute.choose_fault", "The provider reported this one: choose whose fault it is.");
+            return Result.Fail<AdminMoneyView>(ErrorKind.Validation, "dispute.choose_fault", "The other side was asked about this one: choose whose fault it is.");
         }
 
         var booking = await bookings.FindAsync(dispute.BookingId, cancellationToken);

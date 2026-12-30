@@ -10,7 +10,7 @@ using CamCare.Domain.Payments;
 
 namespace CamCare.Application.Features.MoneySafety;
 
-/// <summary>What a provider can report on a paid job, instead of cancelling it.</summary>
+/// <summary>What went wrong with a paid job: the first three are what a provider can report instead of cancelling, the last is the customer's.</summary>
 public enum ProblemKind
 {
     /// <summary>They cannot do it: the customer gets everything back at once, and it is a mark on the provider's record.</summary>
@@ -21,13 +21,16 @@ public enum ProblemKind
 
     /// <summary>The customer is not home or refuses the work: the provider keeps 20%, if the customer agrees.</summary>
     CustomerAbsent,
+
+    /// <summary>The customer says that nobody came, and the provider is asked. Everything back and two marks, unless they came.</summary>
+    NobodyCame,
 }
 
 /// <summary>Whose fault it was: decides the money and the mark.</summary>
 public enum ProblemFault { Provider, Nobody, Customer }
 
 /// <summary>One choice on the provider's form: whether it can be chosen now, and what it does with the money.</summary>
-public sealed record ProblemOption(ProblemKind Kind, bool Allowed, decimal Refund, decimal ProviderKeeps, DateTimeOffset? From);
+public sealed record ProblemOption(ProblemKind Kind, bool Allowed, decimal Refund, decimal ProviderKeeps, DateTimeOffset? From, int Marks);
 
 /// <summary>Moves the money and closes the booking when a paid job ends without being done.</summary>
 public sealed class JobSettlement(IMoneyStore money, IPaymentRepository payments, Trust.ProviderMarks marks)
@@ -35,6 +38,7 @@ public sealed class JobSettlement(IMoneyStore money, IPaymentRepository payments
     public const string NotRepairedReason = "It could not be repaired.";
     public const string AbsentReason = "The customer was not home or said no.";
     public const string ProviderReason = "The provider did not do the job.";
+    public const string NobodyCameReason = "The provider did not come.";
 
     /// <summary>The refund that is owed now, and the ledger lines that take it out of the earning and the commission.</summary>
     public async Task RefundAsync(Booking booking, IReadOnlyList<PaidPayment> paid, CancellationSplit split, string reason, Guid? decidedBy, DateTimeOffset now, CancellationToken cancellationToken)
@@ -52,13 +56,14 @@ public sealed class JobSettlement(IMoneyStore money, IPaymentRepository payments
             ? CancellationTerms.CustomersFault(booking.Total ?? 0m, booking.Currency)
             : new CancellationSplit(booking.Total ?? 0m, 0m, booking.Currency, null);
 
-    /// <summary>Settles a problem the provider reported. The caller opened the transaction and saves it. False when someone settled it first.</summary>
+    /// <summary>Settles a problem one side was asked about. The caller opened the transaction and saves it. False when someone settled it first.</summary>
     public async Task<bool> SettleAsync(Booking booking, DisputeRecord problem, ProblemFault fault, Guid decidedBy, string? note, IUnitOfWork unitOfWork, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var paid = await money.ListPaidPaymentsAsync(booking.Id, cancellationToken);
         var split = SplitFor(booking, fault);
+        var nobodyCame = problem.Kind == ProblemKind.NobodyCame;
         booking.CloseProblem(
-            fault switch { ProblemFault.Provider => ProviderReason, ProblemFault.Customer => AbsentReason, _ => NotRepairedReason },
+            fault switch { ProblemFault.Provider when nobodyCame => NobodyCameReason, ProblemFault.Provider => ProviderReason, ProblemFault.Customer => AbsentReason, _ => NotRepairedReason },
             byProvider: fault == ProblemFault.Provider,
             now);
         await unitOfWork.CheckpointAsync(cancellationToken);
@@ -68,10 +73,10 @@ public sealed class JobSettlement(IMoneyStore money, IPaymentRepository payments
             return false;
         }
 
-        await RefundAsync(booking, paid, split, "Problem reported by the provider", decidedBy, now, cancellationToken);
+        await RefundAsync(booking, paid, split, nobodyCame ? "The provider did not come" : "Problem reported by the provider", decidedBy, now, cancellationToken);
         if (fault == ProblemFault.Provider)
         {
-            await marks.AddAsync(booking, problem.Id, MarkReason.Decided, decidedBy, now, cancellationToken);
+            await marks.AddAsync(booking, problem.Id, nobodyCame ? MarkReason.NoShow : MarkReason.Decided, decidedBy, now, cancellationToken, nobodyCame ? Trust.ProviderMarks.NoShowPoints : 1);
         }
 
         return true;
@@ -83,7 +88,7 @@ public sealed class JobSettlement(IMoneyStore money, IPaymentRepository payments
 /// "I can't do this job" needs no question: the customer gets everything back at once. When the customer doesn't agree, or
 /// doesn't answer within 24 hours, an admin decides (<see cref="AdminMoneyHandler.DecideFaultAsync"/>).
 /// </summary>
-public sealed class ProblemHandler(
+public sealed partial class ProblemHandler(
     ICurrentUser user,
     IBookingRepository bookings,
     IMoneyStore money,
@@ -117,15 +122,19 @@ public sealed class ProblemHandler(
         {
             var split = JobSettlement.SplitFor(booking, fault);
             var from = kind == ProblemKind.CantDo ? null : booking.ReportableFrom(kind == ProblemKind.CustomerAbsent);
-            return new ProblemOption(kind, from is null || now >= from, split.Refund, split.ProviderKeeps, from);
+            return new ProblemOption(kind, from is null || now >= from, split.Refund, split.ProviderKeeps, from, kind == ProblemKind.CantDo ? MarksForCantDo(booking, now) : 0);
         }
 
         return [Option(ProblemKind.CantDo, ProblemFault.Provider), Option(ProblemKind.CantRepair, ProblemFault.Nobody), Option(ProblemKind.CustomerAbsent, ProblemFault.Customer)];
     }
 
+    /// <summary>Saying it before the job's time lets the customer find someone else; afterwards it is the same as not coming.</summary>
+    private static int MarksForCantDo(Booking booking, DateTimeOffset now) =>
+        booking.Status == BookingStatus.Paid && now >= booking.ScheduledStart ? Trust.ProviderMarks.NoShowPoints : 1;
+
     public static ProblemFault FaultOf(ProblemKind kind) => kind switch
     {
-        ProblemKind.CantDo => ProblemFault.Provider,
+        ProblemKind.CantDo or ProblemKind.NobodyCame => ProblemFault.Provider,
         ProblemKind.CantRepair => ProblemFault.Nobody,
         _ => ProblemFault.Customer,
     };
@@ -158,12 +167,13 @@ public sealed class ProblemHandler(
         var now = clock.UtcNow;
         if (kind == ProblemKind.CantDo)
         {
+            var count = MarksForCantDo(booking, now);
             booking.CancelAfterPayment(words, byProvider: true, now);
             await CloseExtraAsync(bookingId, now, cancellationToken);
             await unitOfWork.CheckpointAsync(cancellationToken);
             var split = JobSettlement.SplitFor(booking, ProblemFault.Provider);
             await settlement.RefundAsync(booking, paid, split, "The provider can't do the job", null, now, cancellationToken);
-            await marks.AddAsync(booking, null, MarkReason.CantDo, userId, now, cancellationToken);
+            await marks.AddAsync(booking, null, MarkReason.CantDo, userId, now, cancellationToken, count);
             await chat.NoteAsync(booking, userId, $"Can't do this job. The customer gets the full {Conversation.Money(split.Refund, booking.Currency)} back.", null, now, cancellationToken);
             await audit.RecordAsync(userId, "problem.cant_do", "booking", bookingId, cancellationToken);
             await unitOfWork.SaveChangesAsync(cancellationToken);
@@ -212,7 +222,7 @@ public sealed class ProblemHandler(
             return Result.Fail<BookingMoneyView>(ErrorKind.Forbidden, "booking.customer_only", "Only the customer can answer this.");
         }
 
-        if (await money.FindDisputeForBookingAsync(bookingId, cancellationToken) is not { IsOpen: true, Kind: { } kind } problem)
+        if (await money.FindDisputeForBookingAsync(bookingId, cancellationToken) is not { IsOpen: true, Kind: { } kind } problem || kind == ProblemKind.NobodyCame)
         {
             return Result.Fail<BookingMoneyView>(ErrorKind.Conflict, "problem.not_open", "There is no question to answer on this booking any more.");
         }

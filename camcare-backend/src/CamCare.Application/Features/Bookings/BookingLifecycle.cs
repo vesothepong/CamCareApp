@@ -225,6 +225,54 @@ public sealed class BookingLifecycleHandler(
             return Task.CompletedTask;
         }, cancellationToken);
 
+    /// <summary>"Yes, I'm coming", shortly before the job. The customer is told.</summary>
+    public async Task<Result<BookingView>> ConfirmComingAsync(Guid bookingId, CancellationToken cancellationToken)
+    {
+        var (failure, booking, userId) = await LoadForParticipantAsync(bookingId, cancellationToken);
+        if (failure is null && booking!.ProviderId == userId && booking is { Status: BookingStatus.Paid, ProviderConfirmedAt: not null })
+        {
+            return Result.Ok(BookingView.For(booking, userId)); // a second tap tells nobody again
+        }
+
+        return await AsProviderAsync(bookingId, "booking.coming", BookingAlert.ProviderComing, (coming, now) =>
+        {
+            coming.ConfirmComing(now);
+            return Task.CompletedTask;
+        }, cancellationToken);
+    }
+
+    /// <summary>"Yes, they came": the provider only forgot to start the job, so the customer does it for them.</summary>
+    public async Task<Result<BookingView>> CameAsync(Guid bookingId, CancellationToken cancellationToken)
+    {
+        var (failure, booking, customerId) = await LoadForParticipantAsync(bookingId, cancellationToken);
+        if (failure is not null)
+        {
+            return Guard.Fail<BookingView>(failure);
+        }
+
+        if (booking!.CustomerId != customerId)
+        {
+            return Result.Fail<BookingView>(ErrorKind.Forbidden, "booking.customer_only", "Only the customer can answer this.");
+        }
+
+        var now = clock.UtcNow;
+        if (booking.Status == BookingStatus.InProgress)
+        {
+            return Result.Ok(BookingView.For(booking, customerId)); // the provider started it at the same moment
+        }
+
+        if (booking.NobodyCameFrom is not { } from || now < from)
+        {
+            return Result.Fail<BookingView>(ErrorKind.Conflict, "problem.not_open", "There is no question to answer on this booking any more.");
+        }
+
+        booking.Start(now);
+        await audit.RecordAsync(customerId, "booking.started_by_customer", "booking", booking.Id, cancellationToken);
+        await unitOfWork.SaveChangesAsync(cancellationToken);
+        await alerts.BookingAsync(booking, BookingAlert.StartedByCustomer, cancellationToken);
+        return Result.Ok(BookingView.For(booking, customerId));
+    }
+
     public Task<Result<BookingView>> MarkDoneAsync(Guid bookingId, CancellationToken cancellationToken) =>
         AsProviderAsync(bookingId, "booking.done", BookingAlert.Done, async (booking, now) =>
         {
@@ -233,9 +281,17 @@ public sealed class BookingLifecycleHandler(
                 throw new DataConflictException("extra.waiting_answer", "The customer has not answered the extra work yet. Wait for the answer, or take the extra work back first.");
             }
 
-            if (booking.Status == BookingStatus.InProgress && await receipts.IsMissingAsync(booking, cancellationToken))
+            // "I finished this job", when they forgot to start it. The database records every step, so both are written.
+            var forgotten = booking.Status == BookingStatus.Paid && now >= booking.ScheduledEnd;
+            if ((forgotten || booking.Status == BookingStatus.InProgress) && await receipts.IsMissingAsync(booking, cancellationToken))
             {
                 throw new DomainException("receipt.needed", "Add a photo of the receipt for the parts first. No receipt? Take a photo of the new parts.");
+            }
+
+            if (forgotten)
+            {
+                booking.Start(now);
+                await unitOfWork.CheckpointAsync(cancellationToken);
             }
 
             booking.MarkDone(now);

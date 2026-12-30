@@ -59,6 +59,15 @@ public static class MoneyEndpoints
             PhotoForm.ReadAsync(photo, required: false, async bytes => (await handler.AnswerAsync(id, agrees, text, bytes, ct)).ToOk(), ct))
             .RequireAuthorization(Policies.Customer).DisableAntiforgery().WithName("AnswerJobProblem");
 
+        // Half an hour after the job's time, when it was not started. The provider has 2 hours to answer.
+        bookings.MapPost("/{id:guid}/nobody-came", async (Guid id, ProblemHandler handler, CancellationToken ct) =>
+            (await handler.NobodyCameAsync(id, ct)).ToOk()).RequireAuthorization(Policies.Customer).WithName("ReportNobodyCame");
+
+        // The provider's answer, as multipart/form-data: "came" (true or false), and with true their "text" and an optional "photo".
+        bookings.MapPost("/{id:guid}/nobody-came/answer", (Guid id, [FromForm] bool came, [FromForm] string? text, IFormFile? photo, ProblemHandler handler, CancellationToken ct) =>
+            PhotoForm.ReadAsync(photo, required: false, async bytes => (await handler.AnswerNobodyCameAsync(id, came, text, bytes, ct)).ToOk(), ct))
+            .RequireAuthorization(Policies.Provider).DisableAntiforgery().WithName("AnswerNobodyCame");
+
         // The receipt for the parts, or a photo of the parts: multipart/form-data with the field "photo".
         bookings.MapPost("/{id:guid}/receipts", (Guid id, IFormFile? photo, PartsReceiptHandler handler, CancellationToken ct) =>
             PhotoForm.ReadAsync(photo, required: true, async bytes => (await handler.AddAsync(id, bytes!, ct)).ToOk(), ct))

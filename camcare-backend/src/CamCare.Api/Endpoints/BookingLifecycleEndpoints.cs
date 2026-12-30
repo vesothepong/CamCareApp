@@ -91,6 +91,9 @@ public static class BookingLifecycleEndpoints
         extra.MapPost("/{id:guid}/decline", async (Guid id, ExtraWorkHandler handler, CancellationToken ct) =>
             (await handler.DeclineAsync(id, ct)).ToOk()).RequireAuthorization(Policies.Customer).WithName("DeclineExtraWork");
 
+        bookings.MapPost("/{id:guid}/coming", async (Guid id, BookingLifecycleHandler handler, CancellationToken ct) =>
+            (await handler.ConfirmComingAsync(id, ct)).ToOk()).RequireAuthorization(Policies.Provider).WithName("ConfirmComing");
+
         bookings.MapPost("/{id:guid}/start", async (Guid id, BookingLifecycleHandler handler, CancellationToken ct) =>
             (await handler.StartAsync(id, ct)).ToOk()).RequireAuthorization(Policies.Provider).WithName("StartJob");
 
@@ -100,6 +103,9 @@ public static class BookingLifecycleEndpoints
         // ---------- Customer steps ----------
         bookings.MapPost("/{id:guid}/quotation/{versionId:guid}/decision", async (Guid id, Guid versionId, DecisionOnQuotationBody body, BookingLifecycleHandler handler, CancellationToken ct) =>
             (await handler.DecideQuotationAsync(id, versionId, body.Decision, ct)).ToOk()).RequireAuthorization(Policies.Customer).WithName("DecideQuotation");
+
+        bookings.MapPost("/{id:guid}/came", async (Guid id, BookingLifecycleHandler handler, CancellationToken ct) =>
+            (await handler.CameAsync(id, ct)).ToOk()).RequireAuthorization(Policies.Customer).WithName("ProviderCame");
 
         bookings.MapPost("/{id:guid}/confirm", async (Guid id, BookingLifecycleHandler handler, CancellationToken ct) =>
             (await handler.ConfirmAsync(id, ct)).ToOk()).RequireAuthorization(Policies.Customer).WithName("ConfirmJob");

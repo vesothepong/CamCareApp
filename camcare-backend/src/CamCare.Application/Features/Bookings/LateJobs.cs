@@ -8,8 +8,10 @@ using CamCare.Domain.Bookings;
 namespace CamCare.Application.Features.Bookings;
 
 /// <summary>
-/// Follows paid jobs until they are done. Both sides are reminded shortly before. When nobody starts the job or marks it done: one hour late the provider is reminded, a day late the customer is asked if
-/// the job was done, and 2 days without an answer later an admin decides. The app never decides about the money by itself.
+/// Follows paid jobs until they are done. Both sides are reminded shortly before, and the customer hears it when the provider
+/// has not said that they are coming. When nobody starts the job: 15 minutes late the provider is told, 30 minutes late the
+/// customer is asked if they came. A job that is not marked done is reminded of an hour after its end. A day late the customer
+/// is asked if the job was done, and 2 days without an answer later an admin decides. The app never decides about the money by itself.
 /// </summary>
 public sealed class LateJobsHandler(
     IBookingRepository bookings,
@@ -29,9 +31,15 @@ public sealed class LateJobsHandler(
     /// <summary>Only jobs that became late in the last hour are looked at for a reminder; the alert service sends each once.</summary>
     private static readonly TimeSpan ReminderPeriod = TimeSpan.FromHours(1);
 
+    /// <summary>The provider has just been told of the job, so they are not asked again at once.</summary>
+    private static readonly TimeSpan JustPaid = TimeSpan.FromMinutes(10);
+
     public static bool IsAutomatic(string reason) => reason == Reason;
 
-    /// <summary>"Your job is today at 2:00 PM", to both sides, once.</summary>
+    /// <summary>The provider is asked once more if they are coming, half an hour before the customer hears that they didn't say so.</summary>
+    private static readonly TimeSpan AskComingBefore = Booking.UnconfirmedBefore + TimeSpan.FromMinutes(30);
+
+    /// <summary>"Your job is today at 2:00 PM", to both sides, once. Then "are you coming?", and without an answer the customer hears it.</summary>
     public async Task RemindAsync(CancellationToken cancellationToken)
     {
         var now = clock.UtcNow;
@@ -41,6 +49,15 @@ public sealed class LateJobsHandler(
             {
                 await alerts.BookingAsync(job, BookingAlert.JobSoon, cancellationToken);
             }
+
+            if (now >= job.UnconfirmedFrom)
+            {
+                await alerts.BookingAsync(job, BookingAlert.NotConfirmed, cancellationToken);
+            }
+            else if (job.ConfirmFrom is not null && now >= job.ScheduledStart - AskComingBefore && now - job.StatusChangedAt >= JustPaid)
+            {
+                await alerts.BookingAsync(job, BookingAlert.AskComing, cancellationToken);
+            }
         }
     }
 
@@ -48,10 +65,9 @@ public sealed class LateJobsHandler(
     public async Task<int> AskAsync(CancellationToken cancellationToken)
     {
         var now = clock.UtcNow;
-        foreach (var job in await bookings.ListLateJobsAsync(now - Booking.RemindAfter - ReminderPeriod, now - Booking.RemindAfter, BatchSize, cancellationToken))
-        {
-            await alerts.BookingAsync(job, job.Status == BookingStatus.Paid ? BookingAlert.StartReminder : BookingAlert.DoneReminder, cancellationToken);
-        }
+        await LateAsync(BookingStatus.Paid, Booking.LateAfter, BookingAlert.StartReminder);
+        await LateAsync(BookingStatus.Paid, Booking.AskCameAfter, BookingAlert.AskIfCame);
+        await LateAsync(BookingStatus.InProgress, Booking.RemindAfter, BookingAlert.DoneReminder);
 
         var asked = (await bookings.ListLateJobsAsync(null, now - Booking.AskAfter, BatchSize, cancellationToken)).Where(job => job.AskIfDone(now)).ToList();
         if (asked.Count == 0)
@@ -66,6 +82,14 @@ public sealed class LateJobsHandler(
         }
 
         return asked.Count;
+
+        async Task LateAsync(BookingStatus status, TimeSpan after, BookingAlert alert)
+        {
+            foreach (var job in (await bookings.ListLateJobsAsync(now - after - ReminderPeriod, now - after, BatchSize, cancellationToken)).Where(job => job.Status == status))
+            {
+                await alerts.BookingAsync(job, alert, cancellationToken);
+            }
+        }
     }
 
     public Task<IReadOnlyList<Guid>> ListUnansweredAsync(CancellationToken cancellationToken) =>

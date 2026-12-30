@@ -9,7 +9,7 @@ using CamCare.Domain.Bookings;
 namespace CamCare.Application.Features.Trust;
 
 /// <summary>One mark on a provider's record: the job, why, and the words that were written about it.</summary>
-public sealed record ProviderMark(Guid BookingId, string BookingCode, MarkReason Reason, string? Details, DateTimeOffset CreatedAt);
+public sealed record ProviderMark(Guid BookingId, string BookingCode, MarkReason Reason, string? Details, DateTimeOffset CreatedAt, int Points);
 
 /// <summary>What the numbers of a provider's last 30 days say (or since an admin last checked them).</summary>
 /// <param name="Finished">Agreed jobs that were done.</param>
@@ -113,13 +113,16 @@ public interface IProviderCheckStore
 public sealed class ProviderMarks(IMoneyStore money, IProviderCheckStore checks, IAlerts alerts)
 {
     public const int Limit = 3;
+
+    /// <summary>Not coming, or saying it only after the job's time, counts double: the customer waited for nothing.</summary>
+    public const int NoShowPoints = 2;
     public static readonly TimeSpan Period = TimeSpan.FromDays(30);
 
     private Guid? _paused;
 
-    public async Task AddAsync(Booking booking, Guid? disputeId, MarkReason reason, Guid createdBy, DateTimeOffset now, CancellationToken cancellationToken)
+    public async Task AddAsync(Booking booking, Guid? disputeId, MarkReason reason, Guid createdBy, DateTimeOffset now, CancellationToken cancellationToken, int points = 1)
     {
-        await money.AddMarkAsync(booking.ProviderId, booking.Id, disputeId, reason, createdBy, now, cancellationToken);
+        await money.AddMarkAsync(booking.ProviderId, booking.Id, disputeId, reason, points, createdBy, now, cancellationToken);
         if (await checks.PauseIfNeededAsync(booking.ProviderId, Limit, now - Period, now, cancellationToken))
         {
             _paused = booking.ProviderId;

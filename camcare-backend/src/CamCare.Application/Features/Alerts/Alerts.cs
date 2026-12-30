@@ -29,6 +29,18 @@ public enum BookingAlert
     StartReminder,
     DoneReminder,
 
+    /// <summary>The job is soon and they have not said that they are coming.</summary>
+    AskComing,
+
+    /// <summary>The customer says that nobody came; without an answer in 2 hours the money goes back.</summary>
+    NobodyCame,
+
+    /// <summary>They did not come: the money goes back and it is 2 marks.</summary>
+    NoShowMarks,
+
+    /// <summary>They forgot to start the job, and the customer said that they came.</summary>
+    StartedByCustomer,
+
     /// <summary>The customer paid for the extra work, or wants only the first job.</summary>
     ExtraPaid,
     ExtraDeclined,
@@ -62,6 +74,17 @@ public enum BookingAlert
 
     /// <summary>A day late, nobody started the job or marked it done: was it done?</summary>
     AskIfDone,
+
+    /// <summary>The provider said that they are coming, or an hour before the job still has not.</summary>
+    ProviderComing,
+    NotConfirmed,
+
+    /// <summary>Half an hour late and the job was not started: did they come?</summary>
+    AskIfCame,
+
+    /// <summary>The provider says they came, so an admin decides; or they did not, and everything goes back.</summary>
+    SaysTheyCame,
+    NoShowRefund,
 
     // To both
     DisputeDecided,
@@ -136,7 +159,8 @@ public sealed class AlertService(INotificationStore store, IUserRepository users
             foreach (var recipient in Recipients(booking, alert))
             {
                 var kind = Kind(alert);
-                if (alert is BookingAlert.Reminder or BookingAlert.StartReminder or BookingAlert.DoneReminder or BookingAlert.JobSoon && await store.ExistsAsync(recipient, kind, booking.Id, cancellationToken))
+                if (alert is BookingAlert.Reminder or BookingAlert.StartReminder or BookingAlert.DoneReminder or BookingAlert.JobSoon
+                        or BookingAlert.AskComing or BookingAlert.NotConfirmed or BookingAlert.AskIfCame && await store.ExistsAsync(recipient, kind, booking.Id, cancellationToken))
                 {
                     continue;
                 }
@@ -154,6 +178,8 @@ public sealed class AlertService(INotificationStore store, IUserRepository users
                 {
                     Kept = alert == BookingAlert.ReportAgreed && amount is { } kept ? Money(kept, booking.Currency) : null,
                     NewStart = newStart,
+                    ToProvider = recipient == booking.ProviderId,
+                    Confirmed = booking.ProviderConfirmedAt is not null,
                 };
                 var (title, body) = AlertTexts.ForBooking(alert, language, context);
                 await store.AddAsync(new NewNotification(recipient, kind, title, body, booking.Id, null, clock.UtcNow), cancellationToken);
@@ -253,6 +279,15 @@ public sealed class AlertService(INotificationStore store, IUserRepository users
         BookingAlert.AskIfDone => "job_question",
         BookingAlert.JobToAdmin => "job_checked",
         BookingAlert.JobSoon => "job_soon",
+        BookingAlert.AskComing => "job_ask_coming",
+        BookingAlert.ProviderComing => "job_coming",
+        BookingAlert.NotConfirmed => "job_not_confirmed",
+        BookingAlert.AskIfCame => "job_ask_came",
+        BookingAlert.NobodyCame => "nobody_came",
+        BookingAlert.SaysTheyCame => "nobody_came_denied",
+        BookingAlert.NoShowRefund => "no_show_refund",
+        BookingAlert.NoShowMarks => "no_show_marks",
+        BookingAlert.StartedByCustomer => "job_started_by_customer",
         BookingAlert.Accepted => "booking_accepted",
         BookingAlert.Declined => "booking_declined",
         BookingAlert.Expired => "booking_expired",
@@ -276,6 +311,7 @@ public sealed class AlertService(INotificationStore store, IUserRepository users
             or BookingAlert.QuotationDeclined or BookingAlert.Paid or BookingAlert.Confirmed
             or BookingAlert.CancelledByCustomer or BookingAlert.ChoseAnother or BookingAlert.ProblemReported
             or BookingAlert.ExtraPaid or BookingAlert.ExtraDeclined or BookingAlert.StartReminder or BookingAlert.DoneReminder
+            or BookingAlert.AskComing or BookingAlert.NobodyCame or BookingAlert.NoShowMarks or BookingAlert.StartedByCustomer
             or BookingAlert.ReportAgreed or BookingAlert.ReportNotAgreed => [booking.ProviderId],
         BookingAlert.DisputeDecided or BookingAlert.JobToAdmin or BookingAlert.JobSoon => [booking.CustomerId, booking.ProviderId],
         _ => [booking.CustomerId],
@@ -293,6 +329,12 @@ public sealed record AlertContext(string Service, string Other, string District,
 
     /// <summary>For a price: the time it is for, when that is not the one the customer knows.</summary>
     public DateTimeOffset? NewStart { get; init; }
+
+    /// <summary>For an alert to both sides: this one is for the provider.</summary>
+    public bool ToProvider { get; init; }
+
+    /// <summary>The provider has already said that they are coming.</summary>
+    public bool Confirmed { get; init; }
 }
 
 /// <summary>The words of every alert, in English and Khmer.</summary>
@@ -367,12 +409,42 @@ public static class AlertTexts
             BookingAlert.TimeTaken => km
                 ? ($"ពេលវេលានេះមានគេយកហើយ៖ {c.Service}", $"{c.Other} បានទទួលការកក់ផ្សេងនៅពេលនោះ។ មិនមានការគិតប្រាក់ទេ។ សូមបើកការកក់ ដើម្បីជ្រើសរើសពេលផ្សេង ឬអ្នកផ្តល់សេវាផ្សេង។")
                 : ($"Time taken: {c.Service}", $"{c.Other} took another booking at that time. Nothing was charged. Open the booking to choose another time or another provider."),
+            BookingAlert.JobSoon when c is { ToProvider: true, Confirmed: false } => km
+                ? ($"តើអ្នកនឹងមកទេ? {c.Service}, {when}", $"ជាមួយ {c.Other} នៅ {c.District}។ សូមបើកការកក់ ហើយចុច «បាទ/ចាស ខ្ញុំនឹងមក»។")
+                : ($"Are you coming? {c.Service}, {when}", $"With {c.Other} in {c.District}. Open the booking and tap Yes, I'm coming."),
+            BookingAlert.AskComing => km
+                ? ($"{c.Other} កំពុងរង់ចាំចម្លើយរបស់អ្នក", $"{c.Service} នៅ {when}។ សូមចុច «បាទ/ចាស ខ្ញុំនឹងមក» បើមិនដូច្នោះទេ អតិថិជនអាចជ្រើសរើសអ្នកផ្សេង។")
+                : ($"{c.Other} is waiting for your answer", $"{c.Service} is at {when}. Tap Yes, I'm coming, or the customer can choose someone else."),
+            BookingAlert.ProviderComing => km
+                ? ($"{c.Other} នឹងមក", $"ពួកគេបានបញ្ជាក់ {c.Service} នៅ {when}។")
+                : ($"{c.Other} is coming", $"They confirmed {c.Service} for {when}."),
+            BookingAlert.NotConfirmed => km
+                ? ($"{c.Other} មិនទាន់បានបញ្ជាក់ទេ", $"{c.Service} នៅ {when}។ អ្នកអាចរង់ចាំបន្ត ឬជ្រើសរើសអ្នកផ្តល់សេវាផ្សេង ហើយទទួលបានប្រាក់វិញទាំងអស់។")
+                : ($"{c.Other} hasn't confirmed yet", $"{c.Service} is at {when}. You can keep waiting, or choose another provider and get all your money back."),
+            BookingAlert.AskIfCame => km
+                ? ($"តើ {c.Other} បានមកហើយឬនៅ?", $"{c.Service} គឺនៅ {when}។ សូមបើកការកក់ ហើយប្រាប់យើង។ ប្រាក់របស់អ្នកមានសុវត្ថិភាពជាមួយ CamCare។")
+                : ($"Did {c.Other} come?", $"{c.Service} was at {when}. Open the booking and tell us. Your money is safe with CamCare."),
+            BookingAlert.NobodyCame => km
+                ? ($"{c.Other} និយាយថាអ្នកមិនបានមក", $"{c.Service}, {when}។ សូមឆ្លើយក្នុងរយៈពេល 2 ម៉ោង បើមិនដូច្នោះទេ អតិថិជននឹងទទួលបានប្រាក់វិញទាំងអស់ ហើយអ្នកនឹងទទួលបាន 2 ពិន្ទុអវិជ្ជមាន។")
+                : ($"{c.Other} says you didn't come", $"{c.Service}, {when}. Answer within 2 hours, or the customer gets all the money back and you get 2 marks."),
+            BookingAlert.SaysTheyCame => km
+                ? ($"{c.Other} និយាយថាពួកគេបានមក", $"CamCare អានទាំងពីរភាគី ហើយសម្រេចអំពី {c.Service}។ ប្រាក់របស់អ្នកមានសុវត្ថិភាព។")
+                : ($"{c.Other} says they came", $"CamCare reads both sides and decides about {c.Service}. Your money is safe."),
+            BookingAlert.NoShowRefund => km
+                ? ($"អ្នកនឹងទទួលបាន {amount} វិញទាំងអស់", $"យើងសូមទោសដែល {c.Other} មិនបានមក។ សូមបើកការកក់ ដើម្បីពិនិត្យថាយើងផ្ញើប្រាក់ទៅណា ហើយស្វែងរកអ្នកផ្តល់សេវាផ្សេង។")
+                : ($"You get all {amount} back", $"We're sorry that {c.Other} didn't come. Open the booking to check where we send it and to find another provider."),
+            BookingAlert.NoShowMarks => km
+                ? ($"2 ពិន្ទុអវិជ្ជមាន៖ {c.Service}", $"អ្នកមិនបានមកជួប {c.Other} ទេ ដូច្នេះអតិថិជនទទួលបានប្រាក់វិញទាំងអស់។ បើមាន 3 ពិន្ទុក្នុង 30 ថ្ងៃ អតិថិជនថ្មីមិនអាចរកឃើញអ្នកទេ។")
+                : ($"2 marks: {c.Service}", $"You didn't come to {c.Other}, so the customer gets all the money back. With 3 marks in 30 days, new customers can't find you."),
+            BookingAlert.StartedByCustomer => km
+                ? ($"ការងារបានចាប់ផ្តើម៖ {c.Service}", $"{c.Other} និយាយថាអ្នកបានមកហើយ។ សូមសម្គាល់ថាការងាររួចរាល់ នៅពេលអ្នកធ្វើចប់។")
+                : ($"Job started: {c.Service}", $"{c.Other} said that you came. Mark the job done when you finish."),
             BookingAlert.JobSoon => km
                 ? ($"កុំភ្លេច៖ {c.Service}, {when}", $"ជាមួយ {c.Other} នៅ {c.District}។ សូមបើកការកក់ដើម្បីមើលព័ត៌មានលម្អិត។")
                 : ($"Coming up: {c.Service}, {when}", $"With {c.Other} in {c.District}. Open the booking for the details."),
             BookingAlert.StartReminder => km
-                ? ($"តើអ្នកបានចាប់ផ្តើម {c.Service} ហើយឬនៅ?", $"ការងារនេះគឺនៅ {when}។ សូមចុច «ចាប់ផ្តើមការងារ» ឬរាយការណ៍បញ្ហា។")
-                : ($"Did you start {c.Service}?", $"The job was at {when}. Tap Start the job, or report a problem."),
+                ? ($"អ្នកយឺតហើយ៖ {c.Service}", $"{c.Other} រង់ចាំអ្នកតាំងពី {when}។ សូមចុច «ចាប់ផ្តើមការងារ» នៅពេលអ្នកទៅដល់ ឬផ្ញើសារទៅអតិថិជន។")
+                : ($"You are late: {c.Service}", $"{c.Other} is waiting since {when}. Tap Start the job when you arrive, or write to the customer."),
             BookingAlert.DoneReminder => km
                 ? ($"តើ {c.Service} រួចរាល់ហើយឬនៅ?", $"សូមសម្គាល់ថាការងាររួចរាល់ ដើម្បីឱ្យ {c.Other} អាចបញ្ជាក់ ហើយអ្នកទទួលបានប្រាក់។")
                 : ($"Is {c.Service} finished?", $"Mark the job done, so {c.Other} can confirm it and you get paid."),
