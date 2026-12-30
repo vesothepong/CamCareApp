@@ -35,17 +35,17 @@ internal sealed class MemProviderChecks(MemMarket market, MemMoneyStore money, M
 
     public List<ProviderFacts> Facts { get; } = [];
 
-    private IEnumerable<(Guid ProviderId, Guid BookingId, MarkReason Reason, DateTimeOffset At)> Counting(Guid providerId, DateTimeOffset since) =>
+    private IEnumerable<(Guid ProviderId, Guid BookingId, MarkReason Reason, DateTimeOffset At, int Points)> Counting(Guid providerId, DateTimeOffset since) =>
         money.Marks.Where(m => m.ProviderId == providerId && m.At >= since && _checks.All(c => c.ProviderId != providerId || m.At > c.At));
 
     public Task<bool> PauseIfNeededAsync(Guid providerId, int limit, DateTimeOffset since, DateTimeOffset now, CancellationToken ct) =>
-        Task.FromResult(Counting(providerId, since).Count() >= limit && market.Paused.TryAdd(providerId, now));
+        Task.FromResult(Counting(providerId, since).Sum(m => m.Points) >= limit && market.Paused.TryAdd(providerId, now));
 
     public Task<bool> IsPausedAsync(Guid providerId, CancellationToken ct) => Task.FromResult(market.Paused.ContainsKey(providerId));
 
     public Task<IReadOnlyList<ProviderMark>> ListMarksAsync(Guid providerId, DateTimeOffset since, CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<ProviderMark>>(Counting(providerId, since).OrderByDescending(m => m.At)
-            .Select(m => new ProviderMark(m.BookingId, market.Bookings.First(b => b.Id == m.BookingId).Code, m.Reason, null, m.At)).ToList());
+            .Select(m => new ProviderMark(m.BookingId, market.Bookings.First(b => b.Id == m.BookingId).Code, m.Reason, null, m.At, m.Points)).ToList());
 
     public Task<IReadOnlyList<PausedProvider>> ListPausedAsync(CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<PausedProvider>>(market.Paused.Select(p => new PausedProvider(p.Key, market.Providers.All.First(x => x.Id == p.Key).BusinessName, p.Value)).ToList());

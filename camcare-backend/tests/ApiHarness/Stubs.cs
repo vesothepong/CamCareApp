@@ -321,6 +321,12 @@ namespace CamCare.Infrastructure
                             await late.ToAdminAsync(id, ctx.RequestAborted);
                         }
 
+                        var problems = ctx.RequestServices.GetRequiredService<CamCare.Application.Features.MoneySafety.ProblemHandler>();
+                        foreach (var id in await problems.ListUnansweredNobodyCameAsync(ctx.RequestAborted))
+                        {
+                            await problems.CloseUnansweredAsync(id, ctx.RequestAborted);
+                        }
+
                         await ctx.Response.WriteAsJsonAsync(new { changed });
                         return;
                     case "otp": // /test/otp/{phone}: the last one-time code sent to that phone

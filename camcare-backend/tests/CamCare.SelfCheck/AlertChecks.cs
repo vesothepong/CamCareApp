@@ -77,6 +77,43 @@ internal static class AlertChecks
             b.Confirm(At(11, 10));
             return steps == 2 && b.Status == BookingStatus.Completed;
         });
+        // Job() is paid well before, and is at 10 December, 9:00 to 10:00 or as the other checks above use it.
+        check("coming: asked from the reminder, missed an hour before, late 15 minutes after, 'nobody came' 30 minutes after", () =>
+        {
+            var b = Job();
+            var start = b.ScheduledStart!.Value;
+            return b.ConfirmFrom == JobReminder.At(start) && b.UnconfirmedFrom == start.AddHours(-1) && b.LateFrom == start.AddMinutes(15) && b.NobodyCameFrom == start.AddMinutes(30);
+        });
+        check("coming: once said, nothing is missed; saying it twice keeps the first time", () =>
+        {
+            var b = Job();
+            var at = b.ConfirmFrom!.Value;
+            b.ConfirmComing(at);
+            b.ConfirmComing(at.AddMinutes(5));
+            return b.ProviderConfirmedAt == at && b.ConfirmFrom is null && b.UnconfirmedFrom is null && b.NobodyCameFrom is not null;
+        });
+        check("coming: not days before, and not once the job is started", () =>
+        {
+            var early = Job();
+            var started = Job();
+            started.Start(started.ScheduledStart!.Value);
+            return Code(() => early.ConfirmComing(early.ConfirmFrom!.Value.AddMinutes(-1))) == "booking.confirm_too_early"
+                && Code(() => started.ConfirmComing(started.ScheduledStart!.Value)) == "booking.not_paid_job" && started.NobodyCameFrom is null && started.LateFrom is null;
+        });
+        check("nobody came: not before 30 minutes, then the money waits", () =>
+        {
+            var b = Job();
+            var from = b.NobodyCameFrom!.Value;
+            var refused = Code(() => b.ReportNobodyCame(from.AddMinutes(-1)));
+            b.ReportNobodyCame(from);
+            return refused == "booking.nobody_came_early" && b.Status == BookingStatus.Disputed && b.NobodyCameFrom is null;
+        });
+        string? Code(Action act)
+        {
+            try { act(); return null; }
+            catch (CamCare.Domain.Common.DomainException ex) { return ex.Code; }
+        }
+
         check("a request at 09:00 must be answered by 11:00", () => ResponseDeadline.For(At(7, 9), null, ResponseDeadline.Window) == At(7, 11));
         check("the clock stops at 21:00: a request at 20:00 is due at 08:00 next morning", () => ResponseDeadline.For(At(7, 20), null, ResponseDeadline.Window) == At(8, 8));
         check("a request sent at night waits for the morning: 23:00 is due at 09:00", () => ResponseDeadline.For(At(7, 23), null, ResponseDeadline.Window) == At(8, 9));

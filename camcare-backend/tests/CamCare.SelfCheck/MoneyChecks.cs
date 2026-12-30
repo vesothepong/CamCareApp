@@ -25,6 +25,7 @@ internal static class MoneyChecks
         check("a late cancellation of $33.00 rounds the 20% to cents and still adds up", () => lateOdd.ProviderKeeps == 6.60m && lateOdd.Refund + lateOdd.ProviderKeeps == 33m);
         var byProvider = CancellationTerms.For(50m, "USD", jobStart, byProvider: true, jobStart.AddMinutes(-5));
         check("a provider who cancels, even at the last minute, refunds everything", () => byProvider.Refund == 50m && byProvider.ProviderKeeps == 0m);
+        check("a provider who never said they are coming: free, also at the last moment", () => CancellationTerms.For(50m, "USD", jobStart, false, jobStart.AddMinutes(-5), unconfirmed: true) is { Refund: 50m, ProviderKeeps: 0m, FreeUntil: null });
         check("a booking with no price cannot be refunded", () => throws(() => CancellationTerms.For(0m, "USD", jobStart, false, now), "refund.amount"));
 
         // ---- Refund shares ----
@@ -286,7 +287,7 @@ internal static class MoneyChecks
 internal sealed class MemMoneyStore(MemMarket market, MemPayments payments, MemUsers? users = null, MemAttachments? attachments = null) : IMoneyStore
 {
     public List<(Guid DisputeId, Guid AttachmentId)> Evidence { get; } = [];
-    public List<(Guid ProviderId, Guid BookingId, MarkReason Reason, DateTimeOffset At)> Marks { get; } = [];
+    public List<(Guid ProviderId, Guid BookingId, MarkReason Reason, DateTimeOffset At, int Points)> Marks { get; } = [];
     public Dictionary<Guid, (bool Paid, decimal? Amount, string? Note)> Outside { get; } = [];
     public List<RefundRecord> Refunds { get; } = [];
     public List<DisputeRecord> Disputes { get; } = [];
@@ -407,6 +408,9 @@ internal sealed class MemMoneyStore(MemMarket market, MemPayments payments, MemU
         return Task.FromResult(true);
     }
 
+    public Task<IReadOnlyList<Guid>> ListUnansweredNobodyCameAsync(DateTimeOffset now, int limit, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<Guid>>(Disputes.Where(d => d is { IsOpen: true, Kind: ProblemKind.NobodyCame, ProviderResponse: null } && d.AnswerBy <= now).Select(d => d.BookingId).Take(limit).ToList());
+
     public Task AddEvidenceAsync(Guid disputeId, Guid attachmentId, CancellationToken ct)
     {
         Evidence.Add((disputeId, attachmentId));
@@ -418,11 +422,11 @@ internal sealed class MemMoneyStore(MemMarket market, MemPayments payments, MemU
             .Select(e => (e.DisputeId, Photo: attachments!.All.First(a => a.Id == e.AttachmentId)))
             .Select(e => new DisputeEvidence(e.DisputeId, e.Photo.UploaderId, e.Photo.FileKey)).ToList());
 
-    public Task AddMarkAsync(Guid providerId, Guid bookingId, Guid? disputeId, MarkReason reason, Guid createdBy, DateTimeOffset now, CancellationToken ct)
+    public Task AddMarkAsync(Guid providerId, Guid bookingId, Guid? disputeId, MarkReason reason, int points, Guid createdBy, DateTimeOffset now, CancellationToken ct)
     {
         if (Marks.All(m => m.BookingId != bookingId))
         {
-            Marks.Add((providerId, bookingId, reason, now));
+            Marks.Add((providerId, bookingId, reason, now, points));
         }
 
         return Task.CompletedTask;
@@ -430,7 +434,7 @@ internal sealed class MemMoneyStore(MemMarket market, MemPayments payments, MemU
 
     public Task<bool> HasMarkAsync(Guid bookingId, CancellationToken ct) => Task.FromResult(Marks.Any(m => m.BookingId == bookingId));
 
-    public Task<int> CountMarksAsync(Guid providerId, DateTimeOffset since, CancellationToken ct) => Task.FromResult(Marks.Count(m => m.ProviderId == providerId && m.At >= since));
+    public Task<int> CountMarksAsync(Guid providerId, DateTimeOffset since, CancellationToken ct) => Task.FromResult(Marks.Where(m => m.ProviderId == providerId && m.At >= since).Sum(m => m.Points));
 
     public Task<bool> AddOutsidePaymentAsync(Guid bookingId, bool paid, decimal? amount, string? note, DateTimeOffset now, CancellationToken ct) =>
         Task.FromResult(Outside.TryAdd(bookingId, (paid, amount, note)));
@@ -438,7 +442,7 @@ internal sealed class MemMoneyStore(MemMarket market, MemPayments payments, MemU
     public Task<bool> HasOutsidePaymentAnswerAsync(Guid bookingId, CancellationToken ct) => Task.FromResult(Outside.ContainsKey(bookingId));
 
     public Task<IReadOnlyList<AdminDisputeRow>> ListOpenDisputesAsync(DateTimeOffset now, CancellationToken ct) =>
-        Task.FromResult<IReadOnlyList<AdminDisputeRow>>(Disputes.Where(d => d.IsOpen && (d.Kind is null || d.CustomerAgreed is not null || d.AnswerBy <= now)).OrderBy(d => d.CreatedAt).Select(d =>
+        Task.FromResult<IReadOnlyList<AdminDisputeRow>>(Disputes.Where(d => d.IsOpen && (d.Kind is null || d.CustomerAgreed is not null || d.ProviderResponse is not null || (d.Kind != ProblemKind.NobodyCame && d.AnswerBy <= now))).OrderBy(d => d.CreatedAt).Select(d =>
         {
             var b = market.Bookings.First(x => x.Id == d.BookingId);
             return new AdminDisputeRow(d.Id, b.Id, b.Code, market.Services.FirstOrDefault(s => s.Id == b.ServiceId)?.TitleEn ?? "Service",
